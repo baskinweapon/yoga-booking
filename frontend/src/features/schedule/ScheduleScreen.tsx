@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { SCHEDULE_DAYS, useClasses, useStyles, useTeachers } from '../../api/hooks';
 import { CardSkeleton, EmptyState } from '../../components/EmptyState';
 import { useNav } from '../../app/nav';
-import { addDays, dayKey, dayTitle, pluralRu, todayKey } from '../../lib/dates';
+import { addDays, count, dayKey, dayTitle, todayKey } from '../../lib/dates';
 import { dayListVariants } from '../../lib/motion';
 import { ClassCard } from './ClassCard';
 import { Filters } from './Filters';
@@ -71,7 +71,7 @@ export function ScheduleScreen({ me }: { me: MeDto }) {
           <h2 className="font-display text-[22px] font-medium">{dayTitle(day)}</h2>
           {list.length > 0 && (
             <span className="text-xs font-semibold text-muted">
-              {list.length} {pluralRu(list.length, 'занятие', 'занятия', 'занятий')}
+              {count(list.length, 'class', 'classes')}
             </span>
           )}
         </div>
@@ -83,7 +83,7 @@ export function ScheduleScreen({ me }: { me: MeDto }) {
             ))}
           </div>
         ) : classes.isError ? (
-          <EmptyState title="Не удалось загрузить" text={classes.error.message} />
+          <EmptyState title="Couldn't load the schedule" text={classes.error.message} />
         ) : (
           <AnimatePresence mode="wait" custom={dir} initial={false}>
             <motion.div
@@ -97,8 +97,8 @@ export function ScheduleScreen({ me }: { me: MeDto }) {
             >
               {list.length === 0 ? (
                 <EmptyState
-                  title="Свободный день"
-                  text={styleId || teacherId ? 'По выбранным фильтрам занятий нет — попробуйте другой день.' : 'В этот день занятий нет. Время для тихой практики дома.'}
+                  title="A day of rest"
+                  text={styleId || teacherId ? 'No classes match these filters — try another day.' : 'No classes today. A lovely moment for a quiet practice at home.'}
                 />
               ) : (
                 list.map((c) => <ClassCard key={c.id} cls={c} tz={tz} adminView={me.isAdmin} onOpen={(cls) => open({ kind: 'class', id: cls.id, initial: cls })} />)

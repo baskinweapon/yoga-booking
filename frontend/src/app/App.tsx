@@ -14,7 +14,7 @@ import { screenVariants } from '../lib/motion';
 import { useNav, type Sheet } from './nav';
 import { TabBar } from './TabBar';
 
-const STUDIO = import.meta.env.VITE_STUDIO_NAME ?? 'Yoletta';
+const STUDIO = import.meta.env.VITE_STUDIO_NAME ?? 'The Holy Yoga';
 
 export function App() {
   const me = useMe();
@@ -25,7 +25,7 @@ export function App() {
     return (
       <Splash>
         <p className="mt-6 max-w-[260px] text-center text-sm text-muted">
-          {unauthorized ? 'Откройте приложение через бота в Telegram.' : me.error.message}
+          {unauthorized ? 'Please open the app from our Telegram bot.' : me.error.message}
         </p>
       </Splash>
     );
@@ -85,13 +85,13 @@ function SheetView({ sheet, me, depth, isTop }: { sheet: Sheet; me: MeDto; depth
 
 function greeting(tz: string): string {
   const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
-  if (h < 5) return 'Доброй ночи';
-  if (h < 12) return 'Доброе утро';
-  if (h < 18) return 'Добрый день';
-  return 'Добрый вечер';
+  if (h < 5) return 'Good night';
+  if (h < 12) return 'Good morning';
+  if (h < 18) return 'Good afternoon';
+  return 'Good evening';
 }
 
-const TITLES = { schedule: null, my: 'Мои записи', admin: 'Студия' } as const;
+const TITLES = { schedule: null, my: 'My Classes', admin: 'Studio' } as const;
 
 function Header({ me }: { me: MeDto }) {
   const { tab } = useNav();

@@ -1,32 +1,40 @@
-import { buildServer } from './api/server.js';
+/**
+ * Один процесс: Fastify API + grammY (long polling) + cron-задачи.
+ * PM2 запускает его в одном экземпляре (SQLite и cron рассчитаны на одного писателя).
+ */
 import { configureBot, createBot } from './bot/bot.js';
-import { setNotifyBot } from './bot/notify.js';
+import { setBot } from './bot/instance.js';
 import { config } from './config.js';
 import { runMigrations, sqlite } from './db/client.js';
-import { startReminderJob } from './jobs/reminders.js';
+import { buildServer } from './server.js';
+import { startReminderCron } from './services/reminderCron.js';
+import { startShabbatScheduler } from './services/shabbatScheduler.js';
 
 runMigrations();
 
 const app = await buildServer();
 
 const bot = config.BOT_ENABLED ? createBot() : null;
-setNotifyBot(bot);
 
 if (bot) {
   await bot.init();
+  setBot(bot);
   await configureBot(bot).catch((err) => app.log.warn({ err }, 'configureBot failed'));
   // Long polling. Не await: промис завершается только при остановке бота.
   bot
     .start({
       allowed_updates: ['message'],
+      drop_pending_updates: false,
       onStart: (me) => app.log.info(`Bot @${me.username} started (long polling)`),
     })
     .catch((err) => app.log.error({ err }, 'Bot polling stopped with error'));
 } else {
-  app.log.warn('BOT_ENABLED=false — сообщения пользователям пишутся в лог');
+  setBot(null);
+  app.log.warn('BOT_ENABLED=false — messages are written to the log instead of Telegram');
 }
 
-const reminderTask = startReminderJob(app.log);
+const reminderTask = startReminderCron(app.log);
+const announcementTask = startShabbatScheduler(app.log);
 
 await app.listen({ host: config.HOST, port: config.PORT });
 
@@ -37,6 +45,7 @@ async function shutdown(signal: string) {
   app.log.info(`${signal}: shutting down`);
   try {
     await reminderTask.stop();
+    await announcementTask?.stop();
     await bot?.stop();
     await app.close();
   } finally {

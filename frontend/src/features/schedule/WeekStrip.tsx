@@ -28,7 +28,8 @@ export function WeekStrip({ days, selected, onSelect, busy, booked, today }: Pro
     <div ref={scroller} className="no-scrollbar -mx-5 flex gap-1.5 overflow-x-auto px-5 py-1">
       {days.map((day) => {
         const active = day === selected;
-        const weekend = [0, 6].includes(new Date(`${day}T12:00:00Z`).getUTCDay());
+        // Израиль: выходные — пятница и суббота (Шаббат)
+        const weekend = [5, 6].includes(new Date(`${day}T12:00:00Z`).getUTCDay());
         return (
           <motion.button
             key={day}
@@ -50,7 +51,7 @@ export function WeekStrip({ days, selected, onSelect, busy, booked, today }: Pro
                 active ? 'text-bg/70' : weekend ? 'text-clay' : 'text-muted',
               ].join(' ')}
             >
-              {day === today ? 'сег' : weekdayShort(day)}
+              {day === today ? 'Today' : weekdayShort(day)}
             </span>
             <span className={`relative mt-0.5 font-display text-[21px] leading-none font-medium tabular-nums ${active ? 'text-bg' : busy.has(day) ? 'text-ink' : 'text-muted/60'}`}>
               {dayNumber(day)}

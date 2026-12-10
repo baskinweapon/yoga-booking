@@ -47,7 +47,7 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
   const submit = () => {
     if (!valid) {
       haptic.error();
-      toast('Выберите направление и преподавателя', 'error');
+      toast('Please choose a style and a teacher', 'error');
       return;
     }
     const input: ClassInput = {
@@ -65,7 +65,7 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
       {
         onSuccess: () => {
           haptic.success();
-          toast(classId ? 'Изменения сохранены' : 'Занятие добавлено', 'success');
+          toast(classId ? 'Changes saved' : 'Class added', 'success');
           back();
         },
         onError: (e) => {
@@ -82,14 +82,14 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
       depth={depth}
       header={
         <div className="pb-4">
-          <p className="text-[11px] font-bold tracking-widest text-muted uppercase">{classId ? 'Редактирование' : 'Новое занятие'}</p>
-          <h2 className="mt-1 font-display text-2xl font-medium">{classId ? 'Изменить занятие' : 'Добавить в расписание'}</h2>
+          <p className="text-[11px] font-bold tracking-widest text-muted uppercase">{classId ? 'Edit' : 'New class'}</p>
+          <h2 className="mt-1 font-display text-2xl font-medium">{classId ? 'Edit class' : 'Add to schedule'}</h2>
         </div>
       }
-      footer={isTop ? <PrimaryAction text={classId ? 'Сохранить' : 'Добавить занятие'} onClick={submit} loading={save.isPending} disabled={!valid} /> : undefined}
+      footer={isTop ? <PrimaryAction text={classId ? 'Save Changes' : 'Add Class'} onClick={submit} loading={save.isPending} disabled={!valid} /> : undefined}
     >
       <div className="space-y-6 pb-6">
-        <Field label="Направление">
+        <Field label="Style">
           <div className="flex flex-wrap gap-2">
             {styles.data?.map((s) => (
               <Chip key={s.id} group="form-style" color={s.color} active={styleId === s.id} onClick={() => { haptic.select(); setStyleId(s.id); }}>
@@ -99,7 +99,7 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
           </div>
         </Field>
 
-        <Field label="Преподаватель">
+        <Field label="Teacher">
           <div className="flex flex-wrap gap-2">
             {teachers.data?.map((t) => (
               <Chip key={t.id} group="form-teacher" active={teacherId === t.id} onClick={() => { haptic.select(); setTeacherId(t.id); }}>
@@ -110,58 +110,58 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
         </Field>
 
         <div className="grid grid-cols-[1.4fr_1fr] gap-3">
-          <Field label="Дата">
+          <Field label="Date">
             <input type="date" value={date} min={todayKey(tz)} onChange={(e) => setDate(e.target.value)} className={inputCls} />
           </Field>
-          <Field label="Начало">
+          <Field label="Start">
             <input type="time" value={time} step={300} onChange={(e) => setTime(e.target.value)} className={inputCls} />
           </Field>
         </div>
-        <p className="-mt-4 text-xs text-muted">Время студии ({tz})</p>
+        <p className="-mt-4 text-xs text-muted">Studio time ({tz})</p>
 
-        <Field label="Длительность">
+        <Field label="Duration">
           <div className="flex flex-wrap gap-2">
             {DURATIONS.map((d) => (
               <Chip key={d} group="form-duration" active={durationMin === d} onClick={() => { haptic.select(); setDuration(d); }}>
-                {d} мин
+                {d} min
               </Chip>
             ))}
           </div>
         </Field>
 
-        <Field label="Мест">
+        <Field label="Spots">
           <div className="flex items-center gap-3">
             <Stepper onClick={() => setCapacity((c) => Math.max(minCapacity, c - 1))}>−</Stepper>
             <motion.span key={capacity} initial={{ scale: 0.8, opacity: 0.4 }} animate={{ scale: 1, opacity: 1 }} className="w-12 text-center font-display text-3xl font-medium tabular-nums">
               {capacity}
             </motion.span>
             <Stepper onClick={() => setCapacity((c) => Math.min(500, c + 1))}>+</Stepper>
-            {initial && initial.bookedCount > 0 && <span className="text-xs text-muted">уже записано {initial.bookedCount}</span>}
+            {initial && initial.bookedCount > 0 && <span className="text-xs text-muted">{initial.bookedCount} already booked</span>}
           </div>
         </Field>
 
-        <Field label="Название (необязательно)">
-          <input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="Например, «Йога для спины»" className={inputCls} />
+        <Field label="Title (optional)">
+          <input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Slow Flow for Strong Backs" className={inputCls} />
         </Field>
 
-        <Field label="Зал / адрес">
-          <input value={location} maxLength={120} onChange={(e) => setLocation(e.target.value)} placeholder="Зал «Тишина»" className={inputCls} />
+        <Field label="Room / address">
+          <input value={location} maxLength={120} onChange={(e) => setLocation(e.target.value)} placeholder="Shanti Room" className={inputCls} />
         </Field>
 
-        <Field label="Описание">
+        <Field label="Description">
           <textarea
             value={description}
             maxLength={1000}
             rows={3}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Если пусто — покажем описание направления"
+            placeholder="Leave empty to show the style description"
             className={`${inputCls} resize-none`}
           />
         </Field>
 
         {classId && initial && initial.bookedCount > 0 && (
           <p className="rounded-2xl bg-sage-soft p-3 text-xs text-ink/80">
-            Если изменить дату или время, записавшиеся ({initial.bookedCount}) получат уведомление о переносе.
+            If you change the date or time, the {initial.bookedCount} booked students will be notified about the new time.
           </p>
         )}
       </div>

@@ -2,6 +2,7 @@
  * Контракт API между Mini App и бэкендом.
  * Даты-моменты передаются как ISO-строки (UTC).
  * «Локальные» дата/время (YYYY-MM-DD, YYYY-MM-DDTHH:mm) — всегда в часовом поясе студии.
+ * Все тексты для пользователя (message в ошибках) — на английском.
  */
 
 export interface StyleDto {
@@ -35,13 +36,23 @@ export interface ClassDto {
   style: StyleDto;
   teacher: TeacherDto;
   bookedCount: number;
+  /** capacity - bookedCount, не меньше 0 */
+  freeSpots: number;
   isBookedByMe: boolean;
 }
 
 export interface AppConfigDto {
+  studioName: string;
   studioTz: string;
   /** Нельзя отменить запись позже, чем за N минут до начала (0 — до самого начала). */
   cancelDeadlineMin: number;
+}
+
+export interface MyBookingDto {
+  id: number;
+  /** ISO */
+  createdAt: string;
+  class: ClassDto;
 }
 
 export interface MeDto {
@@ -53,13 +64,8 @@ export interface MeDto {
   isAdmin: boolean;
   canMessage: boolean;
   config: AppConfigDto;
-}
-
-export interface MyBookingDto {
-  id: number;
-  /** ISO */
-  createdAt: string;
-  class: ClassDto;
+  /** Активные предстоящие записи */
+  bookings: MyBookingDto[];
 }
 
 export interface AttendeeDto {
@@ -91,6 +97,27 @@ export interface DeleteClassResult {
   notified: number;
 }
 
+export type AsanaLevel = 'beginner' | 'intermediate' | 'advanced';
+
+export interface AsanaDto {
+  id: number;
+  nameEn: string;
+  nameSanskrit: string;
+  description: string;
+  alignmentTips: string[];
+  level: AsanaLevel | null;
+  imageUrl: string | null;
+  /** ISO */
+  createdAt: string;
+}
+
+export interface CreateAsanaResult {
+  asana: AsanaDto;
+  /** Опубликовано ли в топике Asana Lab */
+  posted: boolean;
+  postError?: string;
+}
+
 export type ApiErrorCode =
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
@@ -102,6 +129,7 @@ export type ApiErrorCode =
   | 'CLASS_CANCELLED'
   | 'CLASS_STARTED'
   | 'CANCEL_DEADLINE_PASSED'
+  | 'PAYLOAD_TOO_LARGE'
   | 'INTERNAL';
 
 export interface ApiErrorBody {

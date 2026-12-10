@@ -34,9 +34,9 @@ export function AdminScreen({ me }: { me: MeDto }) {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-3 gap-2">
-        <Stat label="занятий за 7 дней" value={stats.classes} />
-        <Stat label="записей" value={stats.booked} />
-        <Stat label="заполненность" value={`${stats.fill}%`} />
+        <Stat label="classes · 7 days" value={stats.classes} />
+        <Stat label="bookings" value={stats.booked} />
+        <Stat label="occupancy" value={`${stats.fill}%`} />
       </div>
 
       <motion.button
@@ -48,7 +48,7 @@ export function AdminScreen({ me }: { me: MeDto }) {
         }}
         className="flex w-full items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-sage/50 bg-sage-soft/60 py-4 text-[15px] font-bold text-sage"
       >
-        <PlusIcon /> Новое занятие
+        <PlusIcon /> New Class
       </motion.button>
 
       {q.isPending ? (
@@ -57,7 +57,7 @@ export function AdminScreen({ me }: { me: MeDto }) {
           <CardSkeleton />
         </div>
       ) : groups.size === 0 ? (
-        <EmptyState title="Расписание пустое" text="Добавьте первое занятие — оно сразу появится у учеников." />
+        <EmptyState title="The schedule is empty" text="Add your first class — students will see it right away." />
       ) : (
         [...groups.entries()].map(([day, list]) => (
           <section key={day}>
@@ -70,7 +70,7 @@ export function AdminScreen({ me }: { me: MeDto }) {
                   open({ kind: 'form', day });
                 }}
                 className="flex size-8 items-center justify-center rounded-full bg-card text-sage ring-1 ring-line"
-                aria-label="Добавить занятие в этот день"
+                aria-label="Add a class on this day"
               >
                 <PlusIcon width={16} height={16} />
               </button>

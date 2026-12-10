@@ -35,13 +35,13 @@ export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: 
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError(0, 'NETWORK', 'Нет соединения с сервером. Проверьте интернет.');
+    throw new ApiError(0, 'NETWORK', "Can't reach the studio right now. Please check your connection.");
   }
 
   const data: unknown = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
     const err = data as Partial<ApiErrorBody> | null;
-    throw new ApiError(res.status, err?.code ?? 'INTERNAL', err?.message ?? 'Что-то пошло не так');
+    throw new ApiError(res.status, err?.code ?? 'INTERNAL', err?.message ?? 'Something went wrong. Please try again.');
   }
   return data as T;
 }

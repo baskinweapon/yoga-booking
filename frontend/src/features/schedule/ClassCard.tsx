@@ -44,7 +44,7 @@ export function ClassCard({ cls, tz, onOpen, showDay, adminView }: Props) {
         <span className={`font-display text-[22px] leading-none font-medium tabular-nums ${cancelled ? 'line-through' : ''}`}>
           {timeOf(cls.startsAt, tz)}
         </span>
-        <span className="mt-1 text-xs text-muted tabular-nums">до {endTimeOf(cls.startsAt, cls.durationMin, tz)}</span>
+        <span className="mt-1 text-xs text-muted tabular-nums">to {endTimeOf(cls.startsAt, cls.durationMin, tz)}</span>
       </div>
 
       {/* цветная «нить» направления */}
@@ -61,7 +61,7 @@ export function ClassCard({ cls, tz, onOpen, showDay, adminView }: Props) {
                 animate={{ scale: 1, opacity: 1, transition: spring }}
                 exit={{ scale: 0.4, opacity: 0 }}
                 className="flex size-6 shrink-0 items-center justify-center rounded-full bg-sage text-white"
-                aria-label="Вы записаны"
+                aria-label="You're booked"
               >
                 <CheckIcon width={14} height={14} strokeWidth={2.6} />
               </motion.span>
@@ -75,16 +75,16 @@ export function ClassCard({ cls, tz, onOpen, showDay, adminView }: Props) {
 
         <div className="mt-3">
           {cancelled ? (
-            <span className="rounded-full bg-clay-soft px-2.5 py-1 text-xs font-bold text-clay">Отменено студией</span>
+            <span className="rounded-full bg-clay-soft px-2.5 py-1 text-xs font-bold text-clay">Cancelled by studio</span>
           ) : started ? (
-            <span className="text-xs font-semibold text-muted">Уже началось</span>
+            <span className="text-xs font-semibold text-muted">In progress</span>
           ) : (
             <>
               <div className="mb-1.5 flex items-center justify-between text-xs font-semibold">
                 <span className={left <= 0 ? 'text-clay' : left <= 3 ? 'text-clay' : 'text-muted'}>
-                  {adminView ? `Записано ${cls.bookedCount} из ${cls.capacity}` : seatsLeftLabel(left)}
+                  {adminView ? `${cls.bookedCount} of ${cls.capacity} booked` : seatsLeftLabel(left)}
                 </span>
-                {cls.isBookedByMe && <span className="text-sage">Вы записаны</span>}
+                {cls.isBookedByMe && <span className="text-sage">You're booked</span>}
               </div>
               <SeatsBar booked={cls.bookedCount} capacity={cls.capacity} color={left <= 0 ? 'var(--app-clay)' : color} />
             </>

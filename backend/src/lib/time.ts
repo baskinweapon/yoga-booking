@@ -14,30 +14,30 @@ export function isLocalDateTime(s: string): boolean {
   return DATETIME_RE.test(s);
 }
 
-const partsFormatters = new Map<string, Intl.DateTimeFormat>();
-function partsFormatter(tz: string) {
-  let f = partsFormatters.get(tz);
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function fmt(locale: string, opts: Intl.DateTimeFormatOptions) {
+  const key = locale + JSON.stringify(opts);
+  let f = formatters.get(key);
   if (!f) {
-    f = new Intl.DateTimeFormat('en-US', {
-      timeZone: tz,
-      hourCycle: 'h23',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    });
-    partsFormatters.set(tz, f);
+    f = new Intl.DateTimeFormat(locale, opts);
+    formatters.set(key, f);
   }
   return f;
 }
 
 /** Смещение пояса относительно UTC в момент `instant`, мс. */
 function tzOffsetMs(instant: number, tz: string): number {
-  const parts = partsFormatter(tz).formatToParts(new Date(instant));
-  const get = (type: Intl.DateTimeFormatPartTypes) =>
-    Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const parts = fmt('en-US', {
+    timeZone: tz,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(new Date(instant));
+  const get = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((p) => p.type === type)?.value ?? 0);
   const asUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
   return asUtc - Math.floor(instant / 1000) * 1000;
 }
@@ -57,7 +57,7 @@ export function zonedToUtc(local: string, tz: string): Date {
 
 /** UTC Date → 'YYYY-MM-DD' в поясе студии. */
 export function utcToLocalDate(date: Date, tz: string): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+  return fmt('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
 }
 
 export function todayLocal(tz: string, now = new Date()): string {
@@ -71,16 +71,32 @@ export function addDays(localDate: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** 0 = воскресенье … 6 = суббота */
+/** 0 = Sunday … 6 = Saturday */
 export function weekday(localDate: string): number {
   const m = DATE_RE.exec(localDate);
   if (!m) throw new Error(`Bad local date: ${localDate}`);
   return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).getUTCDay();
 }
 
-/** «пт, 12 декабря, 19:00» */
+/** '19:00' */
+export function formatTime(date: Date, tz: string): string {
+  return fmt('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
+}
+
+/** 'Fri 12 Dec · 19:00' */
 export function formatHuman(date: Date, tz: string): string {
-  const day = new Intl.DateTimeFormat('ru-RU', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'long' }).format(date);
-  const time = new Intl.DateTimeFormat('ru-RU', { timeZone: tz, hour: '2-digit', minute: '2-digit' }).format(date);
-  return `${day}, ${time}`;
+  const day = fmt('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short' })
+    .format(date)
+    .replace(',', '');
+  return `${day} · ${formatTime(date, tz)}`;
+}
+
+/** 'YYYY-MM-DD' → 'Sunday · 14 Dec' */
+export function formatDayHeading(localDate: string): string {
+  const m = DATE_RE.exec(localDate);
+  if (!m) throw new Error(`Bad local date: ${localDate}`);
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  const wd = fmt('en-GB', { timeZone: 'UTC', weekday: 'long' }).format(d);
+  const dm = fmt('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(d);
+  return `${wd} · ${dm}`;
 }

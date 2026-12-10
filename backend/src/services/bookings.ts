@@ -14,16 +14,16 @@ export function bookClass(userId: number, classId: number, now = Date.now()): Bo
   return db.transaction(
     (tx) => {
       const cls = tx.select().from(classes).where(eq(classes.id, classId)).get();
-      if (!cls) throw notFound('Занятие не найдено');
-      if (cls.status === 'cancelled') throw new AppError(409, 'CLASS_CANCELLED', 'Занятие отменено');
-      if (cls.startsAt.getTime() <= now) throw new AppError(409, 'CLASS_STARTED', 'Занятие уже началось');
+      if (!cls) throw notFound('Class not found');
+      if (cls.status === 'cancelled') throw new AppError(409, 'CLASS_CANCELLED', 'This class has been cancelled');
+      if (cls.startsAt.getTime() <= now) throw new AppError(409, 'CLASS_STARTED', 'This class has already started');
 
       const existing = tx
         .select({ id: bookings.id })
         .from(bookings)
         .where(and(eq(bookings.userId, userId), eq(bookings.classId, classId), eq(bookings.status, 'active')))
         .get();
-      if (existing) throw new AppError(409, 'ALREADY_BOOKED', 'Вы уже записаны на это занятие');
+      if (existing) throw new AppError(409, 'ALREADY_BOOKED', "You're already booked for this class");
 
       const booked =
         tx
@@ -31,7 +31,7 @@ export function bookClass(userId: number, classId: number, now = Date.now()): Bo
           .from(bookings)
           .where(and(eq(bookings.classId, classId), eq(bookings.status, 'active')))
           .get()?.n ?? 0;
-      if (booked >= cls.capacity) throw new AppError(409, 'CLASS_FULL', 'Свободных мест нет');
+      if (booked >= cls.capacity) throw new AppError(409, 'CLASS_FULL', 'Sorry, this class is fully booked');
 
       return tx.insert(bookings).values({ userId, classId }).returning().get();
     },
@@ -48,24 +48,24 @@ export function cancelBooking(
   return db.transaction(
     (tx) => {
       const cls = tx.select().from(classes).where(eq(classes.id, classId)).get();
-      if (!cls) throw notFound('Занятие не найдено');
+      if (!cls) throw notFound('Class not found');
 
       const booking = tx
         .select()
         .from(bookings)
         .where(and(eq(bookings.userId, userId), eq(bookings.classId, classId), eq(bookings.status, 'active')))
         .get();
-      if (!booking) throw new AppError(409, 'NOT_BOOKED', 'Вы не записаны на это занятие');
+      if (!booking) throw new AppError(409, 'NOT_BOOKED', "You're not booked for this class");
 
       // Для отменённого студией занятия ограничений нет — можно убрать его из своих записей.
       if (cls.status === 'scheduled') {
         const msLeft = cls.startsAt.getTime() - now;
-        if (msLeft <= 0) throw new AppError(409, 'CLASS_STARTED', 'Занятие уже началось');
+        if (msLeft <= 0) throw new AppError(409, 'CLASS_STARTED', 'This class has already started');
         if (msLeft < deadlineMin * 60_000) {
           throw new AppError(
             409,
             'CANCEL_DEADLINE_PASSED',
-            `Отменить запись можно не позже чем за ${deadlineMin} мин до начала`,
+            `Bookings can be cancelled up to ${deadlineMin} minutes before class`,
           );
         }
       }
@@ -110,8 +110,4 @@ export function listMyBookings(userId: number, now = Date.now()): MyBookingDto[]
       createdAt: r.createdAt.toISOString(),
       class: toClassDto({ c: r.c, s: r.s, t: r.t, bookedCount: r.bookedCount, mine: 1 }),
     }));
-}
-
-export function markConfirmationSent(bookingId: number): void {
-  db.update(bookings).set({ confirmationSentAt: new Date() }).where(eq(bookings.id, bookingId)).run();
 }

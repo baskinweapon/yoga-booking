@@ -55,16 +55,16 @@ export function listClasses(opts: {
 
 export function getClassDto(classId: number, userId: number): ClassDto {
   const row = selectClassRows(userId).where(eq(classes.id, classId)).get();
-  if (!row) throw notFound('Занятие не найдено');
+  if (!row) throw notFound('Class not found');
   return toClassDto(row);
 }
 
 function assertRefs(styleId: number, teacherId: number) {
   if (!db.select({ id: styles.id }).from(styles).where(eq(styles.id, styleId)).get()) {
-    throw validation('Направление не найдено');
+    throw validation('Style not found');
   }
   if (!db.select({ id: teachers.id }).from(teachers).where(eq(teachers.id, teacherId)).get()) {
-    throw validation('Преподаватель не найден');
+    throw validation('Teacher not found');
   }
 }
 
@@ -81,7 +81,7 @@ function activeBookingCount(classId: number): number {
 export function createClass(input: ClassFields, adminId: number): ClassDto {
   assertRefs(input.styleId, input.teacherId);
   const startsAt = zonedToUtc(input.startsAtLocal, config.STUDIO_TZ);
-  if (startsAt.getTime() <= Date.now()) throw validation('Время занятия уже прошло');
+  if (startsAt.getTime() <= Date.now()) throw validation('The class time must be in the future');
 
   const { startsAtLocal: _ignored, ...rest } = input;
   const created = db
@@ -104,16 +104,16 @@ export function updateClass(classId: number, input: ClassFields, adminId: number
 
   const rescheduledUserIds = db.transaction((tx) => {
     const current = tx.select().from(classes).where(eq(classes.id, classId)).get();
-    if (!current) throw notFound('Занятие не найдено');
-    if (current.status === 'cancelled') throw new AppError(409, 'CLASS_CANCELLED', 'Занятие отменено');
+    if (!current) throw notFound('Class not found');
+    if (current.status === 'cancelled') throw new AppError(409, 'CLASS_CANCELLED', 'This class has been cancelled');
 
     const booked = activeBookingCount(classId);
     if (input.capacity < booked) {
-      throw validation(`Уже записано ${booked} чел. — вместимость не может быть меньше`);
+      throw validation(`${booked} people are already booked — capacity can't be lower than that`);
     }
 
     const timeChanged = current.startsAt.getTime() !== startsAt.getTime();
-    if (timeChanged && startsAt.getTime() <= Date.now()) throw validation('Время занятия уже прошло');
+    if (timeChanged && startsAt.getTime() <= Date.now()) throw validation('The class time must be in the future');
 
     const { startsAtLocal: _ignored, ...rest } = input;
     tx.update(classes).set({ ...rest, startsAt }).where(eq(classes.id, classId)).run();
@@ -145,7 +145,7 @@ export function deleteOrCancelClass(
 ): DeleteClassResult & { notifyUserIds: number[] } {
   return db.transaction((tx) => {
     const current = tx.select().from(classes).where(eq(classes.id, classId)).get();
-    if (!current) throw notFound('Занятие не найдено');
+    if (!current) throw notFound('Class not found');
 
     const userIds = tx
       .select({ userId: bookings.userId })
@@ -173,7 +173,7 @@ export function deleteOrCancelClass(
 
 export function listAttendees(classId: number): AttendeeDto[] {
   if (!db.select({ id: classes.id }).from(classes).where(eq(classes.id, classId)).get()) {
-    throw notFound('Занятие не найдено');
+    throw notFound('Class not found');
   }
   return db
     .select({

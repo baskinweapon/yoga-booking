@@ -1,17 +1,18 @@
 /**
- * Демо-данные: направления, преподаватели и расписание на 14 дней вперёд.
+ * Демо-данные (на английском): направления, преподаватели, расписание на 14 дней и несколько асан.
+ * Шаббат: в субботу занятий нет, в пятницу — только утро.
  * Запускается только на пустой базе: `pnpm --filter backend db:seed`.
  */
 import { count } from 'drizzle-orm';
 import { config } from '../config.js';
 import { addDays, todayLocal, weekday, zonedToUtc } from '../lib/time.js';
 import { db, runMigrations, sqlite } from './client.js';
-import { classes, styles, teachers } from './schema.js';
+import { asanas, classes, styles, teachers } from './schema.js';
 
 runMigrations();
 
 if ((db.select({ n: count() }).from(styles).get()?.n ?? 0) > 0) {
-  console.log('База уже содержит данные — сид пропущен.');
+  console.log('Database already has data — seed skipped.');
   sqlite.close();
   process.exit(0);
 }
@@ -19,10 +20,10 @@ if ((db.select({ n: count() }).from(styles).get()?.n ?? 0) > 0) {
 const styleRows = db
   .insert(styles)
   .values([
-    { slug: 'hatha', name: 'Хатха-йога', color: '#7F8F5A', sortOrder: 1, description: 'Классическая практика: асаны, дыхание, внимание к телу. Подходит для любого уровня.' },
-    { slug: 'vinyasa', name: 'Виньяса', color: '#C07A52', sortOrder: 2, description: 'Динамичные связки, синхронизированные с дыханием. Разогревает и даёт энергию.' },
-    { slug: 'yin', name: 'Инь-йога', color: '#7C8EA3', sortOrder: 3, description: 'Долгие пассивные позы для глубокого расслабления и мягкой работы с суставами.' },
-    { slug: 'ashtanga', name: 'Аштанга', color: '#B08D57', sortOrder: 4, description: 'Фиксированная последовательность, сила и выносливость. Для практикующих.' },
+    { slug: 'hatha', name: 'Hatha', color: '#7F8F5A', sortOrder: 1, description: 'A grounding, classic practice — steady postures, conscious breath and quiet attention. Welcoming for every level.' },
+    { slug: 'vinyasa', name: 'Vinyasa Flow', color: '#C07A52', sortOrder: 2, description: 'Breath-led sequences that move like a moving meditation. Warming, energising and creative.' },
+    { slug: 'yin', name: 'Yin', color: '#7C8EA3', sortOrder: 3, description: 'Long, supported holds that soften deep connective tissue and calm the nervous system.' },
+    { slug: 'ashtanga', name: 'Ashtanga', color: '#B08D57', sortOrder: 4, description: 'A set series that builds heat, strength and focus. Best for practitioners with some experience.' },
   ])
   .returning()
   .all();
@@ -30,9 +31,9 @@ const styleRows = db
 const teacherRows = db
   .insert(teachers)
   .values([
-    { name: 'Анна Соколова', bio: 'Хатха и инь-йога, 8 лет практики' },
-    { name: 'Илья Орлов', bio: 'Виньяса и аштанга' },
-    { name: 'Мария Лебедева', bio: 'Инь-йога и восстановительные практики' },
+    { name: 'Noa Levi', bio: 'Hatha & Yin · 8 years of teaching' },
+    { name: 'Daniel Cohen', bio: 'Vinyasa & Ashtanga · strong, playful flows' },
+    { name: 'Maya Shapiro', bio: 'Yin & restorative practice' },
   ])
   .returning()
   .all();
@@ -42,13 +43,12 @@ const [anna, ilya, maria] = teacherRows.map((t) => t.id) as [number, number, num
 
 // Шаблон недели: день (0 = вс) → [время, направление, преподаватель, длительность, мест]
 const week: Record<number, [string, string, number, number, number][]> = {
+  0: [['07:00', 'vinyasa', ilya, 60, 14], ['19:30', 'hatha', anna, 75, 14]],
   1: [['08:00', 'hatha', anna, 60, 12], ['19:00', 'vinyasa', ilya, 75, 14]],
   2: [['09:00', 'yin', maria, 75, 10], ['19:30', 'hatha', anna, 60, 12]],
-  3: [['08:00', 'vinyasa', ilya, 60, 14], ['20:00', 'yin', maria, 75, 10]],
-  4: [['07:30', 'ashtanga', ilya, 90, 8], ['19:00', 'hatha', anna, 60, 12]],
-  5: [['08:00', 'vinyasa', ilya, 60, 14], ['18:30', 'yin', maria, 90, 10]],
-  6: [['10:00', 'vinyasa', ilya, 75, 16], ['12:00', 'yin', maria, 75, 10]],
-  0: [['11:00', 'hatha', anna, 75, 14], ['18:00', 'yin', maria, 75, 10]],
+  3: [['07:30', 'ashtanga', ilya, 90, 8], ['20:00', 'yin', maria, 75, 10]],
+  4: [['08:00', 'vinyasa', ilya, 60, 14], ['19:00', 'yin', maria, 90, 10]],
+  5: [['08:30', 'vinyasa', ilya, 75, 16], ['10:30', 'yin', maria, 75, 10]],
 };
 
 const today = todayLocal(config.STUDIO_TZ);
@@ -60,10 +60,56 @@ for (let i = 0; i < 14; i++) {
   for (const [time, style, teacherId, durationMin, capacity] of week[weekday(date)] ?? []) {
     const startsAt = zonedToUtc(`${date}T${time}`, config.STUDIO_TZ);
     if (startsAt.getTime() <= now) continue;
-    values.push({ styleId: S[style]!, teacherId, startsAt, durationMin, capacity, location: 'Зал «Тишина»' });
+    values.push({ styleId: S[style]!, teacherId, startsAt, durationMin, capacity, location: 'Shanti Room' });
   }
 }
 
 db.insert(classes).values(values).run();
-console.log(`Сид готов: ${styleRows.length} направления, ${teacherRows.length} преподавателя, ${values.length} занятий.`);
+
+const asanaRows = db
+  .insert(asanas)
+  .values([
+    {
+      nameEn: 'Downward-Facing Dog',
+      nameSanskrit: 'Adho Mukha Svanasana',
+      level: 'beginner',
+      description: 'A full-body stretch and gentle inversion that lengthens the spine, opens the shoulders and wakes up the backs of the legs.',
+      alignmentTips: [
+        'Spread your fingers wide and press through the knuckles',
+        'Lift your hips up and back — length in the spine before straight legs',
+        'Bend your knees as much as you need',
+        'Let your head hang freely between your upper arms',
+      ].join('\n'),
+    },
+    {
+      nameEn: 'Warrior II',
+      nameSanskrit: 'Virabhadrasana II',
+      level: 'beginner',
+      description: 'A strong, open standing pose that builds stamina in the legs and steadiness in the mind.',
+      alignmentTips: [
+        'Front knee tracks over the second and third toes',
+        'Back foot parallel to the back edge of the mat',
+        'Shoulders soft, arms reaching long in both directions',
+        'Gaze softly over the front fingertips',
+      ].join('\n'),
+    },
+    {
+      nameEn: 'Pigeon Pose',
+      nameSanskrit: 'Eka Pada Rajakapotasana',
+      level: 'intermediate',
+      description: 'A deep hip opener that releases the outer hip and glutes — a favourite for long days at a desk.',
+      alignmentTips: [
+        'Keep the front foot flexed to protect the knee',
+        'Square the hips — use a block under the front hip if it lifts',
+        'Extend the back leg straight behind you',
+        'Breathe into the sensation; never into sharp pain',
+      ].join('\n'),
+    },
+  ])
+  .returning()
+  .all();
+
+console.log(
+  `Seed done: ${styleRows.length} styles, ${teacherRows.length} teachers, ${values.length} classes, ${asanaRows.length} asanas.`,
+);
 sqlite.close();

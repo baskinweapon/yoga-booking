@@ -32,37 +32,35 @@ export const addDays = (day: string, n: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-/** 'пн' */
+/** 'Mon' */
 export const weekdayShort = (day: string) =>
-  fmt('ru-RU', { timeZone: 'UTC', weekday: 'short' }).format(dayToUtc(day)).replace('.', '');
+  fmt('en-GB', { timeZone: 'UTC', weekday: 'short' }).format(dayToUtc(day));
 
 /** 12 */
 export const dayNumber = (day: string) => Number(day.slice(8, 10));
 
-/** 'Пятница, 12 декабря' */
-export const dayTitle = (day: string) => {
-  const s = fmt('ru-RU', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }).format(dayToUtc(day));
-  return s.charAt(0).toUpperCase() + s.slice(1);
-};
+/** 'Friday, 12 December' */
+export const dayTitle = (day: string) =>
+  fmt('en-GB', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }).format(dayToUtc(day));
 
-/** 'декабрь' */
+/** 'December' */
 export const monthName = (day: string) =>
-  fmt('ru-RU', { timeZone: 'UTC', month: 'long' }).format(dayToUtc(day));
+  fmt('en-GB', { timeZone: 'UTC', month: 'long' }).format(dayToUtc(day));
 
 /** '19:00' */
 export const timeOf = (iso: string, tz: string) =>
-  fmt('ru-RU', { timeZone: tz, hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+  fmt('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
 
 export const endTimeOf = (iso: string, durationMin: number, tz: string) =>
   timeOf(new Date(new Date(iso).getTime() + durationMin * 60_000).toISOString(), tz);
 
-/** 'сегодня' / 'завтра' / 'пт, 12 дек' */
+/** 'Today' / 'Tomorrow' / 'Fri 12 Dec' */
 export function relativeDay(iso: string, tz: string): string {
   const key = dayKey(iso, tz);
   const today = todayKey(tz);
-  if (key === today) return 'Сегодня';
-  if (key === addDays(today, 1)) return 'Завтра';
-  return fmt('ru-RU', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso));
+  if (key === today) return 'Today';
+  if (key === addDays(today, 1)) return 'Tomorrow';
+  return fmt('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso)).replace(',', '');
 }
 
 /** Для <input type="datetime-local">-подобных полей: момент → 'YYYY-MM-DDTHH:mm' в поясе студии */
@@ -80,13 +78,11 @@ export function toLocalInput(iso: string, tz: string): { date: string; time: str
   return { date: `${get('year')}-${get('month')}-${get('day')}`, time: `${get('hour')}:${get('minute')}` };
 }
 
-export function pluralRu(n: number, one: string, few: string, many: string): string {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return one;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
-  return many;
-}
+/** plural(3, 'class', 'classes') → 'classes' */
+export const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
+
+/** '3 classes' */
+export const count = (n: number, one: string, many: string): string => `${n} ${plural(n, one, many)}`;
 
 export const seatsLeftLabel = (left: number) =>
-  left <= 0 ? 'Мест нет' : `Осталось ${left} ${pluralRu(left, 'место', 'места', 'мест')}`;
+  left <= 0 ? 'Fully booked' : left === 1 ? 'Last spot' : `${left} spots left`;

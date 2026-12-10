@@ -1,31 +1,33 @@
+/**
+ * Личные сообщения пользователям: подтверждения, напоминания, отмены.
+ * Все тексты — на английском, в тоне премиальной студии.
+ */
 import { eq } from 'drizzle-orm';
-import { GrammyError, InlineKeyboard, type Bot } from 'grammy';
+import { GrammyError, InlineKeyboard } from 'grammy';
 import { config } from '../config.js';
 import { db } from '../db/client.js';
 import { bookings, classes, styles, teachers } from '../db/schema.js';
 import { formatHuman } from '../lib/time.js';
-import { markConfirmationSent } from '../services/bookings.js';
 import { getUser, setCanMessage } from '../services/users.js';
-
-let bot: Bot | null = null;
-export function setNotifyBot(instance: Bot | null) {
-  bot = instance;
-}
+import { getBot } from './instance.js';
 
 /** sent — доставлено; blocked — бот не может писать этому человеку; failed — временная ошибка */
 export type SendResult = 'sent' | 'blocked' | 'failed' | 'skipped';
 
 export const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-export const openAppKeyboard = (text = 'Открыть расписание') =>
-  new InlineKeyboard().webApp(text, config.WEBAPP_URL);
+/** web_app-кнопка — только для личных чатов. */
+export const openAppKeyboard = (text = 'Open Schedule') => new InlineKeyboard().webApp(text, config.WEBAPP_URL);
 
-export async function sendToUser(userId: number, html: string, withAppButton = true): Promise<SendResult> {
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function sendToUser(userId: number, html: string, buttonText = 'Open Schedule'): Promise<SendResult> {
   const user = getUser(userId);
   if (!user?.canMessage) return 'skipped';
 
+  const bot = getBot();
   if (!bot) {
-    console.info(`[notify → ${userId}]\n${html}\n`);
+    console.info(`[dm → ${userId}]\n${html}\n`);
     return 'sent';
   }
 
@@ -33,7 +35,7 @@ export async function sendToUser(userId: number, html: string, withAppButton = t
     await bot.api.sendMessage(userId, html, {
       parse_mode: 'HTML',
       link_preview_options: { is_disabled: true },
-      ...(withAppButton ? { reply_markup: openAppKeyboard() } : {}),
+      reply_markup: openAppKeyboard(buttonText),
     });
     return 'sent';
   } catch (err) {
@@ -47,14 +49,15 @@ export async function sendToUser(userId: number, html: string, withAppButton = t
   }
 }
 
-interface ClassInfo {
+export interface ClassInfo {
   name: string;
   teacher: string;
   startsAt: Date;
+  durationMin: number;
   location: string | null;
 }
 
-function loadClassInfo(classId: number): ClassInfo | undefined {
+export function loadClassInfo(classId: number): ClassInfo | undefined {
   const row = db
     .select({ c: classes, s: styles, t: teachers })
     .from(classes)
@@ -63,18 +66,32 @@ function loadClassInfo(classId: number): ClassInfo | undefined {
     .where(eq(classes.id, classId))
     .get();
   if (!row) return undefined;
-  return { name: row.c.title ?? row.s.name, teacher: row.t.name, startsAt: row.c.startsAt, location: row.c.location };
+  return {
+    name: row.c.title ?? row.s.name,
+    teacher: row.t.name,
+    startsAt: row.c.startsAt,
+    durationMin: row.c.durationMin,
+    location: row.c.location,
+  };
 }
 
 export function classBlock(info: ClassInfo): string {
   const lines = [
     `<b>${escapeHtml(info.name)}</b>`,
-    `🗓 ${escapeHtml(formatHuman(info.startsAt, config.STUDIO_TZ))}`,
-    `🧘 ${escapeHtml(info.teacher)}`,
+    `🗓 ${escapeHtml(formatHuman(info.startsAt, config.STUDIO_TZ))} · ${info.durationMin} min`,
+    `🧘 with ${escapeHtml(info.teacher)}`,
   ];
   if (info.location) lines.push(`📍 ${escapeHtml(info.location)}`);
   return lines.join('\n');
 }
+
+function reminderLeadText(): string {
+  const m = config.REMINDER_MINUTES_BEFORE;
+  if (m % 60 === 0) return m === 60 ? '1 hour' : `${m / 60} hours`;
+  return `${m} minutes`;
+}
+
+/* ------------------------------------------------------------------ */
 
 export async function notifyBookingConfirmed(bookingId: number): Promise<void> {
   const booking = db.select().from(bookings).where(eq(bookings.id, bookingId)).get();
@@ -82,22 +99,46 @@ export async function notifyBookingConfirmed(bookingId: number): Promise<void> {
   const info = loadClassInfo(booking.classId);
   if (!info) return;
 
-  const result = await sendToUser(booking.userId, `✨ Вы записаны!\n\n${classBlock(info)}\n\nНапомним за 2 часа до начала.`);
-  if (result === 'sent') markConfirmationSent(bookingId);
+  const result = await sendToUser(
+    booking.userId,
+    `✨ <b>You're booked in!</b>\n\n${classBlock(info)}\n\n` +
+      `We'll send you a gentle reminder ${reminderLeadText()} before class. See you on the mat 🌿`,
+    'View My Bookings',
+  );
+  if (result === 'sent') {
+    db.update(bookings).set({ confirmationSentAt: new Date() }).where(eq(bookings.id, bookingId)).run();
+  }
+}
+
+export async function notifyBookingCancelled(userId: number, classId: number): Promise<void> {
+  const info = loadClassInfo(classId);
+  if (!info) return;
+  await sendToUser(
+    userId,
+    `🍃 <b>Your spot has been released</b>\n\n${classBlock(info)}\n\n` +
+      `No worries — life happens. We hope to see you at another class soon.`,
+    'Find Another Class',
+  );
 }
 
 export async function notifyReminder(userId: number, classId: number): Promise<SendResult> {
   const info = loadClassInfo(classId);
   if (!info) return 'skipped';
   const minutes = Math.max(1, Math.round((info.startsAt.getTime() - Date.now()) / 60_000));
-  const when = minutes >= 90 ? `через ${Math.round(minutes / 60)} ч` : `через ${minutes} мин`;
-  return sendToUser(userId, `⏰ Напоминаем: занятие ${when}\n\n${classBlock(info)}\n\nВозьмите воду и удобную одежду 🌿`);
+  const when = minutes >= 90 ? `in about ${Math.round(minutes / 60)} hours` : `in ${minutes} minutes`;
+  return sendToUser(
+    userId,
+    `🌤 <b>Gentle reminder — your class starts ${when}</b>\n\n${classBlock(info)}\n\n` +
+      `Bring water, arrive a few minutes early to settle in, and leave the rest to us. ` +
+      `Can't make it? Free up your spot so someone else can join 🙏`,
+    'Manage Booking',
+  );
 }
 
-async function sendMany(userIds: number[], html: string) {
+async function sendMany(userIds: number[], html: string, buttonText?: string) {
   for (const id of userIds) {
-    await sendToUser(id, html);
-    await new Promise((r) => setTimeout(r, 40)); // лимит Telegram ~30 сообщений/с
+    await sendToUser(id, html, buttonText);
+    await sleep(40); // лимит Telegram ~30 сообщений/с
   }
 }
 
@@ -105,12 +146,22 @@ export async function notifyClassCancelled(classId: number, userIds: number[]): 
   const info = loadClassInfo(classId);
   if (!info) return;
   const row = db.select({ reason: classes.cancelReason }).from(classes).where(eq(classes.id, classId)).get();
-  const reason = row?.reason ? `\nПричина: ${escapeHtml(row.reason)}` : '';
-  await sendMany(userIds, `🍂 Занятие отменено\n\n${classBlock(info)}${reason}\n\nПросим прощения! Выберите другое время в расписании.`);
+  const reason = row?.reason ? `\n\n<i>${escapeHtml(row.reason)}</i>` : '';
+  await sendMany(
+    userIds,
+    `🍂 <b>Class cancelled</b>\n\n${classBlock(info)}${reason}\n\n` +
+      `We're truly sorry for the change. Pick another time in the schedule — your mat is waiting.`,
+    'Find Another Class',
+  );
 }
 
 export async function notifyClassRescheduled(classId: number, userIds: number[]): Promise<void> {
   const info = loadClassInfo(classId);
   if (!info) return;
-  await sendMany(userIds, `🔄 Занятие перенесено — новое время:\n\n${classBlock(info)}\n\nЕсли не получается прийти, отмените запись в приложении.`);
+  await sendMany(
+    userIds,
+    `🔄 <b>Your class has a new time</b>\n\n${classBlock(info)}\n\n` +
+      `You're still booked in. If the new time doesn't work for you, free up your spot in the app.`,
+    'Manage Booking',
+  );
 }

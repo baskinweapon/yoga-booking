@@ -11,5 +11,5 @@ export class AppError extends Error {
   }
 }
 
-export const notFound = (what = 'Не найдено') => new AppError(404, 'NOT_FOUND', what);
+export const notFound = (what = 'Not found') => new AppError(404, 'NOT_FOUND', what);
 export const validation = (message: string) => new AppError(400, 'VALIDATION', message);

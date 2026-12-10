@@ -86,7 +86,7 @@ function restore(qc: QueryClient, snap: ReturnType<typeof snapshot>) {
 export function useBook() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: number) => api<ClassDto>('POST', `/classes/${id}/booking`),
+    mutationFn: (id: number) => api<ClassDto>('POST', `/classes/${id}/book`),
     onMutate: async (id) => {
       await qc.cancelQueries({ queryKey: ['classes'] });
       await qc.cancelQueries({ queryKey: qk.cls(id) });
@@ -106,7 +106,7 @@ export function useBook() {
 export function useCancelBooking() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: number) => api<ClassDto>('DELETE', `/classes/${id}/booking`),
+    mutationFn: (id: number) => api<ClassDto>('DELETE', `/classes/${id}/book`),
     onMutate: async (id) => {
       await qc.cancelQueries({ queryKey: ['classes'] });
       await qc.cancelQueries({ queryKey: qk.cls(id) });

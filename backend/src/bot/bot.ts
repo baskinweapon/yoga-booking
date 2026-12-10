@@ -1,8 +1,13 @@
-import { Bot } from 'grammy';
+import { Bot, type Context } from 'grammy';
 import { config } from '../config.js';
+import { isAdminId } from '../middleware/auth.js';
 import { listMyBookings } from '../services/bookings.js';
+import { nextSlot, publishWeeklyAnnouncement, upcomingWeekStart } from '../services/shabbatScheduler.js';
 import { setCanMessage, upsertTelegramUser } from '../services/users.js';
-import { classBlock, openAppKeyboard } from './notify.js';
+import { GroupNotConfiguredError, isGroupConfigured } from './group.js';
+import { classBlock, escapeHtml, openAppKeyboard } from './notify.js';
+
+const isAdmin = (ctx: Context) => !!ctx.from && isAdminId(ctx.from.id);
 
 export function createBot(): Bot {
   const bot = new Bot(config.BOT_TOKEN);
@@ -16,41 +21,106 @@ export function createBot(): Bot {
     await next();
   });
 
-  bot.command('start', async (ctx) => {
+  /* ---------------- админ-команды (личка и группа) ---------------- */
+
+  /**
+   * /preview_announcement        — опубликовать анонс предстоящей недели в топик анонсов прямо сейчас
+   * /preview_announcement here   — показать анонс в текущем чате (ничего не публикуя в группу)
+   */
+  bot.command('preview_announcement', async (ctx) => {
+    if (!isAdmin(ctx)) return;
+    const here = ctx.match.trim().toLowerCase() === 'here' || !isGroupConfigured('announcements');
+    const weekStart = upcomingWeekStart();
+    const override = here
+      ? { chatId: ctx.chat.id, ...(ctx.msg.message_thread_id ? { threadId: ctx.msg.message_thread_id } : {}) }
+      : undefined;
+
+    try {
+      const { classCount } = await publishWeeklyAnnouncement(weekStart, override);
+      const next = nextSlot();
+      const fmt = new Intl.DateTimeFormat('en-GB', {
+        timeZone: config.STUDIO_TZ, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+      });
+      const where = here ? 'above' : 'to the announcements topic';
+      const note = !isGroupConfigured('announcements')
+        ? '\n\n⚠️ GROUP_CHAT_ID / TOPIC_ANNOUNCEMENTS_ID are not set, so the preview was sent here.'
+        : '';
+      if (!here || ctx.chat.type === 'private') {
+        await ctx.reply(
+          `✅ Preview posted ${where} (week of ${weekStart}, ${classCount} classes).\n` +
+            `Next automatic post: ${fmt.format(next.postAt)} — ${config.ANNOUNCE_DELAY_MIN} min after Havdalah.${note}`,
+        );
+      }
+    } catch (err) {
+      const msg = err instanceof GroupNotConfiguredError ? err.message : 'Could not post the announcement — check the bot logs.';
+      console.error('preview_announcement failed', err);
+      await ctx.reply(`❌ ${msg}`);
+    }
+  });
+
+  /** /whereami — chat id и id топика: нужны для GROUP_CHAT_ID и TOPIC_*_ID в .env. */
+  bot.command('whereami', async (ctx) => {
+    if (!isAdmin(ctx)) return;
+    const thread = ctx.msg.message_thread_id;
     await ctx.reply(
-      'Намасте 🙏\n\nЗдесь можно посмотреть расписание, записаться на занятие в одно касание и получить напоминание за 2 часа до начала.',
-      { reply_markup: openAppKeyboard('Открыть расписание') },
+      `<b>Chat:</b> ${escapeHtml(ctx.chat.type === 'private' ? 'private' : (ctx.chat.title ?? ''))}\n` +
+        `<b>GROUP_CHAT_ID</b> = <code>${ctx.chat.id}</code>\n` +
+        `<b>Topic id</b> = <code>${thread ?? '— (General / no topic)'}</code>`,
+      { parse_mode: 'HTML', ...(thread ? { message_thread_id: thread } : {}) },
     );
   });
 
-  bot.command('schedule', async (ctx) => {
-    await ctx.reply('Расписание на ближайшие две недели:', { reply_markup: openAppKeyboard() });
+  /* ---------------- личные сообщения ---------------- */
+
+  const dm = bot.chatType('private');
+
+  dm.command('start', async (ctx) => {
+    await ctx.reply(
+      `🙏 <b>Welcome to ${escapeHtml(config.STUDIO_NAME)}</b>\n\n` +
+        `Browse the week's classes, book your spot in a single tap, and we'll send you a gentle reminder ` +
+        `before class begins.\n\nYour mat is waiting 🌿`,
+      { parse_mode: 'HTML', reply_markup: openAppKeyboard('Open Schedule ✨') },
+    );
   });
 
-  bot.command('my', async (ctx) => {
-    if (!ctx.from) return;
+  dm.command('schedule', async (ctx) => {
+    await ctx.reply("Here's what's on the mat for the next two weeks:", { reply_markup: openAppKeyboard() });
+  });
+
+  dm.command('my', async (ctx) => {
     const items = listMyBookings(ctx.from.id);
     if (items.length === 0) {
-      await ctx.reply('У вас пока нет предстоящих записей.', { reply_markup: openAppKeyboard('Выбрать занятие') });
+      await ctx.reply("You don't have any upcoming classes yet. Find one that feels right for you 🌿", {
+        reply_markup: openAppKeyboard('Find a Class'),
+      });
       return;
     }
     const text = items
       .slice(0, 10)
-      .map((b) =>
-        classBlock({
-          name: b.class.title ?? b.class.style.name,
-          teacher: b.class.teacher.name,
-          startsAt: new Date(b.class.startsAt),
-          location: b.class.location,
-        }) + (b.class.status === 'cancelled' ? '\n❌ <i>отменено студией</i>' : ''),
+      .map(
+        (b) =>
+          classBlock({
+            name: b.class.title ?? b.class.style.name,
+            teacher: b.class.teacher.name,
+            startsAt: new Date(b.class.startsAt),
+            durationMin: b.class.durationMin,
+            location: b.class.location,
+          }) + (b.class.status === 'cancelled' ? '\n🍂 <i>Cancelled by the studio</i>' : ''),
       )
       .join('\n\n');
-    await ctx.reply(`Ваши записи:\n\n${text}`, { parse_mode: 'HTML', reply_markup: openAppKeyboard('Управлять записями') });
+    await ctx.reply(`<b>Your upcoming classes</b>\n\n${text}`, {
+      parse_mode: 'HTML',
+      reply_markup: openAppKeyboard('Manage Bookings'),
+    });
   });
 
-  bot.on('message', async (ctx) => {
-    await ctx.reply('Записаться и посмотреть расписание можно в приложении 👇', { reply_markup: openAppKeyboard() });
+  dm.on('message', async (ctx) => {
+    await ctx.reply('You can browse the schedule and book your class right here 👇', {
+      reply_markup: openAppKeyboard(),
+    });
   });
+
+  // В группах бот молчит на обычные сообщения.
 
   bot.catch((err) => {
     console.error('Bot error', err.error);
@@ -61,12 +131,27 @@ export function createBot(): Bot {
 
 /** Команды и кнопка меню — выставляются при каждом старте, чтобы не зависеть от ручной настройки. */
 export async function configureBot(bot: Bot): Promise<void> {
-  await bot.api.setMyCommands([
-    { command: 'start', description: 'Начать' },
-    { command: 'schedule', description: 'Расписание' },
-    { command: 'my', description: 'Мои записи' },
-  ]);
+  const userCommands = [
+    { command: 'start', description: 'Welcome & open the app' },
+    { command: 'schedule', description: 'Class schedule' },
+    { command: 'my', description: 'My bookings' },
+  ];
+  await bot.api.setMyCommands(userCommands, { scope: { type: 'all_private_chats' } });
   await bot.api.setChatMenuButton({
-    menu_button: { type: 'web_app', text: 'Записаться', web_app: { url: config.WEBAPP_URL } },
+    menu_button: { type: 'web_app', text: 'Book a Class', web_app: { url: config.WEBAPP_URL } },
   });
+
+  // Админам — дополнительные команды в их личном чате.
+  for (const adminId of config.adminIds) {
+    await bot.api
+      .setMyCommands(
+        [
+          ...userCommands,
+          { command: 'preview_announcement', description: 'Post the weekly announcement now' },
+          { command: 'whereami', description: 'Show chat & topic ids' },
+        ],
+        { scope: { type: 'chat', chat_id: adminId } },
+      )
+      .catch(() => undefined); // админ ещё не запускал бота
+  }
 }

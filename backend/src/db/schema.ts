@@ -132,6 +132,40 @@ export const bookings = sqliteTable(
 );
 
 /* ------------------------------------------------------------------ */
+/* asanas — «Asana Lab»: разборы поз для вкладки обучения              */
+/* ------------------------------------------------------------------ */
+export const asanas = sqliteTable(
+  'asanas',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    nameEn: text('name_en').notNull(), // 'Downward-Facing Dog'
+    nameSanskrit: text('name_sanskrit').notNull(), // 'Adho Mukha Svanasana'
+    description: text('description').notNull(),
+    /** Советы по выстраиванию — по одному на строку */
+    alignmentTips: text('alignment_tips').notNull().default(''),
+    level: text('level', { enum: ['beginner', 'intermediate', 'advanced'] }),
+    /** Имя файла в UPLOADS_DIR */
+    imageFile: text('image_file'),
+    /** id сообщения в топике Asana Lab (если опубликовано) */
+    postMessageId: integer('post_message_id'),
+    createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('asanas_created_idx').on(t.createdAt)],
+);
+
+/* ------------------------------------------------------------------ */
+/* scheduled_posts — журнал автопубликаций (анонс недели и т.п.),      */
+/* чтобы после рестарта не отправить один и тот же пост дважды         */
+/* ------------------------------------------------------------------ */
+export const scheduledPosts = sqliteTable('scheduled_posts', {
+  /** например 'weekly-announcement:2026-12-13' (воскресенье недели) */
+  key: text('key').primaryKey(),
+  sentAt: integer('sent_at', { mode: 'timestamp_ms' }).notNull(),
+  messageId: integer('message_id'),
+});
+
+/* ------------------------------------------------------------------ */
 /* Relations (для db.query.*.findMany({ with: ... }))                  */
 /* ------------------------------------------------------------------ */
 export const usersRelations = relations(users, ({ many }) => ({
@@ -169,3 +203,5 @@ export type YogaClass = typeof classes.$inferSelect;
 export type NewYogaClass = typeof classes.$inferInsert;
 export type Booking = typeof bookings.$inferSelect;
 export type NewBooking = typeof bookings.$inferInsert;
+export type Asana = typeof asanas.$inferSelect;
+export type NewAsana = typeof asanas.$inferInsert;

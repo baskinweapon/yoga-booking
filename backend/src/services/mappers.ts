@@ -39,6 +39,7 @@ export const toClassDto = (r: ClassRow): ClassDto => ({
   style: toStyleDto(r.s),
   teacher: toTeacherDto(r.t),
   bookedCount: r.bookedCount,
+  freeSpots: Math.max(0, r.c.capacity - r.bookedCount),
   isBookedByMe: r.mine === 1,
 });
 

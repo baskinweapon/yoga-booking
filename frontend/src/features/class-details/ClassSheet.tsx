@@ -8,7 +8,7 @@ import { CalendarIcon, CheckIcon, PinIcon, UsersIcon } from '../../components/ui
 import { PrimaryAction } from '../../components/ui/PrimaryAction';
 import { Sheet } from '../../components/ui/Sheet';
 import { useToast } from '../../components/ui/Toast';
-import { dayKey, dayTitle, endTimeOf, pluralRu, timeOf } from '../../lib/dates';
+import { count, dayKey, dayTitle, endTimeOf, timeOf } from '../../lib/dates';
 import { softSpring, spring } from '../../lib/motion';
 import { confirmDialog, haptic, requestWriteAccess } from '../../lib/telegram';
 
@@ -34,7 +34,7 @@ export function ClassSheet({ id, initial, me, depth, isTop }: Props) {
   if (!cls) {
     return (
       <Sheet onClose={back} depth={depth}>
-        <div className="py-16 text-center text-sm text-muted">{isError ? 'Занятие не найдено' : 'Загрузка…'}</div>
+        <div className="py-16 text-center text-sm text-muted">{isError ? 'Class not found' : 'Loading…'}</div>
       </Sheet>
     );
   }
@@ -52,7 +52,7 @@ export function ClassSheet({ id, initial, me, depth, isTop }: Props) {
     book.mutate(cls.id, {
       onSuccess: async () => {
         haptic.success();
-        toast('Вы записаны ✨', 'success');
+        toast("You're booked in ✨", 'success');
         if (!me.canMessage) {
           // Без разрешения бот не сможет прислать подтверждение и напоминание.
           const granted = await requestWriteAccess();
@@ -68,11 +68,11 @@ export function ClassSheet({ id, initial, me, depth, isTop }: Props) {
 
   const onCancel = async () => {
     haptic.warning();
-    if (!(await confirmDialog('Отменить запись на это занятие?'))) return;
+    if (!(await confirmDialog('Release your spot in this class?'))) return;
     cancel.mutate(cls.id, {
       onSuccess: () => {
         haptic.soft();
-        toast('Запись отменена');
+        toast('Your spot has been released');
       },
       onError: (e) => {
         haptic.error();
@@ -83,15 +83,15 @@ export function ClassSheet({ id, initial, me, depth, isTop }: Props) {
 
   const onDelete = async () => {
     const msg = cls.bookedCount > 0
-      ? `Отменить занятие? ${cls.bookedCount} ${pluralRu(cls.bookedCount, 'человек получит', 'человека получат', 'человек получат')} уведомление.`
-      : 'Удалить занятие из расписания?';
+      ? `Cancel this class? ${count(cls.bookedCount, 'person', 'people')} will be notified.`
+      : 'Remove this class from the schedule?';
     if (!(await confirmDialog(msg))) return;
     remove.mutate(
       { id: cls.id, reason: reason.trim() || undefined },
       {
         onSuccess: (r) => {
           haptic.success();
-          toast(r.deleted ? 'Занятие удалено' : `Занятие отменено, уведомлено: ${r.notified}`, 'success');
+          toast(r.deleted ? 'Class removed' : `Class cancelled · ${count(r.notified, 'person', 'people')} notified`, 'success');
           back();
         },
         onError: (e) => toast(e.message, 'error'),
@@ -102,17 +102,17 @@ export function ClassSheet({ id, initial, me, depth, isTop }: Props) {
   // Главная кнопка: одна на экран, зависит от состояния
   let action: Parameters<typeof PrimaryAction>[0] = { text: '', onClick: () => {}, visible: false };
   if (deleteMode) {
-    action = { text: cls.bookedCount > 0 ? 'Отменить занятие' : 'Удалить занятие', onClick: onDelete, tone: 'danger', loading: remove.isPending };
+    action = { text: cls.bookedCount > 0 ? 'Cancel Class' : 'Delete Class', onClick: onDelete, tone: 'danger', loading: remove.isPending };
   } else if (cancelled || started) {
     action = cls.isBookedByMe && cancelled
-      ? { text: 'Убрать из моих записей', onClick: onCancel, tone: 'danger', loading: cancel.isPending }
+      ? { text: 'Remove from My Classes', onClick: onCancel, tone: 'danger', loading: cancel.isPending }
       : { text: '', onClick: () => {}, visible: false };
   } else if (cls.isBookedByMe) {
-    action = { text: cancelLocked ? 'Отмена уже недоступна' : 'Отменить запись', onClick: onCancel, tone: 'danger', disabled: cancelLocked, loading: cancel.isPending };
+    action = { text: cancelLocked ? 'Too late to cancel' : 'Release My Spot', onClick: onCancel, tone: 'danger', disabled: cancelLocked, loading: cancel.isPending };
   } else if (left === 0) {
-    action = { text: 'Мест нет', onClick: () => {}, disabled: true };
+    action = { text: 'Fully Booked', onClick: () => {}, disabled: true };
   } else {
-    action = { text: 'Записаться', onClick: onBook, loading: book.isPending };
+    action = { text: 'Book My Spot', onClick: onBook, loading: book.isPending };
   }
 
   const header = (
@@ -121,7 +121,7 @@ export function ClassSheet({ id, initial, me, depth, isTop }: Props) {
         <span className="rounded-full px-2.5 py-1 text-[11px] font-bold tracking-wide text-white uppercase" style={{ backgroundColor: color }}>
           {cls.style.name}
         </span>
-        {cancelled && <span className="rounded-full bg-clay-soft px-2.5 py-1 text-[11px] font-bold text-clay uppercase">Отменено</span>}
+        {cancelled && <span className="rounded-full bg-clay-soft px-2.5 py-1 text-[11px] font-bold text-clay uppercase">Cancelled</span>}
       </div>
       <h2 className="mt-3 font-display text-[28px] leading-tight font-medium">{cls.title ?? cls.style.name}</h2>
     </div>
@@ -151,8 +151,8 @@ export function ClassSheet({ id, initial, me, depth, isTop }: Props) {
         <AnimatePresence mode="popLayout" initial={false}>
           {cancelled ? (
             <motion.div key="cancelled" layout className="rounded-3xl bg-clay-soft p-4 text-sm text-clay">
-              <b>Студия отменила занятие.</b>
-              {cls.cancelReason && <span className="block mt-1">Причина: {cls.cancelReason}</span>}
+              <b>This class has been cancelled by the studio.</b>
+              {cls.cancelReason && <span className="block mt-1">{cls.cancelReason}</span>}
             </motion.div>
           ) : cls.isBookedByMe ? (
             <motion.div
@@ -171,12 +171,12 @@ export function ClassSheet({ id, initial, me, depth, isTop }: Props) {
                 <CheckIcon width={20} height={20} strokeWidth={2.4} />
               </motion.span>
               <div className="text-sm">
-                <b className="block text-ink">Вы записаны</b>
+                <b className="block text-ink">You're booked in</b>
                 <span className="text-muted">
-                  {me.canMessage ? 'Пришлём напоминание за 2 часа до начала' : 'Разрешите боту писать вам, чтобы получить напоминание'}
+                  {me.canMessage ? "We'll send a gentle reminder 2 hours before class" : 'Allow the bot to message you to get a reminder'}
                 </span>
                 {me.config.cancelDeadlineMin > 0 && !cancelLocked && (
-                  <span className="block text-muted">Отменить можно до {timeOf(new Date(deadlineMs).toISOString(), tz)}</span>
+                  <span className="block text-muted">You can cancel until {timeOf(new Date(deadlineMs).toISOString(), tz)}</span>
                 )}
               </div>
             </motion.div>
@@ -188,10 +188,10 @@ export function ClassSheet({ id, initial, me, depth, isTop }: Props) {
                     {left}
                   </motion.span>
                   <span className="text-sm text-muted">
-                    {left === 0 ? 'свободных мест нет' : `${pluralRu(left, 'свободное место', 'свободных места', 'свободных мест')} из ${cls.capacity}`}
+                    {left === 0 ? 'no spots left' : `${left === 1 ? 'spot' : 'spots'} left of ${cls.capacity}`}
                   </span>
                 </div>
-                {started && <span className="text-sm font-semibold text-muted">Уже началось</span>}
+                {started && <span className="text-sm font-semibold text-muted">In progress</span>}
               </div>
               <SeatsBar booked={cls.bookedCount} capacity={cls.capacity} color={left === 0 ? 'var(--app-clay)' : color} thick />
             </motion.div>
@@ -204,19 +204,19 @@ export function ClassSheet({ id, initial, me, depth, isTop }: Props) {
 
         {me.isAdmin && (
           <div className="space-y-3 border-t border-line pt-5">
-            <p className="text-[11px] font-bold tracking-widest text-muted uppercase">Управление</p>
+            <p className="text-[11px] font-bold tracking-widest text-muted uppercase">Manage</p>
             <div className="grid grid-cols-3 gap-2">
               <AdminButton onClick={() => open({ kind: 'attendees', id: cls.id, title: cls.title ?? cls.style.name })}>
                 <UsersIcon />
-                <span>Записаны · {cls.bookedCount}</span>
+                <span>Attendees · {cls.bookedCount}</span>
               </AdminButton>
               <AdminButton disabled={cancelled} onClick={() => open({ kind: 'form', classId: cls.id, initial: cls })}>
                 <span className="text-lg leading-none">✎</span>
-                <span>Изменить</span>
+                <span>Edit</span>
               </AdminButton>
               <AdminButton active={deleteMode} danger onClick={() => { haptic.tap(); setDeleteMode((v) => !v); }}>
                 <span className="text-lg leading-none">✕</span>
-                <span>{cls.bookedCount > 0 ? 'Отменить' : 'Удалить'}</span>
+                <span>{cls.bookedCount > 0 ? 'Cancel' : 'Delete'}</span>
               </AdminButton>
             </div>
             <AnimatePresence initial={false}>
@@ -231,15 +231,15 @@ export function ClassSheet({ id, initial, me, depth, isTop }: Props) {
                   <div className="space-y-2 rounded-3xl bg-clay-soft/60 p-4 text-sm">
                     <p className="text-ink/80">
                       {cls.bookedCount > 0
-                        ? 'На занятие есть записи — оно будет отменено (не удалено), а записавшиеся получат сообщение от бота.'
-                        : 'Записей нет — занятие будет удалено из расписания.'}
+                        ? 'This class has bookings, so it will be cancelled (not deleted) and everyone booked will get a message from the bot.'
+                        : 'No one is booked yet — the class will be removed from the schedule.'}
                     </p>
                     {cls.bookedCount > 0 && (
                       <input
                         value={reason}
                         onChange={(e) => setReason(e.target.value)}
                         maxLength={300}
-                        placeholder="Причина (необязательно)"
+                        placeholder="A note for students (optional)"
                         className="w-full rounded-2xl bg-card px-4 py-3 ring-1 ring-line outline-none focus:ring-2 focus:ring-clay"
                       />
                     )}

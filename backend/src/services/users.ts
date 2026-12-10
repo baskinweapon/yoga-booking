@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import type { TelegramInitUser } from '../auth/init-data.js';
+import type { TelegramInitUser } from '../lib/init-data.js';
 import { db } from '../db/client.js';
 import { users, type User } from '../db/schema.js';
 

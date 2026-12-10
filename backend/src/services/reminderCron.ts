@@ -6,6 +6,9 @@ import { db } from '../db/client.js';
 import { bookings, classes } from '../db/schema.js';
 
 /**
+ * Напоминания за REMINDER_MINUTES_BEFORE (по умолчанию 120) минут до занятия.
+ * Cron каждые 15 минут → напоминание приходит за ~1ч45м–2ч. Флаг «уже напомнили» — bookings.reminder_sent_at.
+ *
  * Один проход: всем активным записям на занятия, которые начнутся в ближайшие
  * REMINDER_MINUTES_BEFORE минут и которым ещё не отправлено напоминание.
  * Кто записался уже внутри этого окна — напоминание не получает (хватает подтверждения).
@@ -32,7 +35,7 @@ export async function runReminderPass(now = Date.now()): Promise<number> {
   let sent = 0;
   for (const item of due) {
     const result = await notifyReminder(item.userId, item.classId);
-    // failed — оставляем, повторим через 5 минут; остальное считаем обработанным.
+    // failed — оставляем, повторим через 15 минут; остальное считаем обработанным.
     if (result !== 'failed') {
       db.update(bookings).set({ reminderSentAt: new Date() }).where(eq(bookings.id, item.bookingId)).run();
       if (result === 'sent') sent++;
@@ -42,7 +45,7 @@ export async function runReminderPass(now = Date.now()): Promise<number> {
   return sent;
 }
 
-export function startReminderJob(log: { info: (m: string) => void; error: (o: object, m: string) => void }) {
+export function startReminderCron(log: { info: (m: string) => void; error: (o: object, m: string) => void }) {
   let running = false;
   const tick = async () => {
     if (running) return;
@@ -57,7 +60,7 @@ export function startReminderJob(log: { info: (m: string) => void; error: (o: ob
     }
   };
 
-  const task = schedule('*/5 * * * *', tick);
-  void tick(); // сразу после старта, чтобы не ждать 5 минут после деплоя
+  const task = schedule('*/15 * * * *', tick);
+  void tick(); // сразу после старта, чтобы не ждать 15 минут после деплоя
   return task;
 }

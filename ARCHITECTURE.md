@@ -1,4 +1,4 @@
-# Yoga Booking — Telegram Mini App: архитектура (черновик на утверждение)
+# The Holy Yoga — Telegram Mini App: архитектура
 
 ## 1. Структура монорепозитория (pnpm workspaces)
 
@@ -45,15 +45,17 @@ yoga-booking/
    └─ src/
       ├─ index.ts               # старт: миграции → Fastify → бот → cron (один процесс)
       ├─ config.ts              # env через zod
-      ├─ db/{schema.ts, client.ts, seed.ts}
-      ├─ auth/init-data.ts      # HMAC-валидация initData
-      ├─ api/
-      │  ├─ server.ts
-      │  ├─ plugins/auth.ts     # preHandler: валидирует initData, upsert пользователя, req.user/isAdmin
-      │  └─ routes/{schedule,bookings,me,admin}.ts
-      ├─ services/              # booking.service.ts (транзакция записи), class.service.ts
-      ├─ bot/{bot.ts, commands.ts, notify.ts}
-      └─ jobs/reminders.ts      # node-cron, каждые 5 минут
+      ├─ server.ts              # Fastify: CORS, multipart, /uploads (static), обработчик ошибок
+      ├─ db/{schema.ts, client.ts, seed.ts, backup.ts}
+      ├─ lib/{init-data.ts, time.ts, errors.ts}   # HMAC initData, часовой пояс студии
+      ├─ middleware/auth.ts     # tma initData → upsert users → req.user / req.isAdmin
+      ├─ routes/{index,me,classes,asanas,admin}.ts
+      ├─ services/
+      │  ├─ bookings.ts         # транзакция записи/отмены (BEGIN IMMEDIATE)
+      │  ├─ classes.ts, asanas.ts, users.ts, mappers.ts
+      │  ├─ reminderCron.ts     # node-cron каждые 15 мин — напоминание за ~2 ч
+      │  └─ shabbatScheduler.ts # анонс недели: Havdalah (@hebcal/core, Tel Aviv) + 20 мин
+      └─ bot/{bot.ts, instance.ts, notify.ts, group.ts}  # команды, личка, посты в топики группы
 ```
 
 ## 2. Ключевые решения
@@ -69,28 +71,40 @@ yoga-booking/
 | Время | Храним UTC (ms) в `integer`; часовой пояс студии в env `STUDIO_TZ` | Без путаницы с переводом часов; фронт показывает в TZ студии |
 | «Реальное время» мест | TanStack Query: `refetchInterval` 15 с + refetch при открытии шторки + оптимистичное обновление при записи | Для MVP хватит; SSE можно добавить позже |
 | Удаление занятия | Есть записи → `status = 'cancelled'` + уведомление записавшимся; пустое → физическое удаление | Люди не теряют информацию молча |
-| Напоминания | Каждые 5 мин: `starts_at ≤ now + 2ч AND starts_at > now AND reminder_sent_at IS NULL` → отправить → проставить `reminder_sent_at` | Идемпотентно, переживает рестарты |
+| Напоминания | Каждые 15 мин: `starts_at ≤ now + 2ч AND starts_at > now AND reminder_sent_at IS NULL` → отправить → проставить `reminder_sent_at` | Идемпотентно, переживает рестарты |
 | Права бота на сообщения | Бот может писать только тем, кто нажал /start **или** дал доступ через `WebApp.requestWriteAccess()`. Флаг `users.can_message`, ошибку 403 обрабатываем | Иначе подтверждения молча не дойдут |
 | Роутинг фронта | Без URL-роутера (стек экранов в состоянии + BackButton Telegram) или HashRouter | GitHub Pages не умеет SPA-fallback; внутри TMA URL не нужен |
 | Анимации | Пакет `motion` (бывший Framer Motion, импорт `motion/react`) | Тот же API, актуальное название пакета |
 | Tailwind | v4 через `@tailwindcss/vite`, тема в CSS (`@theme`) | Конфиг-файл в v4 не нужен |
+| Язык | Все пользовательские тексты (Mini App, бот, посты) — английский | Аудитория студии в Тель-Авиве |
+| Анонс недели | Проверка раз в минуту: `now ∈ [Havdalah+20 мин, +12 ч]` и нет записи в `scheduled_posts` → пост в `TOPIC_ANNOUNCEMENTS_ID`. Йом-Тов сразу после Шаббата → берётся Хавдала по его окончании. Пустую неделю не публикуем | Точность до минуты, переживает рестарты, не задваивается |
+| Кнопки в группе | URL-кнопка `https://t.me/<bot>/<APP_NAME>` (или `?startapp`) | web_app-кнопки в группах запрещены |
+| Фото асан | `@fastify/multipart` → `UPLOADS_DIR`, имя — UUID, формат по сигнатуре файла (JPEG/PNG/WebP), раздаются через `/uploads/` | Не доверяем присланному mimetype |
 
-## 3. API (черновик)
+## 3. API
 
 | Метод | Путь | Кто | Назначение |
 |---|---|---|---|
-| GET | `/api/me` | все | профиль + `isAdmin` + `config` (часовой пояс, дедлайн отмены) |
+| GET | `/api/me` | все | профиль + `isAdmin` + `config` + активные записи (`bookings`) |
 | POST | `/api/me/write-access` | все | после `requestWriteAccess()` — бот может писать |
 | GET | `/api/styles`, `/api/teachers` | все | справочники для фильтров |
-| GET | `/api/classes?from=YYYY-MM-DD&days=14` | все | расписание + `bookedCount`, `isBookedByMe` (фильтры на клиенте) |
+| GET | `/api/classes?from=YYYY-MM-DD&days=14` | все | расписание + `bookedCount`, `freeSpots`, `capacity`, `isBookedByMe`; `from` по умолчанию — сегодня |
 | GET | `/api/classes/:id` | все | одно занятие (живые места в шторке) |
-| POST | `/api/classes/:id/booking` | все | записаться (409: `CLASS_FULL` / `ALREADY_BOOKED` / …) |
-| DELETE | `/api/classes/:id/booking` | все | отменить запись |
+| POST | `/api/classes/:id/book` | все | записаться (409: `CLASS_FULL` / `ALREADY_BOOKED` / …), подтверждение в личку |
+| DELETE | `/api/classes/:id/book` | все | отменить запись, подтверждение в личку |
+| GET | `/api/asanas`, `/api/asanas/:id` | все | Asana Lab (вкладка обучения) |
 | GET | `/api/me/bookings` | все | предстоящие записи |
 | POST | `/api/admin/classes` | админ | создать занятие (`startsAtLocal` — время студии) |
 | PATCH | `/api/admin/classes/:id` | админ | изменить; при переносе — уведомление записавшимся |
 | DELETE | `/api/admin/classes/:id` | админ | удалить (или отменить с уведомлением, если есть записи) |
-| GET | `/api/admin/classes/:id/attendees` | админ | список записавшихся |
+| GET | `/api/admin/classes/:id/attendees` | админ | список записавшихся (имя, @username) |
+| POST | `/api/admin/asanas` | админ | multipart: `nameEn`, `nameSanskrit`, `description`, `alignmentTips` (по строке), `level?`, `publish?`, `photo?` → сохранить и опубликовать в `TOPIC_ASANAS_ID` |
+| POST | `/api/admin/asanas/:id/publish` | админ | опубликовать повторно |
+| DELETE | `/api/admin/asanas/:id` | админ | удалить асану и фото |
+
+**Команды бота.** Личка: `/start`, `/schedule`, `/my`. Админам: `/preview_announcement` (опубликовать анонс в топик сейчас; `/preview_announcement here` — показать в текущем чате), `/whereami` (id чата и топика для `.env`). В группе бот не отвечает на обычные сообщения.
+
+**Подключение группы.** Супергруппа с включёнными топиками → добавить бота администратором (право «Публиковать сообщения») → в каждом нужном топике отправить `/whereami` → вписать `GROUP_CHAT_ID`, `TOPIC_ANNOUNCEMENTS_ID`, `TOPIC_ASANAS_ID` в `backend/.env` → `pm2 restart yoga-backend --update-env`.
 | GET | `/health` | — | для мониторинга |
 
 ## 4. Пошаговый план

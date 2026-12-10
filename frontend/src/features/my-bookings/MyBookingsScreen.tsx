@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import { useMyBookings } from '../../api/hooks';
 import { useNav } from '../../app/nav';
 import { CardSkeleton, EmptyState } from '../../components/EmptyState';
-import { pluralRu } from '../../lib/dates';
+import { count } from '../../lib/dates';
 import { dayListVariants } from '../../lib/motion';
 import { haptic } from '../../lib/telegram';
 import { ClassCard } from '../schedule/ClassCard';
@@ -21,14 +21,14 @@ export function MyBookingsScreen({ me }: { me: MeDto }) {
       </div>
     );
   }
-  if (q.isError) return <EmptyState title="Не удалось загрузить" text={q.error.message} />;
+  if (q.isError) return <EmptyState title="Couldn't load your classes" text={q.error.message} />;
 
   const items = q.data;
   if (items.length === 0) {
     return (
       <EmptyState
-        title="Пока пусто"
-        text="Здесь появятся занятия, на которые вы записались."
+        title="Nothing booked yet"
+        text="The classes you book will appear here. Find one that feels right for you."
         action={
           <motion.button
             whileTap={{ scale: 0.96 }}
@@ -38,7 +38,7 @@ export function MyBookingsScreen({ me }: { me: MeDto }) {
             }}
             className="rounded-full bg-sage px-5 py-3 text-sm font-bold text-white shadow-soft"
           >
-            Выбрать занятие
+            Find a Class
           </motion.button>
         }
       />
@@ -50,9 +50,9 @@ export function MyBookingsScreen({ me }: { me: MeDto }) {
   return (
     <div>
       <div className="mb-3 flex items-baseline justify-between">
-        <h2 className="font-display text-[22px] font-medium">Предстоящие</h2>
+        <h2 className="font-display text-[22px] font-medium">Upcoming</h2>
         <span className="text-xs font-semibold text-muted">
-          {active} {pluralRu(active, 'занятие', 'занятия', 'занятий')}
+          {count(active, 'class', 'classes')}
         </span>
       </div>
       <motion.div variants={dayListVariants} custom={1} initial="initial" animate="animate" className="space-y-3">

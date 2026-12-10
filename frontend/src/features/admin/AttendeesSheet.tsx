@@ -3,7 +3,7 @@ import { useAttendees } from '../../api/hooks';
 import { useNav } from '../../app/nav';
 import { EmptyState } from '../../components/EmptyState';
 import { Sheet } from '../../components/ui/Sheet';
-import { pluralRu, relativeDay, timeOf } from '../../lib/dates';
+import { count, relativeDay, timeOf } from '../../lib/dates';
 import { cardVariants } from '../../lib/motion';
 import { haptic, openTelegramProfile } from '../../lib/telegram';
 
@@ -18,18 +18,18 @@ export function AttendeesSheet({ id, title, tz, depth }: { id: number; title: st
       depth={depth}
       header={
         <div className="pb-4">
-          <p className="text-[11px] font-bold tracking-widest text-muted uppercase">Записавшиеся</p>
+          <p className="text-[11px] font-bold tracking-widest text-muted uppercase">Attendees</p>
           <h2 className="mt-1 font-display text-2xl font-medium">{title}</h2>
-          {q.data && <p className="mt-0.5 text-sm text-muted">{n} {pluralRu(n, 'человек', 'человека', 'человек')}</p>}
+          {q.data && <p className="mt-0.5 text-sm text-muted">{count(n, 'person', 'people')}</p>}
         </div>
       }
     >
       {q.isPending ? (
-        <p className="py-10 text-center text-sm text-muted">Загрузка…</p>
+        <p className="py-10 text-center text-sm text-muted">Loading…</p>
       ) : q.isError ? (
-        <EmptyState title="Ошибка" text={q.error.message} />
+        <EmptyState title="Something went wrong" text={q.error.message} />
       ) : n === 0 ? (
-        <EmptyState title="Пока никого" text="Как только кто-то запишется, он появится здесь." />
+        <EmptyState title="No one yet" text="As soon as someone books, they'll appear here." />
       ) : (
         <motion.ul initial="initial" animate="animate" transition={{ staggerChildren: 0.04 }} className="divide-y divide-line pb-4">
           {q.data.map((a, i) => (
@@ -43,7 +43,7 @@ export function AttendeesSheet({ id, title, tz, depth }: { id: number; title: st
                   {a.firstName} {a.lastName ?? ''}
                 </p>
                 <p className="text-xs text-muted">
-                  записан(а) {relativeDay(a.bookedAt, tz).toLowerCase()} в {timeOf(a.bookedAt, tz)}
+                  booked {relativeDay(a.bookedAt, tz)} · {timeOf(a.bookedAt, tz)}
                 </p>
               </div>
               {a.username && (

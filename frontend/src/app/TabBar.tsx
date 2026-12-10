@@ -8,9 +8,9 @@ import { useNav, type Tab } from './nav';
 export function TabBar({ isAdmin, bookedCount }: { isAdmin: boolean; bookedCount: number }) {
   const { tab, setTab } = useNav();
   const items: { id: Tab; label: string; icon: ReactNode; badge?: number }[] = [
-    { id: 'schedule', label: 'Расписание', icon: <CalendarIcon /> },
-    { id: 'my', label: 'Мои записи', icon: <LotusIcon />, badge: bookedCount },
-    ...(isAdmin ? [{ id: 'admin' as const, label: 'Студия', icon: <SlidersIcon /> }] : []),
+    { id: 'schedule', label: 'Schedule', icon: <CalendarIcon /> },
+    { id: 'my', label: 'My Classes', icon: <LotusIcon />, badge: bookedCount },
+    ...(isAdmin ? [{ id: 'admin' as const, label: 'Studio', icon: <SlidersIcon /> }] : []),
   ];
 
   return (

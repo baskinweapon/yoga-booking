@@ -1,24 +1,58 @@
+import { resolve } from 'node:path';
 import { z } from 'zod';
+
+const optionalInt = z
+  .string()
+  .trim()
+  .optional()
+  .transform((v) => (v ? Number(v) : undefined))
+  .refine((v) => v === undefined || Number.isSafeInteger(v), 'must be an integer');
 
 const Env = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
 
-  BOT_TOKEN: z.string().min(1, 'BOT_TOKEN обязателен'),
+  /* ---------- Telegram ---------- */
+  BOT_TOKEN: z.string().min(1, 'BOT_TOKEN is required'),
   /** false — бот не запускается, сообщения пишутся в лог (локальная разработка). */
   BOT_ENABLED: z.stringbool().default(true),
   ADMIN_IDS: z.string().default(''),
+  /** URL Mini App (GitHub Pages) — для web_app-кнопок в личке и кнопки меню. */
   WEBAPP_URL: z.url(),
+  /** @username бота без @. Если пусто — берётся из getMe при старте. */
+  BOT_USERNAME: z.string().trim().optional(),
+  /** short name Mini App из BotFather (/newapp). Ссылка t.me/<bot>/<app>. Если пусто — t.me/<bot>?startapp */
+  APP_NAME: z.string().trim().optional(),
   INIT_DATA_MAX_AGE_SEC: z.coerce.number().int().positive().default(86_400),
 
+  /* ---------- Группа студии (форум с топиками) ---------- */
+  GROUP_CHAT_ID: optionalInt,
+  TOPIC_ANNOUNCEMENTS_ID: optionalInt,
+  TOPIC_ASANAS_ID: optionalInt,
+
+  /* ---------- API ---------- */
   HOST: z.string().default('127.0.0.1'),
   PORT: z.coerce.number().int().positive().default(3000),
   CORS_ORIGIN: z.string().default(''),
+  /** Публичный адрес API (для ссылок на картинки): https://api.example.com */
+  PUBLIC_URL: z.url().default('http://localhost:3000'),
+  UPLOADS_DIR: z.string().default('./uploads'),
+  MAX_UPLOAD_MB: z.coerce.number().positive().default(10),
 
+  /* ---------- Данные ---------- */
   DATABASE_PATH: z.string().default('./data/yoga.db'),
 
-  STUDIO_TZ: z.string().default('Europe/Moscow'),
+  /* ---------- Студия ---------- */
+  STUDIO_NAME: z.string().default('The Holy Yoga'),
+  STUDIO_TZ: z.string().default('Asia/Jerusalem'),
   REMINDER_MINUTES_BEFORE: z.coerce.number().int().positive().default(120),
   CANCEL_DEADLINE_MINUTES: z.coerce.number().int().min(0).default(0),
+
+  /* ---------- Анонс недели после Шаббата ---------- */
+  ANNOUNCEMENTS_ENABLED: z.stringbool().default(true),
+  /** Город Hebcal для расчёта Хавдалы */
+  SHABBAT_CITY: z.string().default('Tel Aviv'),
+  /** Через сколько минут после Хавдалы публиковать анонс */
+  ANNOUNCE_DELAY_MIN: z.coerce.number().int().min(0).default(20),
 
   /** Только для NODE_ENV=development: заголовок `Authorization: dev <userId>` без Telegram. */
   DEV_AUTH_BYPASS: z.stringbool().default(false),
@@ -26,7 +60,7 @@ const Env = z.object({
 
 const parsed = Env.safeParse(process.env);
 if (!parsed.success) {
-  console.error('Ошибка конфигурации (.env):\n' + z.prettifyError(parsed.error));
+  console.error('Invalid configuration (.env):\n' + z.prettifyError(parsed.error));
   process.exit(1);
 }
 const env = parsed.data;
@@ -34,12 +68,12 @@ const env = parsed.data;
 try {
   new Intl.DateTimeFormat('en-US', { timeZone: env.STUDIO_TZ });
 } catch {
-  console.error(`STUDIO_TZ: неизвестный часовой пояс "${env.STUDIO_TZ}"`);
+  console.error(`STUDIO_TZ: unknown time zone "${env.STUDIO_TZ}"`);
   process.exit(1);
 }
 
 if (env.DEV_AUTH_BYPASS && env.NODE_ENV === 'production') {
-  console.error('DEV_AUTH_BYPASS нельзя включать в production');
+  console.error('DEV_AUTH_BYPASS must not be enabled in production');
   process.exit(1);
 }
 
@@ -61,6 +95,8 @@ export const config = {
   adminIds,
   corsOrigins,
   devAuthBypass: env.DEV_AUTH_BYPASS && env.NODE_ENV === 'development',
+  uploadsDir: resolve(env.UPLOADS_DIR),
+  publicUrl: env.PUBLIC_URL.replace(/\/$/, ''),
 };
 
 export type Config = typeof config;

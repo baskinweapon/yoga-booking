@@ -25,7 +25,7 @@ export function Filters({ styles, teachers, styleId, teacherId, onStyle, onTeach
     <div className="space-y-2">
       <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 py-0.5">
         <Chip group="style" active={styleId === null} onClick={() => pickStyle(null)}>
-          Все практики
+          All styles
         </Chip>
         {styles.map((s) => (
           <Chip key={s.id} group="style" color={s.color} active={styleId === s.id} onClick={() => pickStyle(styleId === s.id ? null : s.id)}>
@@ -35,7 +35,7 @@ export function Filters({ styles, teachers, styleId, teacherId, onStyle, onTeach
       </div>
       <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 py-0.5">
         <Chip group="teacher" active={teacherId === null} onClick={() => pickTeacher(null)}>
-          Все преподаватели
+          All teachers
         </Chip>
         {teachers.map((t) => (
           <Chip key={t.id} group="teacher" active={teacherId === t.id} onClick={() => pickTeacher(teacherId === t.id ? null : t.id)}>

@@ -9,3 +9,4 @@ backend/data/
 *.db-shm
 .DS_Store
 backups/
+backend/uploads/
