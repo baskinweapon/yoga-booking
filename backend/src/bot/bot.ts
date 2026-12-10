@@ -2,10 +2,12 @@ import { Bot, type Context } from 'grammy';
 import { config } from '../config.js';
 import { isAdminId } from '../middleware/auth.js';
 import { listMyBookings } from '../services/bookings.js';
+import { mapsHref } from '../services/locations.js';
 import { nextSlot, publishWeeklyAnnouncement, upcomingWeekStart } from '../services/shabbatScheduler.js';
 import { setCanMessage, upsertTelegramUser } from '../services/users.js';
 import { GroupNotConfiguredError, isGroupConfigured } from './group.js';
-import { classBlock, escapeHtml, openAppKeyboard } from './notify.js';
+import { redeemInvite, INVITE_PREFIX, type RedeemResult } from '../services/team.js';
+import { classBlock, escapeHtml, notifyTeacherWelcome, openAppKeyboard } from './notify.js';
 
 const isAdmin = (ctx: Context) => !!ctx.from && isAdminId(ctx.from.id);
 
@@ -75,6 +77,30 @@ export function createBot(): Bot {
   const dm = bot.chatType('private');
 
   dm.command('start', async (ctx) => {
+    const payload = ctx.match.trim();
+
+    // Инвайт преподавателя: t.me/<bot>?start=invite_<token>
+    if (payload.startsWith(INVITE_PREFIX)) {
+      const user = upsertTelegramUser(ctx.from);
+      const result = redeemInvite(payload.slice(INVITE_PREFIX.length), user);
+      const replies: Record<RedeemResult, string> = {
+        granted: '',
+        already: `🪷 You're already part of the ${escapeHtml(config.STUDIO_NAME)} team — your Teacher Studio is waiting in the app.`,
+        invalid: "🍃 This invite link isn't valid. Please ask the studio for a fresh one.",
+        expired: '🍃 This invite link has expired. Please ask the studio for a fresh one.',
+        used: '🍃 This invite link has already been used. Please ask the studio for a new one.',
+      };
+      if (result === 'granted') {
+        await notifyTeacherWelcome(user.id);
+      } else {
+        await ctx.reply(replies[result], {
+          parse_mode: 'HTML',
+          reply_markup: openAppKeyboard(result === 'already' ? 'Open Teacher Studio' : 'Open the App'),
+        });
+      }
+      return;
+    }
+
     await ctx.reply(
       `🙏 <b>Welcome to ${escapeHtml(config.STUDIO_NAME)}</b>\n\n` +
         `Browse the week's classes, book your spot in a single tap, and we'll send you a gentle reminder ` +
@@ -105,6 +131,8 @@ export function createBot(): Bot {
             startsAt: new Date(b.class.startsAt),
             durationMin: b.class.durationMin,
             location: b.class.location,
+            address: b.class.place?.address ?? null,
+            mapsUrl: b.class.place ? (b.class.place.mapsUrl ?? mapsHref(b.class.place)) : null,
           }) + (b.class.status === 'cancelled' ? '\n🍂 <i>Cancelled by the studio</i>' : ''),
       )
       .join('\n\n');

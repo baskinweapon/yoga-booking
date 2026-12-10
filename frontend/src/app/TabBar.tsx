@@ -5,14 +5,14 @@ import { spring } from '../lib/motion';
 import { haptic } from '../lib/telegram';
 import { useNav, type Tab } from './nav';
 
-/** Плавающий таб-бар со стеклом (backdrop-blur) и перетекающей подложкой активной вкладки. */
-export function TabBar({ isAdmin, bookedCount }: { isAdmin: boolean; bookedCount: number }) {
+/** Вкладка Studio появляется для ролей teacher и admin. Плавающий таб-бар со стеклом (backdrop-blur) и перетекающей подложкой активной вкладки. */
+export function TabBar({ isStaff, bookedCount }: { isStaff: boolean; bookedCount: number }) {
   const { tab, setTab } = useNav();
   const items: { id: Tab; label: string; icon: ReactNode; badge?: number }[] = [
     { id: 'schedule', label: 'Schedule', icon: <CalendarIcon /> },
     { id: 'asanas', label: 'Asana Lab', icon: <LeafIcon /> },
     { id: 'practice', label: 'My Practice', icon: <LotusIcon />, badge: bookedCount },
-    ...(isAdmin ? [{ id: 'admin' as const, label: 'Studio', icon: <SlidersIcon /> }] : []),
+    ...(isStaff ? [{ id: 'studio' as const, label: 'Studio', icon: <SlidersIcon /> }] : []),
   ];
 
   return (

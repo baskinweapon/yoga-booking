@@ -31,7 +31,7 @@ yoga-booking/
 │     │  ├─ schedule/           # WeekStrip, DayList, ClassCard, Filters (стиль, преподаватель)
 │     │  ├─ class-details/      # нижняя шторка с деталями + запись/отмена через MainButton
 │     │  ├─ my-bookings/        # предстоящие записи
-│     │  └─ admin/              # ClassForm, AttendeesList (только для ADMIN_IDS)
+│     │  └─ studio/             # Teacher Studio: форма занятия + локации, записавшиеся, Asana Lab, Team (admin)
 │     ├─ components/ui/         # Button, Sheet, Chip, Skeleton, EmptyState
 │     ├─ hooks/                 # useTelegram, useMainButton, useBackButton, useHaptic
 │     ├─ lib/                   # даты/часовой пояс, пресеты анимаций (motion variants)
@@ -48,8 +48,8 @@ yoga-booking/
       ├─ server.ts              # Fastify: CORS, multipart, /uploads (static), обработчик ошибок
       ├─ db/{schema.ts, client.ts, seed.ts, backup.ts}
       ├─ lib/{init-data.ts, time.ts, errors.ts}   # HMAC initData, часовой пояс студии
-      ├─ middleware/auth.ts     # tma initData → upsert users → req.user / req.isAdmin
-      ├─ routes/{index,me,classes,asanas,admin}.ts
+      ├─ middleware/auth.ts     # tma initData → upsert users → req.user / req.actor (role, teacherId)
+      ├─ routes/{index,me,classes,asanas,studio,admin}.ts
       ├─ services/
       │  ├─ bookings.ts         # транзакция записи/отмены (BEGIN IMMEDIATE)
       │  ├─ classes.ts, asanas.ts, users.ts, mappers.ts
@@ -67,7 +67,9 @@ yoga-booking/
 | SQLite | `better-sqlite3`, `PRAGMA journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout=5000` | Быстро, синхронные транзакции |
 | Гонка за последнее место | Запись = синхронная транзакция better-sqlite3: проверить `count(active) < capacity` → insert. Плюс частичный уникальный индекс «одна активная запись на (user, class)» | В одном процессе транзакции better-sqlite3 сериализуются, двойная запись невозможна |
 | Авторизация | Заголовок `Authorization: tma <initData>`; HMAC-SHA256 с ключом `HMAC("WebAppData", BOT_TOKEN)`; проверка `auth_date` (не старше 24 ч) | Стандартная схема Telegram; сессии и JWT не нужны |
-| Админ | `ADMIN_IDS` из env; бэкенд сам вычисляет `isAdmin`, фронт только прячет UI | Права проверяются на сервере в каждом admin-роуте |
+| Роли | `users.role`: `student` / `teacher` / `admin`. `admin` — только id из `ADMIN_IDS` (синхронизируется при старте и входе). `teacher` выдаёт admin по @username или одноразовой ссылкой `t.me/<bot>?start=invite_<token>` (7 дней) | Права проверяются на сервере: учитель управляет только своими занятиями (создал или ведёт) и своими асанами, admin — всеми; фронт только прячет UI |
+| Преподаватель ↔ аккаунт | `teachers.telegram_id` (уникальный) — карточка создаётся при выдаче роли | Ученики видят имя карточки; по ней определяется «своё» занятие |
+| Локации | Таблица `locations` (name, address, maps_url, notes, is_active), `classes.location_id`. Архив вместо удаления | Прошлые занятия сохраняют место; кнопка Google Maps → `WebApp.openLink` |
 | Время | Храним UTC (ms) в `integer`; часовой пояс студии в env `STUDIO_TZ` | Без путаницы с переводом часов; фронт показывает в TZ студии |
 | «Реальное время» мест | TanStack Query: `refetchInterval` 15 с + refetch при открытии шторки + оптимистичное обновление при записи | Для MVP хватит; SSE можно добавить позже |
 | Удаление занятия | Есть записи → `status = 'cancelled'` + уведомление записавшимся; пустое → физическое удаление | Люди не теряют информацию молча |
@@ -85,7 +87,7 @@ yoga-booking/
 
 | Метод | Путь | Кто | Назначение |
 |---|---|---|---|
-| GET | `/api/me` | все | профиль + `isAdmin` + `config` + активные записи (`bookings`) |
+| GET | `/api/me` | все | профиль + `role` / `isAdmin` / `isStaff` / `teacherId` + `config` + активные записи (`bookings`) |
 | POST | `/api/me/write-access` | все | после `requestWriteAccess()` — бот может писать |
 | GET | `/api/styles`, `/api/teachers` | все | справочники для фильтров |
 | GET | `/api/classes?from=YYYY-MM-DD&days=14` | все | расписание + `bookedCount`, `freeSpots`, `capacity`, `isBookedByMe`; `from` по умолчанию — сегодня |
@@ -94,13 +96,18 @@ yoga-booking/
 | DELETE | `/api/classes/:id/book` | все | отменить запись, подтверждение в личку |
 | GET | `/api/asanas`, `/api/asanas/:id` | все | Asana Lab (вкладка обучения) |
 | GET | `/api/me/bookings` | все | предстоящие записи |
-| POST | `/api/admin/classes` | админ | создать занятие (`startsAtLocal` — время студии) |
-| PATCH | `/api/admin/classes/:id` | админ | изменить; при переносе — уведомление записавшимся |
-| DELETE | `/api/admin/classes/:id` | админ | удалить (или отменить с уведомлением, если есть записи) |
-| GET | `/api/admin/classes/:id/attendees` | админ | список записавшихся (имя, @username) |
-| POST | `/api/admin/asanas` | админ | multipart: `nameEn`, `nameSanskrit`, `description`, `alignmentTips` (по строке), `level?`, `publish?`, `photo?` → сохранить и опубликовать в `TOPIC_ASANAS_ID` |
-| POST | `/api/admin/asanas/:id/publish` | админ | опубликовать повторно |
-| DELETE | `/api/admin/asanas/:id` | админ | удалить асану и фото |
+| GET | `/api/studio/classes?scope=mine/all` | teacher, admin | мои предстоящие занятия (`all` — все, только admin) |
+| POST | `/api/studio/classes` | teacher, admin | создать занятие (`startsAtLocal` — время студии, `locationId`, `announce` — пост в топик анонсов) |
+| PATCH | `/api/studio/classes/:id` | автор / ведущий, admin | изменить; при переносе — уведомление записавшимся |
+| DELETE | `/api/studio/classes/:id` | автор / ведущий, admin | Cancel Class: удалить (без записей) или отменить с уведомлением в личку |
+| GET | `/api/studio/classes/:id/attendees` | автор / ведущий, admin | записавшиеся (имя, @username) |
+| GET/POST | `/api/studio/locations` | teacher, admin | список / новая локация (из формы занятия) |
+| PATCH | `/api/studio/locations/:id`, POST `…/:id/active` | автор локации, admin | изменить / архивировать |
+| POST | `/api/studio/asanas` | teacher, admin | multipart: `nameEn`, `nameSanskrit`, `description`, `alignmentTips`, `level?`, `publish?`, `photo?` → каталог + пост в `TOPIC_ASANAS_ID` с подписью «Shared by …» |
+| POST/DELETE | `/api/studio/asanas/:id/publish`, `/api/studio/asanas/:id` | автор, admin | опубликовать повторно / удалить |
+| GET/POST | `/api/admin/team` | admin | команда / выдать роль teacher по @username |
+| DELETE | `/api/admin/team/:userId` | admin | снять роль teacher (занятия остаются) |
+| GET/POST/DELETE | `/api/admin/invites` | admin | одноразовые инвайт-ссылки |
 
 **Команды бота.** Личка: `/start`, `/schedule`, `/my`. Админам: `/preview_announcement` (опубликовать анонс в топик сейчас; `/preview_announcement here` — показать в текущем чате), `/whereami` (id чата и топика для `.env`). В группе бот не отвечает на обычные сообщения.
 

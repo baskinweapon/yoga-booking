@@ -10,6 +10,7 @@ import { Sheet } from '../../components/ui/Sheet';
 import { useToast } from '../../components/ui/Toast';
 import { addDays, toLocalInput, todayKey } from '../../lib/dates';
 import { haptic } from '../../lib/telegram';
+import { LocationPicker } from './LocationPicker';
 
 interface Props {
   me: MeDto;
@@ -20,7 +21,7 @@ interface Props {
   isTop: boolean;
 }
 
-const DURATIONS = [45, 60, 75, 90, 120];
+const DURATIONS = [60, 75, 90];
 const LEVELS: { value: ClassLevel; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'beginner', label: 'Beginner' },
@@ -28,6 +29,10 @@ const LEVELS: { value: ClassLevel; label: string }[] = [
   { value: 'advanced', label: 'Advanced' },
 ];
 
+/**
+ * Create Class / Edit Class (Teacher Studio).
+ * Учитель всегда ведёт своё занятие сам; admin выбирает преподавателя.
+ */
 export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Props) {
   const tz = me.config.studioTz;
   const { back } = useNav();
@@ -38,44 +43,56 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
 
   const start = initial ? toLocalInput(initial.startsAt, tz) : { date: day ?? addDays(todayKey(tz), 1), time: '19:00' };
   const [styleId, setStyleId] = useState<number | null>(initial?.style.id ?? null);
-  const [teacherId, setTeacherId] = useState<number | null>(initial?.teacher.id ?? null);
+  const [teacherId, setTeacherId] = useState<number | null>(initial?.teacher.id ?? me.teacherId);
+  const [locationId, setLocationId] = useState<number | null>(initial?.place?.id ?? null);
   const [date, setDate] = useState(start.date);
   const [time, setTime] = useState(start.time);
   const [durationMin, setDuration] = useState(initial?.durationMin ?? 60);
   const [capacity, setCapacity] = useState(initial?.capacity ?? 12);
   const [title, setTitle] = useState(initial?.title ?? '');
-  const [location, setLocation] = useState(initial?.location ?? '');
   const [level, setLevel] = useState<ClassLevel>(initial?.level ?? 'all');
   const [matsProvided, setMats] = useState(initial?.matsProvided ?? true);
   const [description, setDescription] = useState(initial?.description ?? '');
+  const [announce, setAnnounce] = useState(true);
 
+  const pickTeacher = me.isAdmin;
+  const durations = DURATIONS.includes(durationMin) ? DURATIONS : [...DURATIONS, durationMin].sort((a, b) => a - b);
   const minCapacity = Math.max(1, initial?.bookedCount ?? 1);
-  const valid = styleId !== null && teacherId !== null && /^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time);
+  const valid =
+    styleId !== null &&
+    (!pickTeacher || teacherId !== null) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    /^\d{2}:\d{2}$/.test(time);
 
   const submit = () => {
     if (!valid) {
       haptic.error();
-      toast('Please choose a style and a teacher', 'error');
+      toast(pickTeacher ? 'Please choose a style and a teacher' : 'Please choose a style', 'error');
       return;
     }
     const input: ClassInput = {
       styleId: styleId!,
-      teacherId: teacherId!,
+      teacherId: pickTeacher ? teacherId : null,
+      locationId,
       startsAtLocal: `${date}T${time}`,
       durationMin,
       capacity,
       title: title.trim() || null,
-      location: location.trim() || null,
+      location: locationId ? null : (initial?.place ? null : (initial?.location ?? null)),
       description: description.trim() || null,
       level,
       matsProvided,
+      announce: !classId && announce,
     };
     save.mutate(
       { id: classId, input },
       {
-        onSuccess: () => {
+        onSuccess: (res) => {
           haptic.success();
-          toast(classId ? 'Changes saved' : 'Class added', 'success');
+          if (classId) toast('Changes saved', 'success');
+          else if (res.announced) toast('Class added & announced in the group ✨', 'success');
+          else if (res.announced === false) toast(res.announceError ?? 'Class added, but not announced', 'error');
+          else toast('Class added to the schedule', 'success');
           back();
         },
         onError: (e) => {
@@ -92,31 +109,58 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
       depth={depth}
       header={
         <div className="pb-4">
-          <p className="text-[11px] font-bold tracking-widest text-muted uppercase">{classId ? 'Edit' : 'New class'}</p>
-          <h2 className="mt-1 font-display text-2xl font-medium">{classId ? 'Edit class' : 'Add to schedule'}</h2>
+          <p className="text-[11px] font-bold tracking-widest text-muted uppercase">{classId ? 'Edit' : 'Teacher Studio'}</p>
+          <h2 className="mt-1 font-display text-2xl font-medium">{classId ? 'Edit class' : 'Create Class'}</h2>
         </div>
       }
-      footer={isTop ? <PrimaryAction text={classId ? 'Save Changes' : 'Add Class'} onClick={submit} loading={save.isPending} disabled={!valid} /> : undefined}
+      footer={
+        isTop ? (
+          <PrimaryAction text={classId ? 'Save Changes' : 'Create Class'} onClick={submit} loading={save.isPending} disabled={!valid} />
+        ) : undefined
+      }
     >
       <div className="space-y-6 pb-6">
-        <Field label="Style">
+        <Field label="Yoga style">
           <div className="flex flex-wrap gap-2">
             {styles.data?.map((s) => (
-              <Chip key={s.id} group="form-style" color={s.color} active={styleId === s.id} onClick={() => { haptic.select(); setStyleId(s.id); }}>
+              <Chip
+                key={s.id}
+                group="form-style"
+                color={s.color}
+                active={styleId === s.id}
+                onClick={() => {
+                  haptic.select();
+                  setStyleId(s.id);
+                }}
+              >
                 {s.name}
               </Chip>
             ))}
           </div>
         </Field>
 
-        <Field label="Teacher">
-          <div className="flex flex-wrap gap-2">
-            {teachers.data?.map((t) => (
-              <Chip key={t.id} group="form-teacher" active={teacherId === t.id} onClick={() => { haptic.select(); setTeacherId(t.id); }}>
-                {t.name}
-              </Chip>
-            ))}
-          </div>
+        {pickTeacher && (
+          <Field label="Teacher">
+            <div className="flex flex-wrap gap-2">
+              {teachers.data?.map((t) => (
+                <Chip
+                  key={t.id}
+                  group="form-teacher"
+                  active={teacherId === t.id}
+                  onClick={() => {
+                    haptic.select();
+                    setTeacherId(t.id);
+                  }}
+                >
+                  {t.name}
+                </Chip>
+              ))}
+            </div>
+          </Field>
+        )}
+
+        <Field label="Location">
+          <LocationPicker value={locationId} onChange={setLocationId} current={initial?.place} />
         </Field>
 
         <div className="grid grid-cols-[1.4fr_1fr] gap-3">
@@ -130,32 +174,32 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
         <p className="-mt-4 text-xs text-muted">Studio time ({tz})</p>
 
         <Field label="Duration">
-          <div className="flex flex-wrap gap-2">
-            {DURATIONS.map((d) => (
-              <Chip key={d} group="form-duration" active={durationMin === d} onClick={() => { haptic.select(); setDuration(d); }}>
-                {d} min
-              </Chip>
-            ))}
-          </div>
+          <Segmented
+            group="form-duration"
+            options={durations.map((d) => ({ value: String(d), label: `${d} min` }))}
+            value={String(durationMin)}
+            onChange={(v) => setDuration(Number(v))}
+          />
         </Field>
 
-        <Field label="Spots">
+        <Field label="Spots (capacity)">
           <div className="flex items-center gap-3">
-            <Stepper label="Fewer spots" onClick={() => setCapacity((c) => Math.max(minCapacity, c - 1))}>−</Stepper>
-            <motion.span key={capacity} initial={{ scale: 0.8, opacity: 0.4 }} animate={{ scale: 1, opacity: 1 }} className="w-12 text-center font-display text-3xl font-medium tabular-nums">
+            <Stepper label="Fewer spots" onClick={() => setCapacity((c) => Math.max(minCapacity, c - 1))}>
+              −
+            </Stepper>
+            <motion.span
+              key={capacity}
+              initial={{ scale: 0.8, opacity: 0.4 }}
+              animate={{ scale: 1, opacity: 1 }}
+              className="w-12 text-center font-display text-3xl font-medium tabular-nums"
+            >
               {capacity}
             </motion.span>
-            <Stepper label="More spots" onClick={() => setCapacity((c) => Math.min(500, c + 1))}>+</Stepper>
+            <Stepper label="More spots" onClick={() => setCapacity((c) => Math.min(500, c + 1))}>
+              +
+            </Stepper>
             {initial && initial.bookedCount > 0 && <span className="text-xs text-muted">{initial.bookedCount} already booked</span>}
           </div>
-        </Field>
-
-        <Field label="Title (optional)">
-          <input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Slow Flow for Strong Backs" className={inputCls} />
-        </Field>
-
-        <Field label="Room / address">
-          <input value={location} maxLength={120} onChange={(e) => setLocation(e.target.value)} placeholder="Shanti Room" className={inputCls} />
         </Field>
 
         <Field label="Level">
@@ -164,16 +208,22 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
 
         <Toggle checked={matsProvided} onChange={setMats} label="Mats & props provided" />
 
+        <Field label="Title (optional)">
+          <input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Sunrise Flow by the Sea" className={inputCls} />
+        </Field>
+
         <Field label="Description">
           <textarea
             value={description}
             maxLength={1000}
             rows={3}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Leave empty to show the style description"
+            placeholder="What to expect, what to bring… Leave empty to show the style description"
             className={`${inputCls} resize-none`}
           />
         </Field>
+
+        {!classId && <Toggle checked={announce} onChange={setAnnounce} label="Announce the new class in the group" />}
 
         {classId && initial && initial.bookedCount > 0 && (
           <p className="rounded-2xl bg-sage-soft p-3 text-xs text-ink/80">
@@ -184,4 +234,3 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
     </Sheet>
   );
 }
-

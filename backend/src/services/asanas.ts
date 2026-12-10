@@ -6,8 +6,10 @@ import { bookButton, postPhoto, postText } from '../bot/group.js';
 import { escapeHtml } from '../bot/notify.js';
 import { config } from '../config.js';
 import { db } from '../db/client.js';
-import { asanas, type Asana } from '../db/schema.js';
-import { notFound } from '../lib/errors.js';
+import { asanas, teachers, users, type Asana } from '../db/schema.js';
+import { AppError, notFound } from '../lib/errors.js';
+import type { Actor } from '../middleware/auth.js';
+import { displayName } from './users.js';
 
 export interface AsanaFields {
   nameEn: string;
@@ -69,8 +71,16 @@ export function createAsana(input: AsanaFields, adminId: number): Asana {
     .get();
 }
 
-export async function deleteAsana(id: number): Promise<void> {
+/** Удалять и перепубликовывать может автор или admin. */
+export function assertCanManageAsana(a: Asana, actor: Actor): void {
+  if (actor.role !== 'admin' && a.createdBy !== actor.id) {
+    throw new AppError(403, 'FORBIDDEN', 'You can only manage poses you shared.');
+  }
+}
+
+export async function deleteAsana(id: number, actor: Actor): Promise<void> {
   const row = getAsana(id);
+  assertCanManageAsana(row, actor);
   db.delete(asanas).where(eq(asanas.id, id)).run();
   if (row.imageFile) await unlink(imagePath(row.imageFile)).catch(() => undefined);
 }
@@ -84,14 +94,25 @@ function header(a: Asana): string {
   return `🧘 <b>${escapeHtml(a.nameEn)}</b>\n<i>${escapeHtml(a.nameSanskrit)}</i>${level}`;
 }
 
+/** Имя автора для подписи поста: карточка преподавателя или имя в Telegram. */
+export function authorName(userId: number | null): string | null {
+  if (!userId) return null;
+  const t = db.select({ name: teachers.name }).from(teachers).where(eq(teachers.telegramId, userId)).get();
+  if (t) return t.name;
+  const u = db.select().from(users).where(eq(users.id, userId)).get();
+  return u ? displayName(u) : null;
+}
+
 export function asanaPostHtml(a: Asana): { full: string; short: string } {
   const tips = splitTips(a.alignmentTips);
+  const author = authorName(a.createdBy);
+  const byline = author ? `🪷 <i>Shared by ${escapeHtml(author)}</i>\n` : '';
   const parts = [header(a), escapeHtml(a.description)];
   if (tips.length) {
     parts.push(`<b>Alignment tips</b>\n${tips.map((t) => `• ${escapeHtml(t)}`).join('\n')}`);
   }
-  parts.push('#AsanaLab');
-  return { full: parts.join('\n\n'), short: `${header(a)}\n\n#AsanaLab` };
+  parts.push(`${byline}#AsanaLab`);
+  return { full: parts.join('\n\n'), short: `${header(a)}\n\n${byline}#AsanaLab` };
 }
 
 /** Публикует асану в топик Asana Lab и сохраняет message_id. */

@@ -1,9 +1,9 @@
 import type { MyBookingDto } from '@yoga/shared';
 import { and, asc, count, eq, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
-import { bookings, classes, styles, teachers, type Booking } from '../db/schema.js';
+import { bookings, classes, locations, styles, teachers, type Booking } from '../db/schema.js';
 import { AppError, notFound } from '../lib/errors.js';
-import { bookedCountSql, toClassDto } from './mappers.js';
+import { bookedCountSql, isOwnSql, toClassDto } from './mappers.js';
 
 /**
  * Запись на занятие. better-sqlite3 выполняет транзакцию синхронно и целиком,
@@ -90,12 +90,15 @@ export function listMyBookings(userId: number, now = Date.now()): MyBookingDto[]
       c: classes,
       s: styles,
       t: teachers,
+      l: locations,
       bookedCount: bookedCountSql,
+      own: isOwnSql(userId),
     })
     .from(bookings)
     .innerJoin(classes, eq(bookings.classId, classes.id))
     .innerJoin(styles, eq(classes.styleId, styles.id))
     .innerJoin(teachers, eq(classes.teacherId, teachers.id))
+    .leftJoin(locations, eq(classes.locationId, locations.id))
     .where(
       and(
         eq(bookings.userId, userId),
@@ -108,7 +111,7 @@ export function listMyBookings(userId: number, now = Date.now()): MyBookingDto[]
     .map((r) => ({
       id: r.bookingId,
       createdAt: r.createdAt.toISOString(),
-      class: toClassDto({ c: r.c, s: r.s, t: r.t, bookedCount: r.bookedCount, mine: 1 }),
+      class: toClassDto({ c: r.c, s: r.s, t: r.t, l: r.l, bookedCount: r.bookedCount, mine: 1, own: r.own }),
     }));
 }
 

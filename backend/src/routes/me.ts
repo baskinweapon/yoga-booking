@@ -5,7 +5,7 @@ import { listMyBookings, practiceStats } from '../services/bookings.js';
 import { setCanMessage } from '../services/users.js';
 
 export const meRoutes: FastifyPluginAsync = async (app) => {
-  /** Профиль, флаг isAdmin и активные предстоящие записи. */
+  /** Профиль, роль и активные предстоящие записи. */
   app.get('/me', async (req): Promise<MeDto> => {
     const u = req.user;
     return {
@@ -14,7 +14,10 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
       lastName: u.lastName,
       username: u.username,
       photoUrl: u.photoUrl,
+      role: u.role,
       isAdmin: req.isAdmin,
+      isStaff: req.isStaff,
+      teacherId: req.actor.teacherId,
       canMessage: u.canMessage,
       config: {
         studioName: config.STUDIO_NAME,

@@ -6,11 +6,13 @@ import { configureBot, createBot } from './bot/bot.js';
 import { setBot } from './bot/instance.js';
 import { config } from './config.js';
 import { runMigrations, sqlite } from './db/client.js';
+import { syncAdminRoles } from './services/users.js';
 import { buildServer } from './server.js';
 import { startReminderCron } from './services/reminderCron.js';
 import { startShabbatScheduler } from './services/shabbatScheduler.js';
 
 runMigrations();
+syncAdminRoles();
 
 const app = await buildServer();
 

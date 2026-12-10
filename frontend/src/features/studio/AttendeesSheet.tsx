@@ -27,6 +27,8 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
 
   const n = q.data?.length ?? 0;
   const cancelled = cls.status === 'cancelled';
+  // учитель — только свои занятия, admin — любые
+  const canManage = me.isAdmin || cls.isOwn;
   const color = cls.style.color ?? 'var(--app-sage)';
 
   const onDelete = async () => {
@@ -60,7 +62,10 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
             {dayTitle(dayKey(cls.startsAt, tz))} · {timeOf(cls.startsAt, tz)}–{endTimeOf(cls.startsAt, cls.durationMin, tz)}
           </p>
           <h2 className="mt-1 font-display text-2xl font-medium">{cls.title ?? cls.style.name}</h2>
-          <p className="mt-0.5 text-sm text-muted">with {cls.teacher.name}</p>
+          <p className="mt-0.5 text-sm text-muted">
+            with {cls.teacher.name}
+            {cls.location ? ` · ${cls.location}` : ''}
+          </p>
         </div>
       }
     >
@@ -85,7 +90,7 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
         )}
 
         {/* управление */}
-        {!cancelled && (
+        {!cancelled && canManage && (
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -105,13 +110,13 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
               }}
               className={`flex items-center justify-center gap-2 rounded-2xl py-3 text-sm font-bold ring-1 transition-colors ${confirming ? 'bg-clay text-white ring-clay' : 'bg-card text-clay ring-line'}`}
             >
-              <CloseIcon width={16} height={16} /> {cls.bookedCount > 0 ? 'Cancel class' : 'Delete'}
+              <CloseIcon width={16} height={16} /> {cls.bookedCount > 0 ? 'Cancel Class' : 'Delete'}
             </button>
           </div>
         )}
 
         <AnimatePresence initial={false}>
-          {confirming && !cancelled && (
+          {confirming && !cancelled && canManage && (
             <motion.div
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: 'auto', opacity: 1 }}

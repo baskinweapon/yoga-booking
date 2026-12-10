@@ -2,20 +2,32 @@
  * Авторизация Mini App.
  *  1. `Authorization: tma <Telegram.WebApp.initData>` — подпись проверяется HMAC-SHA256
  *     (ключ = HMAC_SHA256("WebAppData", BOT_TOKEN)), плюс свежесть auth_date.
- *  2. Пользователь создаётся/обновляется в users (id, username, first_name, photo_url …).
- *  3. isAdmin = id ∈ ADMIN_IDS.
+ *  2. Пользователь создаётся/обновляется в users (id, username, first_name, photo_url, role …).
+ *  3. Роль: student / teacher / admin (admin — только id из ADMIN_IDS).
  */
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { config } from '../config.js';
-import type { User } from '../db/schema.js';
+import type { User, UserRole } from '../db/schema.js';
 import { AppError } from '../lib/errors.js';
 import { InitDataError, validateInitData } from '../lib/init-data.js';
+import { teacherIdFor } from '../services/team.js';
 import { upsertTelegramUser } from '../services/users.js';
+
+/** Кто выполняет действие — для проверки прав на занятия и асаны. */
+export interface Actor {
+  id: number;
+  role: UserRole;
+  /** Карточка преподавателя, связанная с аккаунтом */
+  teacherId: number | null;
+}
 
 declare module 'fastify' {
   interface FastifyRequest {
     user: User;
     isAdmin: boolean;
+    /** teacher или admin */
+    isStaff: boolean;
+    actor: Actor;
   }
 }
 
@@ -46,9 +58,16 @@ export async function authenticate(req: FastifyRequest): Promise<void> {
     throw new AppError(401, 'UNAUTHORIZED', 'Please open the app from Telegram.');
   }
 
-  req.isAdmin = isAdminId(req.user.id);
+  const role = req.user.role;
+  req.isAdmin = role === 'admin';
+  req.isStaff = role === 'admin' || role === 'teacher';
+  req.actor = { id: req.user.id, role, teacherId: req.isStaff ? teacherIdFor(req.user.id) : null };
 }
 
 export async function requireAdmin(req: FastifyRequest, _reply: FastifyReply): Promise<void> {
   if (!req.isAdmin) throw new AppError(403, 'FORBIDDEN', 'This area is for studio admins only.');
+}
+
+export async function requireStaff(req: FastifyRequest, _reply: FastifyReply): Promise<void> {
+  if (!req.isStaff) throw new AppError(403, 'FORBIDDEN', 'Teacher Studio is for our teachers only.');
 }

@@ -5,10 +5,15 @@ import type {
   ClassDto,
   ClassInput,
   DeleteClassResult,
+  InviteDto,
+  LocationDto,
+  LocationInput,
   MeDto,
   MyBookingDto,
+  SaveClassResult,
   StyleDto,
   TeacherDto,
+  TeamMemberDto,
 } from '@yoga/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api } from './client';
@@ -24,7 +29,13 @@ export const qk = {
   my: ['my-bookings'] as const,
   attendees: (id: number) => ['attendees', id] as const,
   asanas: ['asanas'] as const,
+  studio: (scope: StudioScope) => ['classes', 'studio', scope] as const,
+  locations: ['locations'] as const,
+  team: ['team'] as const,
+  invites: ['invites'] as const,
 };
+
+export type StudioScope = 'mine' | 'all';
 
 /* ---------------- queries ---------------- */
 
@@ -62,7 +73,7 @@ export const useAsanas = () =>
   useQuery({ queryKey: qk.asanas, queryFn: () => api<AsanaDto[]>('GET', '/asanas'), staleTime: 60_000 });
 
 export const useAttendees = (id: number) =>
-  useQuery({ queryKey: qk.attendees(id), queryFn: () => api<AttendeeDto[]>('GET', `/admin/classes/${id}/attendees`) });
+  useQuery({ queryKey: qk.attendees(id), queryFn: () => api<AttendeeDto[]>('GET', `/studio/classes/${id}/attendees`) });
 
 /* ---------------- cache helpers ---------------- */
 
@@ -141,17 +152,59 @@ export function useGrantWriteAccess() {
   });
 }
 
-/* ---------------- admin ---------------- */
+/* ---------------- Teacher Studio ---------------- */
+
+/** Мои предстоящие занятия (scope=all — все занятия студии, для admin). */
+export const useStudioClasses = (scope: StudioScope) =>
+  useQuery({
+    queryKey: qk.studio(scope),
+    queryFn: () => api<ClassDto[]>('GET', `/studio/classes?scope=${scope}`),
+    refetchInterval: 30_000,
+    placeholderData: (prev) => prev,
+  });
+
+export const useLocations = () =>
+  useQuery({ queryKey: qk.locations, queryFn: () => api<LocationDto[]>('GET', '/studio/locations'), staleTime: 5 * 60_000 });
+
+export function useCreateLocation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: LocationInput) => api<LocationDto>('POST', '/studio/locations', input),
+    onSuccess: (loc) => {
+      qc.setQueryData<LocationDto[]>(qk.locations, (list) =>
+        list ? [...list, loc].sort((a, b) => a.name.localeCompare(b.name)) : [loc],
+      );
+    },
+  });
+}
 
 export function useSaveClass() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, input }: { id?: number; input: ClassInput }) =>
-      id ? api<ClassDto>('PATCH', `/admin/classes/${id}`, input) : api<ClassDto>('POST', '/admin/classes', input),
-    onSuccess: (dto) => {
-      qc.setQueryData(qk.cls(dto.id), dto);
+      id
+        ? api<SaveClassResult>('PATCH', `/studio/classes/${id}`, input)
+        : api<SaveClassResult>('POST', '/studio/classes', input),
+    onSuccess: (res) => {
+      qc.setQueryData(qk.cls(res.class.id), res.class);
       void qc.invalidateQueries({ queryKey: ['classes'] });
       void qc.invalidateQueries({ queryKey: qk.my });
+      void qc.invalidateQueries({ queryKey: qk.team });
+    },
+  });
+}
+
+/** Cancel Class: записавшимся бот пишет в личку. Без записей занятие просто удаляется. */
+export function useDeleteClass() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: number; reason?: string }) =>
+      api<DeleteClassResult>('DELETE', `/studio/classes/${id}`, reason ? { reason } : undefined),
+    onSuccess: (_r, { id }) => {
+      qc.removeQueries({ queryKey: qk.cls(id) });
+      void qc.invalidateQueries({ queryKey: ['classes'] });
+      void qc.invalidateQueries({ queryKey: qk.my });
+      void qc.invalidateQueries({ queryKey: qk.team });
     },
   });
 }
@@ -166,7 +219,7 @@ export interface AsanaForm {
   publish: boolean;
 }
 
-/** multipart/form-data → POST /admin/asanas: сохраняет в каталог и сразу постит в Asana Lab. */
+/** multipart/form-data → POST /studio/asanas: каталог + пост в Asana Lab от имени преподавателя. */
 export function useCreateAsana() {
   const qc = useQueryClient();
   return useMutation({
@@ -180,7 +233,7 @@ export function useCreateAsana() {
       fd.set('publish', String(f.publish));
       // файл — последним: сервер читает поля потоком
       if (f.photo) fd.set('photo', f.photo, 'asana.jpg');
-      return api<CreateAsanaResult>('POST', '/admin/asanas', fd);
+      return api<CreateAsanaResult>('POST', '/studio/asanas', fd);
     },
     onSuccess: (res) => {
       qc.setQueryData<AsanaDto[]>(qk.asanas, (list) => (list ? [res.asana, ...list] : list));
@@ -189,15 +242,49 @@ export function useCreateAsana() {
   });
 }
 
-export function useDeleteClass() {
+/* ---------------- Team (admin) ---------------- */
+
+export const useTeam = (enabled: boolean) =>
+  useQuery({ queryKey: qk.team, queryFn: () => api<TeamMemberDto[]>('GET', '/admin/team'), enabled });
+
+export const useInvites = (enabled: boolean) =>
+  useQuery({ queryKey: qk.invites, queryFn: () => api<InviteDto[]>('GET', '/admin/invites'), enabled });
+
+export function useGrantTeacher() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, reason }: { id: number; reason?: string }) =>
-      api<DeleteClassResult>('DELETE', `/admin/classes/${id}`, reason ? { reason } : undefined),
-    onSuccess: (_r, { id }) => {
-      qc.removeQueries({ queryKey: qk.cls(id) });
-      void qc.invalidateQueries({ queryKey: ['classes'] });
-      void qc.invalidateQueries({ queryKey: qk.my });
+    mutationFn: (username: string) => api<TeamMemberDto>('POST', '/admin/team', { username }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.team });
+      void qc.invalidateQueries({ queryKey: qk.teachers });
     },
+  });
+}
+
+export function useRevokeTeacher() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: number) => api<{ revoked: boolean }>('DELETE', `/admin/team/${userId}`),
+    onMutate: (userId) => qc.setQueryData<TeamMemberDto[]>(qk.team, (l) => l?.filter((m) => m.userId !== userId)),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: qk.team });
+      void qc.invalidateQueries({ queryKey: qk.teachers });
+    },
+  });
+}
+
+export function useCreateInvite() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<InviteDto>('POST', '/admin/invites'),
+    onSuccess: (inv) => qc.setQueryData<InviteDto[]>(qk.invites, (l) => [inv, ...(l ?? [])]),
+  });
+}
+
+export function useRevokeInvite() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (token: string) => api<{ revoked: boolean }>('DELETE', `/admin/invites/${token}`),
+    onMutate: (token) => qc.setQueryData<InviteDto[]>(qk.invites, (l) => l?.filter((i) => i.token !== token)),
   });
 }

@@ -1,0 +1,227 @@
+/**
+ * Teacher Studio — роли teacher и admin.
+ * Учитель управляет только своими занятиями (создал или ведёт) и своими асанами; admin — любыми.
+ */
+import type { AsanaLevel, ClassDto, CreateAsanaResult, LocationDto, SaveClassResult } from '@yoga/shared';
+import type { FastifyPluginAsync } from 'fastify';
+import { z } from 'zod';
+import { GroupNotConfiguredError } from '../bot/group.js';
+import { notifyClassCancelled, notifyClassRescheduled } from '../bot/notify.js';
+import { validation } from '../lib/errors.js';
+import { isLocalDateTime } from '../lib/time.js';
+import { removeUpload, saveImage } from '../lib/uploads.js';
+import { requireStaff } from '../middleware/auth.js';
+import { assertCanManageAsana, createAsana, deleteAsana, getAsana, publishAsana, toAsanaDto } from '../services/asanas.js';
+import { announceNewClass } from '../services/classAnnounce.js';
+import { createClass, deleteOrCancelClass, listAttendees, listStudioClasses, updateClass } from '../services/classes.js';
+import { createLocation, listLocations, setLocationActive, updateLocation } from '../services/locations.js';
+import { background, IdParams, optionalText } from './common.js';
+
+const ClassBody = z.object({
+  styleId: z.number().int().positive(),
+  teacherId: z.number().int().positive().nullish().transform((v) => v ?? null),
+  locationId: z.number().int().positive().nullish().transform((v) => v ?? null),
+  title: optionalText(80),
+  description: optionalText(1000),
+  startsAtLocal: z.string().refine(isLocalDateTime, 'startsAtLocal must be YYYY-MM-DDTHH:mm'),
+  durationMin: z.number().int().min(15).max(480),
+  capacity: z.number().int().min(1).max(500),
+  location: optionalText(120),
+  level: z.enum(['all', 'beginner', 'intermediate', 'advanced']).nullish().transform((v) => v ?? null),
+  matsProvided: z.boolean().default(true),
+  announce: z.boolean().default(false),
+});
+
+const CancelBody = z.object({ reason: optionalText(300) }).optional();
+
+const StudioClassesQuery = z.object({ scope: z.enum(['mine', 'all']).default('mine') });
+
+const mapsUrl = optionalText(500).refine(
+  (v) => v === null || /^https:\/\/\S+$/i.test(v),
+  'Maps link must start with https://',
+);
+
+const LocationBody = z.object({
+  name: z.string().trim().min(2, 'Location name is required').max(80),
+  address: optionalText(160),
+  mapsUrl,
+  notes: optionalText(300),
+});
+
+const LocationActiveBody = z.object({ isActive: z.boolean() });
+
+const AsanaFieldsSchema = z.object({
+  nameEn: z.string().trim().min(1, 'English name is required').max(80),
+  nameSanskrit: z.string().trim().min(1, 'Sanskrit name is required').max(80),
+  description: z.string().trim().min(1, 'Description is required').max(2000),
+  /** Одна подсказка на строку или JSON-массив строк */
+  alignmentTips: z
+    .string()
+    .optional()
+    .transform((raw) => {
+      if (!raw?.trim()) return [];
+      const t = raw.trim();
+      if (t.startsWith('[')) {
+        try {
+          const parsed = z.array(z.string()).safeParse(JSON.parse(t));
+          if (parsed.success) return parsed.data.map((s) => s.trim()).filter(Boolean);
+        } catch {
+          // не JSON — читаем построчно
+        }
+      }
+      return t.split('\n').map((s) => s.trim().replace(/^[-•*]\s*/, '')).filter(Boolean);
+    })
+    .pipe(z.array(z.string().max(200)).max(12, 'Up to 12 alignment tips')),
+  level: z
+    .enum(['beginner', 'intermediate', 'advanced', ''])
+    .optional()
+    .transform((v): AsanaLevel | null => (v ? v : null)),
+  publish: z.stringbool().default(true),
+});
+
+function announceErrorText(err: unknown): string {
+  return err instanceof GroupNotConfiguredError
+    ? 'The class is live, but the announcements topic is not connected yet.'
+    : 'The class is live, but posting the announcement failed.';
+}
+
+export const studioRoutes: FastifyPluginAsync = async (studio) => {
+  studio.addHook('preHandler', requireStaff);
+
+  /* ---------- занятия ---------- */
+
+  /** Мои предстоящие занятия (scope=all — все, только admin). */
+  studio.get('/classes', async (req): Promise<ClassDto[]> => {
+    const { scope } = StudioClassesQuery.parse(req.query);
+    return listStudioClasses(req.actor, scope);
+  });
+
+  studio.post('/classes', async (req, reply): Promise<SaveClassResult> => {
+    const { announce, ...body } = ClassBody.parse(req.body);
+    const dto = createClass(body, req.actor);
+    reply.status(201);
+    if (!announce) return { class: dto, announced: null };
+    try {
+      await announceNewClass(dto.id, dto.freeSpots);
+      return { class: dto, announced: true };
+    } catch (err) {
+      if (!(err instanceof GroupNotConfiguredError)) req.log.error({ err }, 'new class announcement failed');
+      return { class: dto, announced: false, announceError: announceErrorText(err) };
+    }
+  });
+
+  studio.patch('/classes/:id', async (req): Promise<SaveClassResult> => {
+    const { id } = IdParams.parse(req.params);
+    const { announce: _ignored, ...body } = ClassBody.parse(req.body);
+    const { dto, rescheduledUserIds } = updateClass(id, body, req.actor);
+    if (rescheduledUserIds.length) background(notifyClassRescheduled(id, rescheduledUserIds), req.log);
+    return { class: dto, announced: null };
+  });
+
+  /** Cancel Class: без записей — удаляется; с записями — отменяется, а записавшимся уходит сообщение в личку. */
+  studio.delete('/classes/:id', async (req) => {
+    const { id } = IdParams.parse(req.params);
+    const body = CancelBody.parse(req.body ?? undefined);
+    const { notifyUserIds, ...result } = deleteOrCancelClass(id, body?.reason ?? null, req.actor);
+    if (notifyUserIds.length) background(notifyClassCancelled(id, notifyUserIds), req.log);
+    return result;
+  });
+
+  studio.get('/classes/:id/attendees', async (req) => {
+    const { id } = IdParams.parse(req.params);
+    return listAttendees(id, req.actor);
+  });
+
+  /* ---------- локации ---------- */
+
+  studio.get('/locations', async (req): Promise<LocationDto[]> => {
+    const all = z.object({ all: z.stringbool().default(false) }).parse(req.query).all;
+    return listLocations(all);
+  });
+
+  studio.post('/locations', async (req, reply): Promise<LocationDto> => {
+    const body = LocationBody.parse(req.body);
+    reply.status(201);
+    return createLocation(body, req.actor);
+  });
+
+  studio.patch('/locations/:id', async (req): Promise<LocationDto> => {
+    const { id } = IdParams.parse(req.params);
+    return updateLocation(id, LocationBody.parse(req.body), req.actor);
+  });
+
+  /** Архивировать / вернуть локацию. */
+  studio.post('/locations/:id/active', async (req): Promise<LocationDto> => {
+    const { id } = IdParams.parse(req.params);
+    return setLocationActive(id, LocationActiveBody.parse(req.body).isActive, req.actor);
+  });
+
+  /* ---------- Asana Lab ---------- */
+
+  /**
+   * multipart/form-data: nameEn, nameSanskrit, description, alignmentTips, level?, publish?, photo?
+   * Сохраняет асану и публикует пост в топик TOPIC_ASANAS_ID с подписью автора.
+   */
+  studio.post('/asanas', async (req, reply): Promise<CreateAsanaResult> => {
+    if (!req.isMultipart()) throw validation('Expected multipart/form-data');
+
+    const fields: Record<string, string> = {};
+    let imageFile: string | null = null;
+    let saved = false;
+    try {
+      for await (const part of req.parts()) {
+        if (part.type === 'file') {
+          if (part.fieldname !== 'photo' || imageFile) {
+            part.file.resume(); // лишние файлы пропускаем
+            continue;
+          }
+          imageFile = await saveImage(part);
+        } else if (typeof part.value === 'string') {
+          fields[part.fieldname] = part.value;
+        }
+      }
+
+      const input = AsanaFieldsSchema.parse(fields);
+      const asana = createAsana({ ...input, imageFile }, req.user.id);
+      saved = true;
+      reply.status(201);
+
+      if (!input.publish) return { asana: toAsanaDto(asana), posted: false };
+      try {
+        await publishAsana(asana);
+        return { asana: toAsanaDto(asana), posted: true };
+      } catch (err) {
+        const postError =
+          err instanceof GroupNotConfiguredError
+            ? 'Saved, but the Asana Lab topic is not connected yet.'
+            : 'Saved, but posting to the Asana Lab topic failed. You can retry later.';
+        if (!(err instanceof GroupNotConfiguredError)) req.log.error({ err }, 'asana post failed');
+        return { asana: toAsanaDto(asana), posted: false, postError };
+      }
+    } catch (err) {
+      // Асана не сохранена — не оставляем «осиротевший» файл.
+      if (imageFile && !saved) await removeUpload(imageFile);
+      throw err;
+    }
+  });
+
+  /** Повторная публикация (например, если топик подключили позже). */
+  studio.post('/asanas/:id/publish', async (req) => {
+    const { id } = IdParams.parse(req.params);
+    const asana = getAsana(id);
+    assertCanManageAsana(asana, req.actor);
+    try {
+      await publishAsana(asana);
+      return { posted: true };
+    } catch (err) {
+      if (err instanceof GroupNotConfiguredError) throw validation('The Asana Lab topic is not connected yet');
+      throw err;
+    }
+  });
+
+  studio.delete('/asanas/:id', async (req) => {
+    const { id } = IdParams.parse(req.params);
+    await deleteAsana(id, req.actor);
+    return { deleted: true };
+  });
+};

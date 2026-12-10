@@ -20,6 +20,27 @@ export interface TeacherDto {
   photoUrl: string | null;
 }
 
+export type UserRole = 'student' | 'teacher' | 'admin';
+
+/** Место занятия: студия, пляж, парк. */
+export interface LocationDto {
+  id: number;
+  name: string;
+  address: string | null;
+  /** Ссылка на Google Maps (если не задана — фронт строит поиск по адресу) */
+  mapsUrl: string | null;
+  /** «Meet near Lifeguard Tower #4, bring your own mat» */
+  notes: string | null;
+  isActive: boolean;
+}
+
+export interface LocationInput {
+  name: string;
+  address?: string | null;
+  mapsUrl?: string | null;
+  notes?: string | null;
+}
+
 export type ClassStatus = 'scheduled' | 'cancelled';
 export type ClassLevel = 'all' | 'beginner' | 'intermediate' | 'advanced';
 
@@ -31,7 +52,10 @@ export interface ClassDto {
   startsAt: string;
   durationMin: number;
   capacity: number;
+  /** Название места (локация из справочника или устаревшее текстовое поле) */
   location: string | null;
+  /** Локация из справочника — с адресом, заметками и ссылкой на карту */
+  place: LocationDto | null;
   level: ClassLevel | null;
   /** Коврики и пропсы студии */
   matsProvided: boolean;
@@ -43,6 +67,8 @@ export interface ClassDto {
   /** capacity - bookedCount, не меньше 0 */
   freeSpots: number;
   isBookedByMe: boolean;
+  /** Занятие создано текущим пользователем или он его ведёт (учитель может управлять только такими) */
+  isOwn: boolean;
 }
 
 export interface AppConfigDto {
@@ -65,7 +91,12 @@ export interface MeDto {
   lastName: string | null;
   username: string | null;
   photoUrl: string | null;
+  role: UserRole;
   isAdmin: boolean;
+  /** teacher или admin — видит Teacher Studio */
+  isStaff: boolean;
+  /** Карточка преподавателя, связанная с этим аккаунтом */
+  teacherId: number | null;
   canMessage: boolean;
   config: AppConfigDto;
   /** Активные предстоящие записи */
@@ -90,10 +121,12 @@ export interface AttendeeDto {
   bookedAt: string;
 }
 
-/** Тело создания/изменения занятия (админ). */
+/** Тело создания/изменения занятия (Teacher Studio). */
 export interface ClassInput {
   styleId: number;
-  teacherId: number;
+  /** Обязателен для admin; учителю подставляется его собственная карточка */
+  teacherId?: number | null;
+  locationId?: number | null;
   title?: string | null;
   description?: string | null;
   /** 'YYYY-MM-DDTHH:mm' в часовом поясе студии */
@@ -103,6 +136,41 @@ export interface ClassInput {
   location?: string | null;
   level?: ClassLevel | null;
   matsProvided?: boolean;
+  /** Сразу опубликовать анонс нового занятия в топик анонсов */
+  announce?: boolean;
+}
+
+export interface SaveClassResult {
+  class: ClassDto;
+  /** null — анонс не запрашивали */
+  announced: boolean | null;
+  announceError?: string;
+}
+
+/* ---------- Team & invites (admin) ---------- */
+
+export interface TeamMemberDto {
+  userId: number;
+  firstName: string;
+  lastName: string | null;
+  username: string | null;
+  photoUrl: string | null;
+  role: UserRole;
+  teacherId: number | null;
+  /** Предстоящие занятия этого преподавателя */
+  upcomingClasses: number;
+  /** Админ из ADMIN_IDS — роль нельзя снять из приложения */
+  locked: boolean;
+}
+
+export interface InviteDto {
+  token: string;
+  /** https://t.me/<bot>?start=invite_<token> */
+  link: string;
+  /** ISO */
+  createdAt: string;
+  /** ISO */
+  expiresAt: string;
 }
 
 export interface DeleteClassResult {
@@ -144,6 +212,7 @@ export type ApiErrorCode =
   | 'CLASS_STARTED'
   | 'CANCEL_DEADLINE_PASSED'
   | 'PAYLOAD_TOO_LARGE'
+  | 'CONFLICT'
   | 'INTERNAL';
 
 export interface ApiErrorBody {

@@ -1,53 +1,40 @@
 import type { ClassDto, MeDto } from '@yoga/shared';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import type { ReactNode } from 'react';
-import { useMemo } from 'react';
-import { useAsanas, useClasses } from '../../api/hooks';
+import { useMemo, useState } from 'react';
+import { useAsanas, useStudioClasses, type StudioScope } from '../../api/hooks';
 import { useNav } from '../../app/nav';
 import { CardSkeleton, EmptyState } from '../../components/EmptyState';
 import { SeatsBar } from '../../components/SeatsBar';
-import { CameraIcon, PlusIcon, UsersIcon } from '../../components/ui/Icons';
+import { Segmented } from '../../components/ui/Form';
+import { CameraIcon, PinIcon, PlusIcon, UsersIcon } from '../../components/ui/Icons';
 import { addDays, dayKey, dayTitle, timeOf, todayKey } from '../../lib/dates';
 import { itemVariants, listVariants } from '../../lib/motion';
 import { haptic } from '../../lib/telegram';
+import { TeamPanel } from './TeamPanel';
 
-export function AdminScreen({ me }: { me: MeDto }) {
-  const tz = me.config.studioTz;
-  const today = todayKey(tz);
+type View = StudioScope | 'team';
+
+/**
+ * Teacher Studio: «Create Class», «Publish to Asana Lab» и мои предстоящие занятия.
+ * Admin дополнительно видит все занятия студии и вкладку Team.
+ */
+export function StudioScreen({ me }: { me: MeDto }) {
   const { open } = useNav();
-  const q = useClasses(today);
+  // admin без собственной карточки преподавателя сразу видит все занятия студии
+  const [view, setView] = useState<View>(me.isAdmin && !me.teacherId ? 'all' : 'mine');
   const asanas = useAsanas();
 
-  const { groups, stats } = useMemo(() => {
-    const now = Date.now();
-    const upcoming = (q.data ?? []).filter((c) => new Date(c.startsAt).getTime() + c.durationMin * 60_000 > now);
-    const groups = new Map<string, ClassDto[]>();
-    for (const c of upcoming) {
-      const k = dayKey(c.startsAt, tz);
-      groups.set(k, [...(groups.get(k) ?? []), c]);
-    }
-    const weekEnd = addDays(today, 7);
-    const week = upcoming.filter((c) => c.status === 'scheduled' && dayKey(c.startsAt, tz) < weekEnd);
-    const booked = week.reduce((s, c) => s + c.bookedCount, 0);
-    const capacity = week.reduce((s, c) => s + c.capacity, 0);
-    return { groups, stats: { classes: week.length, booked, fill: capacity ? Math.round((booked / capacity) * 100) : 0 } };
-  }, [q.data, tz, today]);
+  const views: { value: View; label: string }[] = [
+    { value: 'mine', label: 'My Classes' },
+    { value: 'all', label: 'All Classes' },
+    { value: 'team', label: 'Team' },
+  ];
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-3 gap-2">
-        <Stat label="this week" value={stats.classes} />
-        <Stat label="bookings" value={stats.booked} />
-        <Stat label="occupancy" value={`${stats.fill}%`} />
-      </div>
-
       <div className="grid grid-cols-2 gap-3">
-        <ActionTile
-          icon={<PlusIcon />}
-          title="New Class"
-          sub="Add to the schedule"
-          onClick={() => open({ kind: 'class-form' })}
-        />
+        <ActionTile icon={<PlusIcon />} title="Create Class" sub="Studio, beach or park" onClick={() => open({ kind: 'class-form' })} />
         <ActionTile
           icon={<CameraIcon />}
           title="Publish to Asana Lab"
@@ -57,18 +44,69 @@ export function AdminScreen({ me }: { me: MeDto }) {
         />
       </div>
 
+      {me.isAdmin && <Segmented group="studio-view" options={views} value={view} onChange={setView} />}
+
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={view}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2 }}
+        >
+          {view === 'team' ? <TeamPanel /> : <ClassesView me={me} scope={view} />}
+        </motion.div>
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function ClassesView({ me, scope }: { me: MeDto; scope: StudioScope }) {
+  const tz = me.config.studioTz;
+  const today = todayKey(tz);
+  const { open } = useNav();
+  const q = useStudioClasses(scope);
+
+  const { groups, stats } = useMemo(() => {
+    const groups = new Map<string, ClassDto[]>();
+    for (const c of q.data ?? []) {
+      const k = dayKey(c.startsAt, tz);
+      groups.set(k, [...(groups.get(k) ?? []), c]);
+    }
+    const weekEnd = addDays(today, 7);
+    const week = (q.data ?? []).filter((c) => c.status === 'scheduled' && dayKey(c.startsAt, tz) < weekEnd);
+    const booked = week.reduce((s, c) => s + c.bookedCount, 0);
+    const capacity = week.reduce((s, c) => s + c.capacity, 0);
+    return { groups, stats: { classes: week.length, booked, fill: capacity ? Math.round((booked / capacity) * 100) : 0 } };
+  }, [q.data, tz, today]);
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-3 gap-2">
+        <Stat label="classes this week" value={stats.classes} />
+        <Stat label="students booked" value={stats.booked} />
+        <Stat label="occupancy" value={`${stats.fill}%`} />
+      </div>
+
+      <h2 className="-mb-2 font-display text-[22px] font-medium">{scope === 'mine' ? 'My Upcoming Classes' : 'All Upcoming Classes'}</h2>
+
       {q.isPending ? (
         <div className="space-y-3">
           <CardSkeleton />
           <CardSkeleton />
         </div>
+      ) : q.isError ? (
+        <EmptyState title="Couldn't load classes" text={q.error.message} />
       ) : groups.size === 0 ? (
-        <EmptyState title="The schedule is empty" text="Add your first class — students will see it right away." />
+        <EmptyState
+          title={scope === 'mine' ? 'No classes yet' : 'The schedule is empty'}
+          text="Create your first class — students will see it in the schedule right away."
+        />
       ) : (
         [...groups.entries()].map(([day, list]) => (
           <section key={day}>
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="font-display text-xl font-medium">{dayTitle(day)}</h2>
+              <h3 className="font-display text-lg font-medium">{dayTitle(day)}</h3>
               <button
                 type="button"
                 onClick={() => {
@@ -83,7 +121,13 @@ export function AdminScreen({ me }: { me: MeDto }) {
             </div>
             <motion.div variants={listVariants} custom={1} initial="initial" animate="animate" className="space-y-2.5">
               {list.map((c) => (
-                <AdminClassRow key={c.id} cls={c} tz={tz} onOpen={() => open({ kind: 'attendees', cls: c })} />
+                <StudioClassRow
+                  key={c.id}
+                  cls={c}
+                  tz={tz}
+                  showTeacher={scope === 'all' || !c.isOwn}
+                  onOpen={() => open({ kind: 'attendees', cls: c })}
+                />
               ))}
             </motion.div>
           </section>
@@ -93,9 +137,10 @@ export function AdminScreen({ me }: { me: MeDto }) {
   );
 }
 
-function AdminClassRow({ cls, tz, onOpen }: { cls: ClassDto; tz: string; onOpen: () => void }) {
+function StudioClassRow({ cls, tz, showTeacher, onOpen }: { cls: ClassDto; tz: string; showTeacher: boolean; onOpen: () => void }) {
   const cancelled = cls.status === 'cancelled';
   const color = cls.style.color ?? 'var(--app-sage)';
+  const sub = [showTeacher ? cls.teacher.name : null, cls.location].filter(Boolean).join(' · ');
   return (
     <motion.button
       type="button"
@@ -110,10 +155,19 @@ function AdminClassRow({ cls, tz, onOpen }: { cls: ClassDto; tz: string; onOpen:
       <span className={`w-12 shrink-0 font-display text-lg font-medium tabular-nums ${cancelled ? 'line-through' : ''}`}>
         {timeOf(cls.startsAt, tz)}
       </span>
-      <span className="h-9 w-[3px] shrink-0 rounded-full" style={{ backgroundColor: color }} />
+      <span className="h-10 w-[3px] shrink-0 rounded-full" style={{ backgroundColor: color }} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-[14.5px] font-bold">{cls.title ?? cls.style.name}</p>
-        <p className="truncate text-xs text-muted">{cancelled ? 'Cancelled' : cls.teacher.name}</p>
+        <p className="flex items-center gap-1 truncate text-xs text-muted">
+          {cancelled ? (
+            'Cancelled'
+          ) : (
+            <>
+              {cls.location && <PinIcon width={12} height={12} className="shrink-0" />}
+              <span className="truncate">{sub || `${cls.durationMin} min`}</span>
+            </>
+          )}
+        </p>
         {!cancelled && (
           <div className="mt-2">
             <SeatsBar booked={cls.bookedCount} capacity={cls.capacity} color={color} />

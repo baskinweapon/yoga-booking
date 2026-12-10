@@ -3,11 +3,11 @@
  * Шаббат: в субботу занятий нет, в пятницу — только утро.
  * Запускается только на пустой базе: `pnpm --filter backend db:seed`.
  */
-import { count } from 'drizzle-orm';
+import { count, eq } from 'drizzle-orm';
 import { config } from '../config.js';
 import { addDays, todayLocal, weekday, zonedToUtc } from '../lib/time.js';
 import { db, runMigrations, sqlite } from './client.js';
-import { asanas, classes, styles, teachers } from './schema.js';
+import { asanas, classes, locations, styles, teachers, users } from './schema.js';
 
 runMigrations();
 
@@ -39,6 +39,30 @@ const teacherRows = db
   .returning()
   .all();
 
+const locationRows = db
+  .insert(locations)
+  .values([
+    {
+      name: 'Shanti Studio',
+      address: 'Rothschild Blvd 22, Tel Aviv',
+      notes: 'Second floor. Mats, blocks and blankets provided.',
+    },
+    {
+      name: 'Gordon Beach',
+      address: 'Gordon Beach, Tel Aviv',
+      mapsUrl: 'https://www.google.com/maps/search/?api=1&query=Gordon+Beach+Tel+Aviv',
+      notes: 'Meet near Lifeguard Tower #4, bring your own mat and a towel.',
+    },
+    {
+      name: 'HaYarkon Park',
+      address: 'Yarkon Park, Tel Aviv',
+      notes: 'On the big lawn by the Rowing Club. Bring your own mat.',
+    },
+  ])
+  .returning()
+  .all();
+const [studioLoc, beachLoc, parkLoc] = locationRows.map((l) => l.id) as [number, number, number];
+
 const S = Object.fromEntries(styleRows.map((s) => [s.slug, s.id])) as Record<string, number>;
 const [anna, ilya, maria] = teacherRows.map((t) => t.id) as [number, number, number];
 
@@ -69,7 +93,19 @@ for (let i = 0; i < 14; i++) {
   for (const [time, style, teacherId, durationMin, capacity] of week[weekday(date)] ?? []) {
     const startsAt = zonedToUtc(`${date}T${time}`, config.STUDIO_TZ);
     if (startsAt.getTime() <= now) continue;
-    values.push({ styleId: S[style]!, teacherId, startsAt, durationMin, capacity, location: 'Shanti Room', level: LEVELS[style] ?? null });
+    // Ранние классы — на пляже, Ashtanga — в парке, остальное — в студии
+    const hour = Number(time.slice(0, 2));
+    const locationId = style === 'ashtanga' ? parkLoc : hour < 9 ? beachLoc : studioLoc;
+    values.push({
+      styleId: S[style]!,
+      teacherId,
+      startsAt,
+      durationMin,
+      capacity,
+      locationId,
+      matsProvided: locationId === studioLoc,
+      level: LEVELS[style] ?? null,
+    });
   }
 }
 
@@ -118,7 +154,13 @@ const asanaRows = db
   .returning()
   .all();
 
+// Локальная разработка: dev-пользователь 2 — преподаватель Noa Levi (заголовок Authorization: dev 2).
+if (config.devAuthBypass) {
+  db.insert(users).values({ id: 2, firstName: 'Noa', lastName: 'Levi', username: 'noa_teaches', role: 'teacher' }).onConflictDoNothing().run();
+  db.update(teachers).set({ telegramId: 2 }).where(eq(teachers.id, anna)).run();
+}
+
 console.log(
-  `Seed done: ${styleRows.length} styles, ${teacherRows.length} teachers, ${values.length} classes, ${asanaRows.length} asanas.`,
+  `Seed done: ${styleRows.length} styles, ${teacherRows.length} teachers, ${locationRows.length} locations, ${values.length} classes, ${asanaRows.length} asanas.`,
 );
 sqlite.close();

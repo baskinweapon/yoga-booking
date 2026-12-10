@@ -1,4 +1,4 @@
-import type { ClassDto } from '@yoga/shared';
+import type { ClassDto, LocationDto } from '@yoga/shared';
 import { AnimatePresence, motion } from 'motion/react';
 import { Avatar, LevelBadge } from '../../components/Avatar';
 import { BookButton } from '../../components/BookButton';
@@ -6,7 +6,7 @@ import { SeatsBar } from '../../components/SeatsBar';
 import { ChevronIcon, ClockIcon, MatIcon, PinIcon } from '../../components/ui/Icons';
 import { endTimeOf, relativeDay, seatsLeftLabel, timeOf } from '../../lib/dates';
 import { ease, itemVariants, layoutSpring } from '../../lib/motion';
-import { haptic } from '../../lib/telegram';
+import { haptic, mapsHref, openExternal } from '../../lib/telegram';
 
 interface Props {
   cls: ClassDto;
@@ -107,7 +107,7 @@ export function ClassCard({ cls, tz, expanded, onToggle, onBook, onRelease, pend
                   <ClockIcon width={14} height={14} />
                   {timeOf(cls.startsAt, tz)}–{endTimeOf(cls.startsAt, cls.durationMin, tz)}
                 </Pill>
-                {cls.location && (
+                {cls.location && !cls.place && (
                   <Pill>
                     <PinIcon width={14} height={14} />
                     {cls.location}
@@ -118,6 +118,8 @@ export function ClassCard({ cls, tz, expanded, onToggle, onBook, onRelease, pend
                   {cls.matsProvided ? 'Mats & props provided' : 'Bring your own mat'}
                 </Pill>
               </div>
+
+              {cls.place && <PlaceCard place={cls.place} />}
 
               <div className="flex items-center gap-3 rounded-2xl bg-bg/70 p-3 ring-1 ring-line/60">
                 <Avatar name={cls.teacher.name} src={cls.teacher.photoUrl} size={44} />
@@ -180,5 +182,36 @@ function Pill({ children }: { children: React.ReactNode }) {
     <span className="inline-flex items-center gap-1.5 rounded-full bg-bg px-3 py-1.5 text-xs font-semibold text-ink/75 ring-1 ring-line/70">
       {children}
     </span>
+  );
+}
+
+/** Где проходит занятие + кнопка Google Maps (WebApp.openLink — открывается в браузере/приложении карт). */
+function PlaceCard({ place }: { place: LocationDto }) {
+  return (
+    <div className="space-y-2.5 rounded-2xl bg-bg/70 p-3 ring-1 ring-line/60">
+      <div className="flex items-center gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-clay-soft text-clay">
+          <PinIcon width={18} height={18} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] font-bold tracking-widest text-muted uppercase">Location</p>
+          <p className="truncate font-semibold">{place.name}</p>
+          {place.address && <p className="truncate text-xs text-muted">{place.address}</p>}
+        </div>
+      </div>
+      {place.notes && <p className="px-1 text-[13px] leading-snug text-ink/75 italic">{place.notes}</p>}
+      <motion.button
+        type="button"
+        whileTap={{ scale: 0.97 }}
+        onClick={(e) => {
+          e.stopPropagation();
+          haptic.tap();
+          openExternal(mapsHref(place));
+        }}
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-ink py-2.5 text-[13px] font-bold text-bg shadow-soft"
+      >
+        <PinIcon width={15} height={15} /> Open in Google Maps
+      </motion.button>
+    </div>
   );
 }

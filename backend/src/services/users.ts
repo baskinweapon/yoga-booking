@@ -1,7 +1,17 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray, notInArray } from 'drizzle-orm';
+import { config } from '../config.js';
 import type { TelegramInitUser } from '../lib/init-data.js';
 import { db } from '../db/client.js';
-import { users, type User } from '../db/schema.js';
+import { users, type User, type UserRole } from '../db/schema.js';
+
+/**
+ * Роль admin выдаётся только через ADMIN_IDS: id из списка всегда admin,
+ * а admin, которого убрали из списка, становится обычным учеником.
+ */
+export function resolveRole(id: number, stored: UserRole): UserRole {
+  if (config.adminIds.has(id)) return 'admin';
+  return stored === 'admin' ? 'student' : stored;
+}
 
 /**
  * Создать или обновить пользователя по данным Telegram.
@@ -21,27 +31,42 @@ export function upsertTelegramUser(tg: TelegramInitUser): User {
   if (!existing) {
     return db
       .insert(users)
-      .values({ id: tg.id, ...next, canMessage: tg.allows_write_to_pm === true })
+      .values({ id: tg.id, ...next, canMessage: tg.allows_write_to_pm === true, role: resolveRole(tg.id, 'student') })
       .returning()
       .get();
   }
 
+  const role = resolveRole(tg.id, existing.role);
+  // Бот получает from без photo_url — не затираем фото из initData.
+  const photoUrl = next.photoUrl ?? existing.photoUrl;
   const changed =
     existing.firstName !== next.firstName ||
     existing.lastName !== next.lastName ||
     existing.username !== next.username ||
     existing.languageCode !== next.languageCode ||
-    existing.photoUrl !== next.photoUrl ||
+    existing.photoUrl !== photoUrl ||
+    existing.role !== role ||
     (tg.allows_write_to_pm === true && !existing.canMessage);
 
   if (!changed) return existing;
 
   return db
     .update(users)
-    .set({ ...next, ...(tg.allows_write_to_pm === true ? { canMessage: true } : {}) })
+    .set({ ...next, photoUrl, role, ...(tg.allows_write_to_pm === true ? { canMessage: true } : {}) })
     .where(eq(users.id, tg.id))
     .returning()
     .get()!;
+}
+
+/** При старте: привести роли admin в БД к ADMIN_IDS. */
+export function syncAdminRoles(): void {
+  const ids = [...config.adminIds];
+  if (ids.length) {
+    db.update(users).set({ role: 'admin' }).where(inArray(users.id, ids)).run();
+    db.update(users).set({ role: 'student' }).where(and(eq(users.role, 'admin'), notInArray(users.id, ids))).run();
+  } else {
+    db.update(users).set({ role: 'student' }).where(eq(users.role, 'admin')).run();
+  }
 }
 
 export function getUser(id: number): User | undefined {
@@ -51,3 +76,5 @@ export function getUser(id: number): User | undefined {
 export function setCanMessage(id: number, canMessage: boolean): void {
   db.update(users).set({ canMessage }).where(eq(users.id, id)).run();
 }
+
+export const displayName = (u: Pick<User, 'firstName' | 'lastName'>) => [u.firstName, u.lastName].filter(Boolean).join(' ');

@@ -88,3 +88,23 @@ export function openTelegramProfile(username: string) {
 export function telegramFirstName(): string | null {
   return isTelegram ? (WebApp.initDataUnsafe?.user?.first_name ?? null) : null;
 }
+
+/** Внешняя ссылка (Google Maps и т.п.): в Telegram — WebApp.openLink, иначе новая вкладка. */
+export function openExternal(url: string) {
+  if (isTelegram) WebApp.openLink(url);
+  else window.open(url, '_blank', 'noopener');
+}
+
+/** Поделиться ссылкой через выбор чата Telegram. */
+export function shareLink(url: string, text: string) {
+  const share = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
+  if (isTelegram) WebApp.openTelegramLink(share);
+  else window.open(share, '_blank', 'noopener');
+}
+
+/** Google Maps: заданная ссылка или поиск по адресу / названию. */
+export function mapsHref(place: { name: string; address: string | null; mapsUrl: string | null }): string {
+  if (place.mapsUrl) return place.mapsUrl;
+  const q = place.address ? `${place.name}, ${place.address}` : place.name;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+}

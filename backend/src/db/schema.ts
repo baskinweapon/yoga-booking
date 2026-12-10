@@ -8,6 +8,8 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 
+export const USER_ROLES = ['student', 'teacher', 'admin'] as const;
+
 /** Все даты храним как UTC epoch-ms (integer). Отображение — в STUDIO_TZ. */
 const createdAt = () =>
   integer('created_at', { mode: 'timestamp_ms' })
@@ -33,8 +35,38 @@ export const users = sqliteTable('users', {
   photoUrl: text('photo_url'),
   /** Может ли бот писать в личку: /start или WebApp.requestWriteAccess(). Сбрасываем при 403. */
   canMessage: integer('can_message', { mode: 'boolean' }).notNull().default(false),
+  /** student — ученик; teacher — ведёт свои занятия; admin — всё (выдаётся только через ADMIN_IDS). */
+  role: text('role', { enum: USER_ROLES }).notNull().default('student'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
+});
+
+/* ------------------------------------------------------------------ */
+/* invites — одноразовые ссылки t.me/<bot>?start=invite_<token>        */
+/* ------------------------------------------------------------------ */
+export const invites = sqliteTable('invites', {
+  token: text('token').primaryKey(),
+  role: text('role', { enum: ['teacher'] }).notNull().default('teacher'),
+  createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+  expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+  usedBy: integer('used_by').references(() => users.id, { onDelete: 'set null' }),
+  usedAt: integer('used_at', { mode: 'timestamp_ms' }),
+});
+
+/* ------------------------------------------------------------------ */
+/* locations — где проходит занятие: студия, пляж, парк                */
+/* ------------------------------------------------------------------ */
+export const locations = sqliteTable('locations', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(), // 'Gordon Beach'
+  address: text('address'),
+  mapsUrl: text('maps_url'),
+  /** 'Meet near Lifeguard Tower #4, bring your own mat' */
+  notes: text('notes'),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
 });
 
 /* ------------------------------------------------------------------ */
@@ -59,7 +91,7 @@ export const teachers = sqliteTable('teachers', {
   /** Необязательная связь с аккаунтом Telegram преподавателя. */
   telegramId: integer('telegram_id').references(() => users.id, { onDelete: 'set null' }),
   isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
-});
+}, (t) => [uniqueIndex('teachers_telegram_id_unique').on(t.telegramId)]);
 
 /* ------------------------------------------------------------------ */
 /* classes — конкретные занятия в расписании                           */
@@ -80,7 +112,10 @@ export const classes = sqliteTable(
     startsAt: integer('starts_at', { mode: 'timestamp_ms' }).notNull(),
     durationMin: integer('duration_min').notNull().default(60),
     capacity: integer('capacity').notNull(),
-    location: text('location'), // зал / адрес
+    /** Локация из справочника (пляж, парк, студия) */
+    locationId: integer('location_id').references(() => locations.id, { onDelete: 'set null' }),
+    /** Устаревшее свободное поле «зал / адрес» — показывается, если locationId не задан */
+    location: text('location'),
     /** Уровень: all / beginner / intermediate / advanced (null — не указан) */
     level: text('level', { enum: ['all', 'beginner', 'intermediate', 'advanced'] }),
     /** Студия даёт коврики и пропсы */
@@ -97,6 +132,7 @@ export const classes = sqliteTable(
     index('classes_starts_at_idx').on(t.startsAt),
     index('classes_style_starts_idx').on(t.styleId, t.startsAt),
     index('classes_teacher_starts_idx').on(t.teacherId, t.startsAt),
+    index('classes_created_by_idx').on(t.createdBy),
     check('classes_capacity_positive', sql`${t.capacity} > 0`),
     check('classes_duration_positive', sql`${t.durationMin} > 0`),
   ],
@@ -188,6 +224,7 @@ export const teachersRelations = relations(teachers, ({ many, one }) => ({
 export const classesRelations = relations(classes, ({ one, many }) => ({
   style: one(styles, { fields: [classes.styleId], references: [styles.id] }),
   teacher: one(teachers, { fields: [classes.teacherId], references: [teachers.id] }),
+  place: one(locations, { fields: [classes.locationId], references: [locations.id] }),
   bookings: many(bookings),
 }));
 
@@ -208,4 +245,7 @@ export type NewYogaClass = typeof classes.$inferInsert;
 export type Booking = typeof bookings.$inferSelect;
 export type NewBooking = typeof bookings.$inferInsert;
 export type Asana = typeof asanas.$inferSelect;
+export type Location = typeof locations.$inferSelect;
+export type Invite = typeof invites.$inferSelect;
+export type UserRole = (typeof USER_ROLES)[number];
 export type NewAsana = typeof asanas.$inferInsert;

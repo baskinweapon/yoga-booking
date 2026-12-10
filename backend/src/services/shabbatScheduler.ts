@@ -13,11 +13,12 @@ import { HebrewCalendar, Location } from '@hebcal/core';
 import { and, asc, eq, gte, lt } from 'drizzle-orm';
 import { schedule, type ScheduledTask } from 'node-cron';
 import { bookButton, GroupNotConfiguredError, isGroupConfigured, MESSAGE_LIMIT, plainLength, postText } from '../bot/group.js';
-import { escapeHtml } from '../bot/notify.js';
+import { escapeHtml, placeLine } from '../bot/notify.js';
 import { config } from '../config.js';
 import { db } from '../db/client.js';
-import { classes, scheduledPosts, styles, teachers } from '../db/schema.js';
+import { classes, locations, scheduledPosts, styles, teachers } from '../db/schema.js';
 import { addDays, formatDayHeading, formatTime, todayLocal, utcToLocalDate, weekday, zonedToUtc } from '../lib/time.js';
+import { mapsHref } from './locations.js';
 import { bookedCountSql } from './mappers.js';
 
 /** Сколько можно опоздать с анонсом (например, сервер перезагружался), прежде чем пропустить неделю. */
@@ -130,10 +131,11 @@ export function buildWeeklyAnnouncement(weekStart: string): WeeklyAnnouncement {
   const to = zonedToUtc(`${addDays(weekStart, 6)}T00:00`, config.STUDIO_TZ); // до субботы
 
   const rows = db
-    .select({ c: classes, s: styles, t: teachers, booked: bookedCountSql })
+    .select({ c: classes, s: styles, t: teachers, l: locations, booked: bookedCountSql })
     .from(classes)
     .innerJoin(styles, eq(classes.styleId, styles.id))
     .innerJoin(teachers, eq(classes.teacherId, teachers.id))
+    .leftJoin(locations, eq(classes.locationId, locations.id))
     .where(and(eq(classes.status, 'scheduled'), gte(classes.startsAt, from), lt(classes.startsAt, to)))
     .orderBy(asc(classes.startsAt))
     .all();
@@ -141,10 +143,16 @@ export function buildWeeklyAnnouncement(weekStart: string): WeeklyAnnouncement {
   const byDay = new Map<string, string[]>();
   for (const r of rows) {
     const day = utcToLocalDate(r.c.startsAt, config.STUDIO_TZ);
-    const name = escapeHtml(r.c.title ?? r.s.name);
-    const teacher = escapeHtml(r.t.name.split(' ')[0] ?? r.t.name);
-    const line = `<code>${formatTime(r.c.startsAt, config.STUDIO_TZ)}</code>  ${name} · ${teacher} — ${spotsLabel(r.c.capacity - r.booked)}`;
-    byDay.set(day, [...(byDay.get(day) ?? []), line]);
+    // Время · стиль (и заголовок, если есть) · преподаватель
+    const style = r.c.title ? `${escapeHtml(r.c.title)} <i>(${escapeHtml(r.s.name)})</i>` : escapeHtml(r.s.name);
+    const head = `<code>${formatTime(r.c.startsAt, config.STUDIO_TZ)}</code>  <b>${style}</b> with ${escapeHtml(r.t.name)}`;
+    // Локация (ссылка на карту) · места
+    const place = placeLine({
+      location: r.l?.name ?? r.c.location,
+      mapsUrl: r.l ? mapsHref(r.l) : null,
+    });
+    const tail = [place, spotsLabel(r.c.capacity - r.booked)].filter(Boolean).join(' · ');
+    byDay.set(day, [...(byDay.get(day) ?? []), `${head}\n        ${tail}`]);
   }
 
   const range = `${shortDate(weekStart)} – ${shortDate(addDays(weekStart, 5))}`;

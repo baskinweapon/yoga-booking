@@ -1,7 +1,7 @@
 import type { AsanaDto, ClassDto } from '@yoga/shared';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 
-export type Tab = 'schedule' | 'asanas' | 'practice' | 'admin';
+export type Tab = 'schedule' | 'asanas' | 'practice' | 'studio';
 
 export type Sheet =
   | { kind: 'asana'; asana: AsanaDto }

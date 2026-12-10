@@ -6,8 +6,9 @@ import { eq } from 'drizzle-orm';
 import { GrammyError, InlineKeyboard } from 'grammy';
 import { config } from '../config.js';
 import { db } from '../db/client.js';
-import { bookings, classes, styles, teachers } from '../db/schema.js';
+import { bookings, classes, locations, styles, teachers } from '../db/schema.js';
 import { formatHuman } from '../lib/time.js';
+import { mapsHref } from '../services/locations.js';
 import { getUser, setCanMessage } from '../services/users.js';
 import { getBot } from './instance.js';
 
@@ -55,14 +56,19 @@ export interface ClassInfo {
   startsAt: Date;
   durationMin: number;
   location: string | null;
+  /** Ссылка на карту (есть у локаций из справочника) */
+  mapsUrl?: string | null;
+  address?: string | null;
+  notes?: string | null;
 }
 
 export function loadClassInfo(classId: number): ClassInfo | undefined {
   const row = db
-    .select({ c: classes, s: styles, t: teachers })
+    .select({ c: classes, s: styles, t: teachers, l: locations })
     .from(classes)
     .innerJoin(styles, eq(classes.styleId, styles.id))
     .innerJoin(teachers, eq(classes.teacherId, teachers.id))
+    .leftJoin(locations, eq(classes.locationId, locations.id))
     .where(eq(classes.id, classId))
     .get();
   if (!row) return undefined;
@@ -71,8 +77,20 @@ export function loadClassInfo(classId: number): ClassInfo | undefined {
     teacher: row.t.name,
     startsAt: row.c.startsAt,
     durationMin: row.c.durationMin,
-    location: row.c.location,
+    location: row.l?.name ?? row.c.location,
+    mapsUrl: row.l ? mapsHref(row.l) : null,
+    address: row.l?.address ?? null,
+    notes: row.l?.notes ?? null,
   };
+}
+
+const escapeAttr = (s: string) => escapeHtml(s).replace(/"/g, '&quot;');
+
+/** «📍 Gordon Beach» — со ссылкой на Google Maps, если она есть. */
+export function placeLine(info: Pick<ClassInfo, 'location' | 'mapsUrl'>): string | null {
+  if (!info.location) return null;
+  const name = escapeHtml(info.location);
+  return info.mapsUrl ? `📍 <a href="${escapeAttr(info.mapsUrl)}">${name}</a>` : `📍 ${name}`;
 }
 
 export function classBlock(info: ClassInfo): string {
@@ -81,7 +99,9 @@ export function classBlock(info: ClassInfo): string {
     `🗓 ${escapeHtml(formatHuman(info.startsAt, config.STUDIO_TZ))} · ${info.durationMin} min`,
     `🧘 with ${escapeHtml(info.teacher)}`,
   ];
-  if (info.location) lines.push(`📍 ${escapeHtml(info.location)}`);
+  const place = placeLine(info);
+  if (place) lines.push(info.address ? `${place} · ${escapeHtml(info.address)}` : place);
+  if (info.notes) lines.push(`<i>${escapeHtml(info.notes)}</i>`);
   return lines.join('\n');
 }
 
@@ -163,5 +183,16 @@ export async function notifyClassRescheduled(classId: number, userIds: number[])
     `🔄 <b>Your class has a new time</b>\n\n${classBlock(info)}\n\n` +
       `You're still booked in. If the new time doesn't work for you, free up your spot in the app.`,
     'Manage Booking',
+  );
+}
+
+/** Приветствие нового преподавателя (после выдачи роли или инвайта). */
+export async function notifyTeacherWelcome(userId: number): Promise<void> {
+  await sendToUser(
+    userId,
+    `🪷 <b>Welcome to the ${escapeHtml(config.STUDIO_NAME)} teaching team!</b>\n\n` +
+      `Your <b>Teacher Studio</b> is now open in the app: add classes at your favourite beaches, parks and studios, ` +
+      `see who's coming, and share pose breakdowns with the Asana Lab.\n\nWe're so glad you're here 🤍`,
+    'Open Teacher Studio',
   );
 }

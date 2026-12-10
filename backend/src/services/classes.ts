@@ -2,14 +2,17 @@ import type { AttendeeDto, ClassLevel, ClassDto, DeleteClassResult, StyleDto, Te
 import { and, asc, count, eq, gte, lt, type SQL } from 'drizzle-orm';
 import { config } from '../config.js';
 import { db } from '../db/client.js';
-import { bookings, classes, styles, teachers, users } from '../db/schema.js';
+import { bookings, classes, locations, styles, teachers, users, type YogaClass } from '../db/schema.js';
 import { AppError, notFound, validation } from '../lib/errors.js';
 import { addDays, zonedToUtc } from '../lib/time.js';
+import type { Actor } from '../middleware/auth.js';
 import { selectClassRows, toClassDto, toStyleDto, toTeacherDto } from './mappers.js';
 
 export interface ClassFields {
   styleId: number;
-  teacherId: number;
+  /** null — учителю подставляется его карточка */
+  teacherId: number | null;
+  locationId: number | null;
   title: string | null;
   description: string | null;
   startsAtLocal: string;
@@ -61,12 +64,64 @@ export function getClassDto(classId: number, userId: number): ClassDto {
   return toClassDto(row);
 }
 
-function assertRefs(styleId: number, teacherId: number) {
+/**
+ * Teacher Studio: предстоящие (и идущие сейчас) занятия.
+ * scope=mine — свои (создал или ведёт), scope=all — все (только admin).
+ */
+export function listStudioClasses(actor: Actor, scope: 'mine' | 'all', days = 60): ClassDto[] {
+  const now = Date.now();
+  const where: SQL[] = [
+    gte(classes.startsAt, new Date(now - 6 * 3_600_000)),
+    lt(classes.startsAt, new Date(now + days * 86_400_000)),
+  ];
+  const rows = selectClassRows(actor.id)
+    .where(and(...where))
+    .orderBy(asc(classes.startsAt))
+    .all()
+    .map(toClassDto)
+    // занятие ещё идёт — оставляем; закончилось — убираем
+    .filter((c) => new Date(c.startsAt).getTime() + c.durationMin * 60_000 > now);
+  return scope === 'all' && actor.role === 'admin' ? rows : rows.filter((c) => c.isOwn);
+}
+
+/** Учитель управляет только своими занятиями (создал или ведёт), admin — любыми. */
+export function canManageClass(cls: Pick<YogaClass, 'createdBy' | 'teacherId'>, actor: Actor): boolean {
+  return actor.role === 'admin' || cls.createdBy === actor.id || (actor.teacherId !== null && cls.teacherId === actor.teacherId);
+}
+
+export function assertCanManage(classId: number, actor: Actor): YogaClass {
+  const cls = db.select().from(classes).where(eq(classes.id, classId)).get();
+  if (!cls) throw notFound('Class not found');
+  if (!canManageClass(cls, actor)) {
+    throw new AppError(403, 'FORBIDDEN', 'You can only manage your own classes.');
+  }
+  return cls;
+}
+
+/** Какой преподаватель ведёт занятие: учитель — всегда он сам, admin — выбранный (или свой). */
+function resolveTeacherId(input: ClassFields, actor: Actor, current?: YogaClass): number {
+  if (actor.role !== 'admin') {
+    if (actor.teacherId === null) throw validation('Your teacher profile is not set up yet — ask the studio admin');
+    // Учитель не может «передать» занятие другому
+    return current && current.teacherId !== actor.teacherId ? current.teacherId : actor.teacherId;
+  }
+  const id = input.teacherId ?? actor.teacherId;
+  if (!id) throw validation('Please choose a teacher');
+  return id;
+}
+
+function assertRefs(styleId: number, teacherId: number, locationId: number | null, currentLocationId?: number | null) {
   if (!db.select({ id: styles.id }).from(styles).where(eq(styles.id, styleId)).get()) {
     throw validation('Style not found');
   }
   if (!db.select({ id: teachers.id }).from(teachers).where(eq(teachers.id, teacherId)).get()) {
     throw validation('Teacher not found');
+  }
+  if (locationId !== null) {
+    const loc = db.select().from(locations).where(eq(locations.id, locationId)).get();
+    if (!loc) throw validation('Location not found');
+    // архивное место можно оставить у существующего занятия, но не выбрать заново
+    if (!loc.isActive && loc.id !== currentLocationId) throw validation('This location has been archived');
   }
 }
 
@@ -80,18 +135,19 @@ function activeBookingCount(classId: number): number {
   );
 }
 
-export function createClass(input: ClassFields, adminId: number): ClassDto {
-  assertRefs(input.styleId, input.teacherId);
+export function createClass(input: ClassFields, actor: Actor): ClassDto {
+  const teacherId = resolveTeacherId(input, actor);
+  assertRefs(input.styleId, teacherId, input.locationId);
   const startsAt = zonedToUtc(input.startsAtLocal, config.STUDIO_TZ);
   if (startsAt.getTime() <= Date.now()) throw validation('The class time must be in the future');
 
   const { startsAtLocal: _ignored, ...rest } = input;
   const created = db
     .insert(classes)
-    .values({ ...rest, startsAt, createdBy: adminId })
+    .values({ ...rest, teacherId, startsAt, createdBy: actor.id })
     .returning({ id: classes.id })
     .get();
-  return getClassDto(created.id, adminId);
+  return getClassDto(created.id, actor.id);
 }
 
 export interface UpdateResult {
@@ -100,8 +156,10 @@ export interface UpdateResult {
   rescheduledUserIds: number[];
 }
 
-export function updateClass(classId: number, input: ClassFields, adminId: number): UpdateResult {
-  assertRefs(input.styleId, input.teacherId);
+export function updateClass(classId: number, input: ClassFields, actor: Actor): UpdateResult {
+  const existing = assertCanManage(classId, actor);
+  const teacherId = resolveTeacherId(input, actor, existing);
+  assertRefs(input.styleId, teacherId, input.locationId, existing.locationId);
   const startsAt = zonedToUtc(input.startsAtLocal, config.STUDIO_TZ);
 
   const rescheduledUserIds = db.transaction((tx) => {
@@ -118,7 +176,7 @@ export function updateClass(classId: number, input: ClassFields, adminId: number
     if (timeChanged && startsAt.getTime() <= Date.now()) throw validation('The class time must be in the future');
 
     const { startsAtLocal: _ignored, ...rest } = input;
-    tx.update(classes).set({ ...rest, startsAt }).where(eq(classes.id, classId)).run();
+    tx.update(classes).set({ ...rest, teacherId, startsAt }).where(eq(classes.id, classId)).run();
 
     if (!timeChanged) return [];
     // Новое время — напоминание нужно отправить заново.
@@ -134,7 +192,7 @@ export function updateClass(classId: number, input: ClassFields, adminId: number
       .map((r) => r.userId);
   });
 
-  return { dto: getClassDto(classId, adminId), rescheduledUserIds };
+  return { dto: getClassDto(classId, actor.id), rescheduledUserIds };
 }
 
 /**
@@ -144,7 +202,9 @@ export function updateClass(classId: number, input: ClassFields, adminId: number
 export function deleteOrCancelClass(
   classId: number,
   reason: string | null,
+  actor: Actor,
 ): DeleteClassResult & { notifyUserIds: number[] } {
+  assertCanManage(classId, actor);
   return db.transaction((tx) => {
     const current = tx.select().from(classes).where(eq(classes.id, classId)).get();
     if (!current) throw notFound('Class not found');
@@ -173,10 +233,8 @@ export function deleteOrCancelClass(
   });
 }
 
-export function listAttendees(classId: number): AttendeeDto[] {
-  if (!db.select({ id: classes.id }).from(classes).where(eq(classes.id, classId)).get()) {
-    throw notFound('Class not found');
-  }
+export function listAttendees(classId: number, actor: Actor): AttendeeDto[] {
+  assertCanManage(classId, actor);
   return db
     .select({
       bookingId: bookings.id,

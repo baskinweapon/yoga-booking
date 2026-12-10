@@ -28,3 +28,13 @@ export function miniAppLink(startParam?: string): string {
   const param = startParam ? `startapp=${encodeURIComponent(startParam)}` : 'startapp';
   return `${base}?${param}`;
 }
+
+/** @username бота (из BOT_USERNAME или getMe при старте). */
+export function botUsername(): string | undefined {
+  return username;
+}
+
+/** Deep link в личку бота: https://t.me/<bot>?start=<payload> */
+export function botStartLink(payload: string): string | null {
+  return username ? `https://t.me/${username}?start=${encodeURIComponent(payload)}` : null;
+}

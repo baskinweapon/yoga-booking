@@ -3,14 +3,14 @@ import { AnimatePresence, motion } from 'motion/react';
 import { ApiError } from '../api/client';
 import { useMe, useMyBookings } from '../api/hooks';
 import { LotusIcon } from '../components/ui/Icons';
-import { AdminScreen } from '../features/admin/AdminScreen';
-import { AsanaFormSheet } from '../features/admin/AsanaFormSheet';
-import { AttendeesSheet } from '../features/admin/AttendeesSheet';
-import { ClassFormSheet } from '../features/admin/ClassFormSheet';
+import { AsanaFormSheet } from '../features/studio/AsanaFormSheet';
+import { AttendeesSheet } from '../features/studio/AttendeesSheet';
+import { ClassFormSheet } from '../features/studio/ClassFormSheet';
 import { AsanaLabScreen } from '../features/asanas/AsanaLabScreen';
 import { AsanaSheet } from '../features/asanas/AsanaSheet';
 import { MyPracticeScreen } from '../features/practice/MyPracticeScreen';
 import { ScheduleScreen } from '../features/schedule/ScheduleScreen';
+import { StudioScreen } from '../features/studio/StudioScreen';
 import { useBackButton } from '../hooks/telegram-buttons';
 import { screenVariants } from '../lib/motion';
 import { useNav, type Sheet, type Tab } from './nav';
@@ -57,11 +57,11 @@ function Shell({ me }: { me: MeDto }) {
           {tab === 'schedule' && <ScheduleScreen me={me} />}
           {tab === 'asanas' && <AsanaLabScreen />}
           {tab === 'practice' && <MyPracticeScreen me={me} />}
-          {tab === 'admin' && me.isAdmin && <AdminScreen me={me} />}
+          {tab === 'studio' && me.isStaff && <StudioScreen me={me} />}
         </motion.main>
       </AnimatePresence>
 
-      <TabBar isAdmin={me.isAdmin} bookedCount={activeBookings} />
+      <TabBar isStaff={me.isStaff} bookedCount={activeBookings} />
 
       <AnimatePresence>
         {sheets.map((s, i) => (
@@ -110,7 +110,7 @@ const TITLES: Record<Tab, { title: string; sub: string } | null> = {
   schedule: null,
   asanas: { title: 'Asana Lab', sub: 'Postures, broken down with care' },
   practice: { title: 'My Practice', sub: 'Your upcoming classes & journey' },
-  admin: { title: 'Studio Admin', sub: 'Schedule, attendees & Asana Lab' },
+  studio: { title: 'Teacher Studio', sub: 'Your classes, students & Asana Lab' },
 };
 
 function Header({ me }: { me: MeDto }) {
