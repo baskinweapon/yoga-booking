@@ -111,3 +111,24 @@ export function listMyBookings(userId: number, now = Date.now()): MyBookingDto[]
       class: toClassDto({ c: r.c, s: r.s, t: r.t, bookedCount: r.bookedCount, mine: 1 }),
     }));
 }
+
+/** Посещённые практики: активная запись на занятие, которое не отменено и уже закончилось. */
+export function practiceStats(userId: number, now = Date.now()): { attended: number; attendedLast30: number } {
+  const row = db
+    .select({
+      attended: sql<number>`count(*)`.mapWith(Number),
+      last30: sql<number>`sum(case when ${classes.startsAt} >= ${now - 30 * 86_400_000} then 1 else 0 end)`.mapWith(Number),
+    })
+    .from(bookings)
+    .innerJoin(classes, eq(bookings.classId, classes.id))
+    .where(
+      and(
+        eq(bookings.userId, userId),
+        eq(bookings.status, 'active'),
+        eq(classes.status, 'scheduled'),
+        sql`${classes.startsAt} + ${classes.durationMin} * 60000 <= ${now}`,
+      ),
+    )
+    .get();
+  return { attended: row?.attended ?? 0, attendedLast30: row?.last30 ?? 0 };
+}

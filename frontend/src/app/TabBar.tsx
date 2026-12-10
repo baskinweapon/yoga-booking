@@ -1,54 +1,62 @@
 import { motion } from 'motion/react';
 import type { ReactNode } from 'react';
-import { CalendarIcon, LotusIcon, SlidersIcon } from '../components/ui/Icons';
+import { CalendarIcon, LeafIcon, LotusIcon, SlidersIcon } from '../components/ui/Icons';
 import { spring } from '../lib/motion';
 import { haptic } from '../lib/telegram';
 import { useNav, type Tab } from './nav';
 
+/** Плавающий таб-бар со стеклом (backdrop-blur) и перетекающей подложкой активной вкладки. */
 export function TabBar({ isAdmin, bookedCount }: { isAdmin: boolean; bookedCount: number }) {
   const { tab, setTab } = useNav();
   const items: { id: Tab; label: string; icon: ReactNode; badge?: number }[] = [
     { id: 'schedule', label: 'Schedule', icon: <CalendarIcon /> },
-    { id: 'my', label: 'My Classes', icon: <LotusIcon />, badge: bookedCount },
+    { id: 'asanas', label: 'Asana Lab', icon: <LeafIcon /> },
+    { id: 'practice', label: 'My Practice', icon: <LotusIcon />, badge: bookedCount },
     ...(isAdmin ? [{ id: 'admin' as const, label: 'Studio', icon: <SlidersIcon /> }] : []),
   ];
 
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 px-4 pb-[max(env(safe-area-inset-bottom),12px)]">
-      <div className="mx-auto flex max-w-md gap-1 rounded-[26px] bg-elev/85 p-1.5 shadow-soft ring-1 ring-line/70 backdrop-blur-xl">
+    <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-4 pb-[max(env(safe-area-inset-bottom),14px)]">
+      <motion.div
+        initial={{ y: 40, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ ...spring, delay: 0.15 }}
+        className="glass pointer-events-auto mx-auto flex max-w-md gap-1 rounded-[24px] p-1.5 shadow-float"
+      >
         {items.map((it) => {
           const active = tab === it.id;
           return (
             <motion.button
               key={it.id}
               type="button"
-              whileTap={{ scale: 0.94 }}
+              whileTap={{ scale: 0.92 }}
               onClick={() => {
                 if (!active) haptic.select();
                 setTab(it.id);
               }}
-              className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-[20px] py-2 text-[11px] font-bold transition-colors ${active ? 'text-white' : 'text-muted'}`}
+              aria-current={active ? 'page' : undefined}
+              className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-[18px] py-2 text-[10.5px] font-bold transition-colors duration-300 ${active ? 'text-bg' : 'text-muted'}`}
             >
-              {active && <motion.span layoutId="tab-pill" transition={spring} className="absolute inset-0 rounded-[20px] bg-sage" />}
+              {active && <motion.span layoutId="tab-pill" transition={spring} className="absolute inset-0 rounded-[18px] bg-ink" />}
               <span className="relative">
                 {it.icon}
                 {!!it.badge && (
                   <motion.span
                     key={it.badge}
-                    initial={{ scale: 0.5 }}
+                    initial={{ scale: 0.4 }}
                     animate={{ scale: 1 }}
                     transition={spring}
-                    className={`absolute -top-1.5 -right-3 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] ${active ? 'bg-white text-sage' : 'bg-clay text-white'}`}
+                    className="absolute -top-1.5 -right-3 flex h-4 min-w-4 items-center justify-center rounded-full bg-clay px-1 text-[10px] text-white"
                   >
                     {it.badge}
                   </motion.span>
                 )}
               </span>
-              <span className="relative">{it.label}</span>
+              <span className="relative whitespace-nowrap">{it.label}</span>
             </motion.button>
           );
         })}
-      </div>
+      </motion.div>
     </nav>
   );
 }

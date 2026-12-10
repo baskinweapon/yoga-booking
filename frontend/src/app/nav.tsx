@@ -1,12 +1,13 @@
-import type { ClassDto } from '@yoga/shared';
+import type { AsanaDto, ClassDto } from '@yoga/shared';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 
-export type Tab = 'schedule' | 'my' | 'admin';
+export type Tab = 'schedule' | 'asanas' | 'practice' | 'admin';
 
 export type Sheet =
-  | { kind: 'class'; id: number; initial?: ClassDto }
-  | { kind: 'form'; classId?: number; initial?: ClassDto; day?: string }
-  | { kind: 'attendees'; id: number; title: string };
+  | { kind: 'asana'; asana: AsanaDto }
+  | { kind: 'class-form'; classId?: number; initial?: ClassDto; day?: string }
+  | { kind: 'attendees'; cls: ClassDto }
+  | { kind: 'asana-form' };
 
 interface Nav {
   tab: Tab;

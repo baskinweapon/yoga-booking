@@ -1,9 +1,10 @@
-import type { ClassDto, ClassInput, MeDto } from '@yoga/shared';
+import type { ClassDto, ClassInput, ClassLevel, MeDto } from '@yoga/shared';
 import { motion } from 'motion/react';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useSaveClass, useStyles, useTeachers } from '../../api/hooks';
 import { useNav } from '../../app/nav';
 import { Chip } from '../../components/ui/Chip';
+import { Field, inputCls, Segmented, Stepper, Toggle } from '../../components/ui/Form';
 import { PrimaryAction } from '../../components/ui/PrimaryAction';
 import { Sheet } from '../../components/ui/Sheet';
 import { useToast } from '../../components/ui/Toast';
@@ -20,7 +21,12 @@ interface Props {
 }
 
 const DURATIONS = [45, 60, 75, 90, 120];
-const inputCls = 'w-full rounded-2xl bg-bg px-4 py-3.5 text-[15px] ring-1 ring-line outline-none transition-shadow focus:ring-2 focus:ring-sage';
+const LEVELS: { value: ClassLevel; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'beginner', label: 'Beginner' },
+  { value: 'intermediate', label: 'Inter.' },
+  { value: 'advanced', label: 'Advanced' },
+];
 
 export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Props) {
   const tz = me.config.studioTz;
@@ -39,6 +45,8 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
   const [capacity, setCapacity] = useState(initial?.capacity ?? 12);
   const [title, setTitle] = useState(initial?.title ?? '');
   const [location, setLocation] = useState(initial?.location ?? '');
+  const [level, setLevel] = useState<ClassLevel>(initial?.level ?? 'all');
+  const [matsProvided, setMats] = useState(initial?.matsProvided ?? true);
   const [description, setDescription] = useState(initial?.description ?? '');
 
   const minCapacity = Math.max(1, initial?.bookedCount ?? 1);
@@ -59,6 +67,8 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
       title: title.trim() || null,
       location: location.trim() || null,
       description: description.trim() || null,
+      level,
+      matsProvided,
     };
     save.mutate(
       { id: classId, input },
@@ -131,11 +141,11 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
 
         <Field label="Spots">
           <div className="flex items-center gap-3">
-            <Stepper onClick={() => setCapacity((c) => Math.max(minCapacity, c - 1))}>−</Stepper>
+            <Stepper label="Fewer spots" onClick={() => setCapacity((c) => Math.max(minCapacity, c - 1))}>−</Stepper>
             <motion.span key={capacity} initial={{ scale: 0.8, opacity: 0.4 }} animate={{ scale: 1, opacity: 1 }} className="w-12 text-center font-display text-3xl font-medium tabular-nums">
               {capacity}
             </motion.span>
-            <Stepper onClick={() => setCapacity((c) => Math.min(500, c + 1))}>+</Stepper>
+            <Stepper label="More spots" onClick={() => setCapacity((c) => Math.min(500, c + 1))}>+</Stepper>
             {initial && initial.bookedCount > 0 && <span className="text-xs text-muted">{initial.bookedCount} already booked</span>}
           </div>
         </Field>
@@ -147,6 +157,12 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
         <Field label="Room / address">
           <input value={location} maxLength={120} onChange={(e) => setLocation(e.target.value)} placeholder="Shanti Room" className={inputCls} />
         </Field>
+
+        <Field label="Level">
+          <Segmented group="class-level" options={LEVELS} value={level} onChange={setLevel} />
+        </Field>
+
+        <Toggle checked={matsProvided} onChange={setMats} label="Mats & props provided" />
 
         <Field label="Description">
           <textarea
@@ -169,27 +185,3 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
   );
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="block">
-      <span className="mb-2 block text-[11px] font-bold tracking-widest text-muted uppercase">{label}</span>
-      {children}
-    </label>
-  );
-}
-
-function Stepper({ children, onClick }: { children: ReactNode; onClick: () => void }) {
-  return (
-    <motion.button
-      type="button"
-      whileTap={{ scale: 0.88 }}
-      onClick={() => {
-        haptic.select();
-        onClick();
-      }}
-      className="flex size-11 items-center justify-center rounded-full bg-bg text-xl font-semibold ring-1 ring-line"
-    >
-      {children}
-    </motion.button>
-  );
-}

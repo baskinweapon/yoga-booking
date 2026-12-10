@@ -4,14 +4,16 @@ import { ApiError } from '../api/client';
 import { useMe, useMyBookings } from '../api/hooks';
 import { LotusIcon } from '../components/ui/Icons';
 import { AdminScreen } from '../features/admin/AdminScreen';
+import { AsanaFormSheet } from '../features/admin/AsanaFormSheet';
 import { AttendeesSheet } from '../features/admin/AttendeesSheet';
 import { ClassFormSheet } from '../features/admin/ClassFormSheet';
-import { ClassSheet } from '../features/class-details/ClassSheet';
-import { MyBookingsScreen } from '../features/my-bookings/MyBookingsScreen';
+import { AsanaLabScreen } from '../features/asanas/AsanaLabScreen';
+import { AsanaSheet } from '../features/asanas/AsanaSheet';
+import { MyPracticeScreen } from '../features/practice/MyPracticeScreen';
 import { ScheduleScreen } from '../features/schedule/ScheduleScreen';
 import { useBackButton } from '../hooks/telegram-buttons';
 import { screenVariants } from '../lib/motion';
-import { useNav, type Sheet } from './nav';
+import { useNav, type Sheet, type Tab } from './nav';
 import { TabBar } from './TabBar';
 
 const STUDIO = import.meta.env.VITE_STUDIO_NAME ?? 'The Holy Yoga';
@@ -36,16 +38,16 @@ export function App() {
 function Shell({ me }: { me: MeDto }) {
   const { tab, sheets, back } = useNav();
   const my = useMyBookings();
-  const activeBookings = my.data?.filter((b) => b.class.status === 'scheduled').length ?? 0;
+  const activeBookings = (my.data ?? me.bookings).filter((b) => b.class.status === 'scheduled').length;
 
   useBackButton(sheets.length > 0 ? back : null);
 
   return (
-    <div className="relative mx-auto min-h-dvh max-w-md px-5 pt-[max(env(safe-area-inset-top),20px)] pb-32">
+    <div className="relative mx-auto min-h-dvh max-w-md px-5 pt-[max(env(safe-area-inset-top),22px)] pb-36">
       {/* мягкое органическое свечение в шапке */}
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-24 -z-10 h-72 overflow-hidden">
-        <div className="absolute -left-16 top-6 size-64 rounded-full bg-sage/20 blur-3xl" />
-        <div className="absolute -right-10 top-0 size-56 rounded-full bg-clay/15 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-28 -z-10 h-80 overflow-hidden">
+        <div className="absolute -left-20 top-8 size-72 rounded-full bg-sage/15 blur-3xl" />
+        <div className="absolute -right-16 top-0 size-60 rounded-full bg-clay/12 blur-3xl" />
       </div>
 
       <Header me={me} />
@@ -53,7 +55,8 @@ function Shell({ me }: { me: MeDto }) {
       <AnimatePresence mode="wait">
         <motion.main key={tab} variants={screenVariants} initial="initial" animate="animate" exit="exit">
           {tab === 'schedule' && <ScheduleScreen me={me} />}
-          {tab === 'my' && <MyBookingsScreen me={me} />}
+          {tab === 'asanas' && <AsanaLabScreen />}
+          {tab === 'practice' && <MyPracticeScreen me={me} />}
           {tab === 'admin' && me.isAdmin && <AdminScreen me={me} />}
         </motion.main>
       </AnimatePresence>
@@ -69,17 +72,29 @@ function Shell({ me }: { me: MeDto }) {
   );
 }
 
-const sheetKey = (s: Sheet, i: number) =>
-  `${i}-${s.kind}-${s.kind === 'form' ? (s.classId ?? 'new') : s.id}`;
+function sheetKey(s: Sheet, i: number): string {
+  switch (s.kind) {
+    case 'asana':
+      return `${i}-asana-${s.asana.id}`;
+    case 'class-form':
+      return `${i}-form-${s.classId ?? 'new'}`;
+    case 'attendees':
+      return `${i}-att-${s.cls.id}`;
+    case 'asana-form':
+      return `${i}-asana-form`;
+  }
+}
 
 function SheetView({ sheet, me, depth, isTop }: { sheet: Sheet; me: MeDto; depth: number; isTop: boolean }) {
   switch (sheet.kind) {
-    case 'class':
-      return <ClassSheet id={sheet.id} initial={sheet.initial} me={me} depth={depth} isTop={isTop} />;
-    case 'form':
+    case 'asana':
+      return <AsanaSheet asana={sheet.asana} depth={depth} />;
+    case 'class-form':
       return <ClassFormSheet me={me} classId={sheet.classId} initial={sheet.initial} day={sheet.day} depth={depth} isTop={isTop} />;
     case 'attendees':
-      return <AttendeesSheet id={sheet.id} title={sheet.title} tz={me.config.studioTz} depth={depth} />;
+      return <AttendeesSheet cls={sheet.cls} me={me} depth={depth} />;
+    case 'asana-form':
+      return <AsanaFormSheet depth={depth} isTop={isTop} />;
   }
 }
 
@@ -91,33 +106,42 @@ function greeting(tz: string): string {
   return 'Good evening';
 }
 
-const TITLES = { schedule: null, my: 'My Classes', admin: 'Studio' } as const;
+const TITLES: Record<Tab, { title: string; sub: string } | null> = {
+  schedule: null,
+  asanas: { title: 'Asana Lab', sub: 'Postures, broken down with care' },
+  practice: { title: 'My Practice', sub: 'Your upcoming classes & journey' },
+  admin: { title: 'Studio Admin', sub: 'Schedule, attendees & Asana Lab' },
+};
 
 function Header({ me }: { me: MeDto }) {
   const { tab } = useNav();
-  const title = TITLES[tab];
+  const t = TITLES[tab];
   return (
     <header className="mb-6">
       <div className="flex items-center gap-2 text-sage">
         <LotusIcon width={18} height={18} />
-        <span className="text-[12px] font-bold tracking-[0.22em] uppercase">{STUDIO}</span>
+        <span className="text-[11.5px] font-bold tracking-[0.24em] uppercase">{STUDIO}</span>
       </div>
       <AnimatePresence mode="wait" initial={false}>
-        <motion.h1
-          key={title ?? 'greet'}
-          initial={{ opacity: 0, y: 6 }}
+        <motion.div
+          key={tab}
+          initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.25 }}
-          className="mt-2 font-display text-[32px] leading-[1.1] font-medium"
         >
-          {title ?? (
-            <>
-              {greeting(me.config.studioTz)},<br />
-              <span className="text-sage italic">{me.firstName}</span>
-            </>
-          )}
-        </motion.h1>
+          <h1 className="mt-2 font-display text-[32px] leading-[1.08] font-medium tracking-[-0.01em]">
+            {t ? (
+              t.title
+            ) : (
+              <>
+                {greeting(me.config.studioTz)},<br />
+                <span className="text-sage italic">{me.firstName}</span>
+              </>
+            )}
+          </h1>
+          {t && <p className="mt-1.5 text-sm text-muted">{t.sub}</p>}
+        </motion.div>
       </AnimatePresence>
     </header>
   );

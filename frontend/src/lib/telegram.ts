@@ -15,6 +15,10 @@ export const haptic = {
   soft() {
     if (atLeast('6.1')) WebApp.HapticFeedback.impactOccurred('soft');
   },
+  /** Запись на занятие — ощутимый, но мягкий отклик */
+  medium() {
+    if (atLeast('6.1')) WebApp.HapticFeedback.impactOccurred('medium');
+  },
   select() {
     if (atLeast('6.1')) WebApp.HapticFeedback.selectionChanged();
   },

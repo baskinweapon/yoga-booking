@@ -1,7 +1,7 @@
 import type { MeDto, MyBookingDto } from '@yoga/shared';
 import type { FastifyPluginAsync } from 'fastify';
 import { config } from '../config.js';
-import { listMyBookings } from '../services/bookings.js';
+import { listMyBookings, practiceStats } from '../services/bookings.js';
 import { setCanMessage } from '../services/users.js';
 
 export const meRoutes: FastifyPluginAsync = async (app) => {
@@ -22,10 +22,13 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
         cancelDeadlineMin: config.CANCEL_DEADLINE_MINUTES,
       },
       bookings: listMyBookings(u.id),
+      stats: practiceStats(u.id),
     };
   });
 
   app.get('/me/bookings', async (req): Promise<MyBookingDto[]> => listMyBookings(req.user.id));
+
+  app.get('/me/stats', async (req) => practiceStats(req.user.id));
 
   /** Вызывается после успешного WebApp.requestWriteAccess(). */
   app.post('/me/write-access', async (req) => {

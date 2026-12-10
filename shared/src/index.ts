@@ -21,6 +21,7 @@ export interface TeacherDto {
 }
 
 export type ClassStatus = 'scheduled' | 'cancelled';
+export type ClassLevel = 'all' | 'beginner' | 'intermediate' | 'advanced';
 
 export interface ClassDto {
   id: number;
@@ -31,6 +32,9 @@ export interface ClassDto {
   durationMin: number;
   capacity: number;
   location: string | null;
+  level: ClassLevel | null;
+  /** Коврики и пропсы студии */
+  matsProvided: boolean;
   status: ClassStatus;
   cancelReason: string | null;
   style: StyleDto;
@@ -66,6 +70,14 @@ export interface MeDto {
   config: AppConfigDto;
   /** Активные предстоящие записи */
   bookings: MyBookingDto[];
+  stats: PracticeStatsDto;
+}
+
+export interface PracticeStatsDto {
+  /** Посещённые практики: активные записи на прошедшие (не отменённые) занятия */
+  attended: number;
+  /** Посещено за последние 30 дней */
+  attendedLast30: number;
 }
 
 export interface AttendeeDto {
@@ -89,6 +101,8 @@ export interface ClassInput {
   durationMin: number;
   capacity: number;
   location?: string | null;
+  level?: ClassLevel | null;
+  matsProvided?: boolean;
 }
 
 export interface DeleteClassResult {

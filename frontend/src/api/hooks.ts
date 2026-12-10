@@ -1,5 +1,7 @@
 import type {
+  AsanaDto,
   AttendeeDto,
+  CreateAsanaResult,
   ClassDto,
   ClassInput,
   DeleteClassResult,
@@ -21,6 +23,7 @@ export const qk = {
   cls: (id: number) => ['class', id] as const,
   my: ['my-bookings'] as const,
   attendees: (id: number) => ['attendees', id] as const,
+  asanas: ['asanas'] as const,
 };
 
 /* ---------------- queries ---------------- */
@@ -54,6 +57,9 @@ export const useClass = (id: number, initial?: ClassDto) =>
 
 export const useMyBookings = () =>
   useQuery({ queryKey: qk.my, queryFn: () => api<MyBookingDto[]>('GET', '/me/bookings'), refetchInterval: 30_000 });
+
+export const useAsanas = () =>
+  useQuery({ queryKey: qk.asanas, queryFn: () => api<AsanaDto[]>('GET', '/asanas'), staleTime: 60_000 });
 
 export const useAttendees = (id: number) =>
   useQuery({ queryKey: qk.attendees(id), queryFn: () => api<AttendeeDto[]>('GET', `/admin/classes/${id}/attendees`) });
@@ -99,6 +105,7 @@ export function useBook() {
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: ['classes'] });
       void qc.invalidateQueries({ queryKey: qk.my });
+      void qc.invalidateQueries({ queryKey: qk.me });
     },
   });
 }
@@ -145,6 +152,39 @@ export function useSaveClass() {
       qc.setQueryData(qk.cls(dto.id), dto);
       void qc.invalidateQueries({ queryKey: ['classes'] });
       void qc.invalidateQueries({ queryKey: qk.my });
+    },
+  });
+}
+
+export interface AsanaForm {
+  nameEn: string;
+  nameSanskrit: string;
+  description: string;
+  alignmentTips: string[];
+  level: AsanaDto['level'];
+  photo: Blob | null;
+  publish: boolean;
+}
+
+/** multipart/form-data → POST /admin/asanas: сохраняет в каталог и сразу постит в Asana Lab. */
+export function useCreateAsana() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (f: AsanaForm) => {
+      const fd = new FormData();
+      fd.set('nameEn', f.nameEn);
+      fd.set('nameSanskrit', f.nameSanskrit);
+      fd.set('description', f.description);
+      fd.set('alignmentTips', JSON.stringify(f.alignmentTips));
+      if (f.level) fd.set('level', f.level);
+      fd.set('publish', String(f.publish));
+      // файл — последним: сервер читает поля потоком
+      if (f.photo) fd.set('photo', f.photo, 'asana.jpg');
+      return api<CreateAsanaResult>('POST', '/admin/asanas', fd);
+    },
+    onSuccess: (res) => {
+      qc.setQueryData<AsanaDto[]>(qk.asanas, (list) => (list ? [res.asana, ...list] : list));
+      void qc.invalidateQueries({ queryKey: qk.asanas });
     },
   });
 }

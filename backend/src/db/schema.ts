@@ -81,6 +81,10 @@ export const classes = sqliteTable(
     durationMin: integer('duration_min').notNull().default(60),
     capacity: integer('capacity').notNull(),
     location: text('location'), // зал / адрес
+    /** Уровень: all / beginner / intermediate / advanced (null — не указан) */
+    level: text('level', { enum: ['all', 'beginner', 'intermediate', 'advanced'] }),
+    /** Студия даёт коврики и пропсы */
+    matsProvided: integer('mats_provided', { mode: 'boolean' }).notNull().default(true),
     status: text('status', { enum: ['scheduled', 'cancelled'] })
       .notNull()
       .default('scheduled'),

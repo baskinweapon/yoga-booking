@@ -26,6 +26,8 @@ const ClassBody = z.object({
   durationMin: z.number().int().min(15).max(480),
   capacity: z.number().int().min(1).max(500),
   location: optionalText(120),
+  level: z.enum(['all', 'beginner', 'intermediate', 'advanced']).nullish().transform((v) => v ?? null),
+  matsProvided: z.boolean().default(true),
 });
 
 const CancelBody = z.object({ reason: optionalText(300) }).optional();

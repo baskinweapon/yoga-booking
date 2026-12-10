@@ -34,6 +34,8 @@ export const toClassDto = (r: ClassRow): ClassDto => ({
   durationMin: r.c.durationMin,
   capacity: r.c.capacity,
   location: r.c.location,
+  level: r.c.level,
+  matsProvided: r.c.matsProvided,
   status: r.c.status,
   cancelReason: r.c.cancelReason,
   style: toStyleDto(r.s),

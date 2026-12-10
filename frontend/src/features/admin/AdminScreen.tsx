@@ -1,20 +1,22 @@
 import type { ClassDto, MeDto } from '@yoga/shared';
 import { motion } from 'motion/react';
+import type { ReactNode } from 'react';
 import { useMemo } from 'react';
-import { useClasses } from '../../api/hooks';
+import { useAsanas, useClasses } from '../../api/hooks';
 import { useNav } from '../../app/nav';
 import { CardSkeleton, EmptyState } from '../../components/EmptyState';
-import { PlusIcon } from '../../components/ui/Icons';
-import { addDays, dayKey, dayTitle, todayKey } from '../../lib/dates';
-import { dayListVariants } from '../../lib/motion';
+import { SeatsBar } from '../../components/SeatsBar';
+import { CameraIcon, PlusIcon, UsersIcon } from '../../components/ui/Icons';
+import { addDays, dayKey, dayTitle, timeOf, todayKey } from '../../lib/dates';
+import { itemVariants, listVariants } from '../../lib/motion';
 import { haptic } from '../../lib/telegram';
-import { ClassCard } from '../schedule/ClassCard';
 
 export function AdminScreen({ me }: { me: MeDto }) {
   const tz = me.config.studioTz;
   const today = todayKey(tz);
   const { open } = useNav();
   const q = useClasses(today);
+  const asanas = useAsanas();
 
   const { groups, stats } = useMemo(() => {
     const now = Date.now();
@@ -34,22 +36,26 @@ export function AdminScreen({ me }: { me: MeDto }) {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-3 gap-2">
-        <Stat label="classes · 7 days" value={stats.classes} />
+        <Stat label="this week" value={stats.classes} />
         <Stat label="bookings" value={stats.booked} />
         <Stat label="occupancy" value={`${stats.fill}%`} />
       </div>
 
-      <motion.button
-        type="button"
-        whileTap={{ scale: 0.97 }}
-        onClick={() => {
-          haptic.tap();
-          open({ kind: 'form' });
-        }}
-        className="flex w-full items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-sage/50 bg-sage-soft/60 py-4 text-[15px] font-bold text-sage"
-      >
-        <PlusIcon /> New Class
-      </motion.button>
+      <div className="grid grid-cols-2 gap-3">
+        <ActionTile
+          icon={<PlusIcon />}
+          title="New Class"
+          sub="Add to the schedule"
+          onClick={() => open({ kind: 'class-form' })}
+        />
+        <ActionTile
+          icon={<CameraIcon />}
+          title="Publish to Asana Lab"
+          sub={asanas.data ? `${asanas.data.length} poses in the catalog` : 'Photo + technique'}
+          tone="clay"
+          onClick={() => open({ kind: 'asana-form' })}
+        />
+      </div>
 
       {q.isPending ? (
         <div className="space-y-3">
@@ -67,7 +73,7 @@ export function AdminScreen({ me }: { me: MeDto }) {
                 type="button"
                 onClick={() => {
                   haptic.tap();
-                  open({ kind: 'form', day });
+                  open({ kind: 'class-form', day });
                 }}
                 className="flex size-8 items-center justify-center rounded-full bg-card text-sage ring-1 ring-line"
                 aria-label="Add a class on this day"
@@ -75,9 +81,9 @@ export function AdminScreen({ me }: { me: MeDto }) {
                 <PlusIcon width={16} height={16} />
               </button>
             </div>
-            <motion.div variants={dayListVariants} custom={1} initial="initial" animate="animate" className="space-y-3">
+            <motion.div variants={listVariants} custom={1} initial="initial" animate="animate" className="space-y-2.5">
               {list.map((c) => (
-                <ClassCard key={c.id} cls={c} tz={tz} adminView onOpen={(cls) => open({ kind: 'class', id: cls.id, initial: cls })} />
+                <AdminClassRow key={c.id} cls={c} tz={tz} onOpen={() => open({ kind: 'attendees', cls: c })} />
               ))}
             </motion.div>
           </section>
@@ -87,9 +93,76 @@ export function AdminScreen({ me }: { me: MeDto }) {
   );
 }
 
+function AdminClassRow({ cls, tz, onOpen }: { cls: ClassDto; tz: string; onOpen: () => void }) {
+  const cancelled = cls.status === 'cancelled';
+  const color = cls.style.color ?? 'var(--app-sage)';
+  return (
+    <motion.button
+      type="button"
+      variants={itemVariants}
+      whileTap={{ scale: 0.98 }}
+      onClick={() => {
+        haptic.tap();
+        onOpen();
+      }}
+      className={`flex w-full items-center gap-3.5 rounded-[24px] bg-card p-3.5 text-left shadow-soft ring-1 ring-line/60 ${cancelled ? 'opacity-60' : ''}`}
+    >
+      <span className={`w-12 shrink-0 font-display text-lg font-medium tabular-nums ${cancelled ? 'line-through' : ''}`}>
+        {timeOf(cls.startsAt, tz)}
+      </span>
+      <span className="h-9 w-[3px] shrink-0 rounded-full" style={{ backgroundColor: color }} />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[14.5px] font-bold">{cls.title ?? cls.style.name}</p>
+        <p className="truncate text-xs text-muted">{cancelled ? 'Cancelled' : cls.teacher.name}</p>
+        {!cancelled && (
+          <div className="mt-2">
+            <SeatsBar booked={cls.bookedCount} capacity={cls.capacity} color={color} />
+          </div>
+        )}
+      </div>
+      <span className="flex shrink-0 items-center gap-1 rounded-full bg-bg px-2.5 py-1.5 text-xs font-bold text-ink/80 ring-1 ring-line tabular-nums">
+        <UsersIcon width={14} height={14} />
+        {cls.bookedCount}/{cls.capacity}
+      </span>
+    </motion.button>
+  );
+}
+
+function ActionTile({
+  icon,
+  title,
+  sub,
+  onClick,
+  tone = 'sage',
+}: {
+  icon: ReactNode;
+  title: string;
+  sub: string;
+  onClick: () => void;
+  tone?: 'sage' | 'clay';
+}) {
+  return (
+    <motion.button
+      type="button"
+      whileTap={{ scale: 0.96 }}
+      onClick={() => {
+        haptic.tap();
+        onClick();
+      }}
+      className={`flex flex-col items-start gap-3 rounded-[24px] p-4 text-left shadow-soft ${tone === 'clay' ? 'bg-clay text-white' : 'bg-ink text-bg'}`}
+    >
+      <span className="flex size-10 items-center justify-center rounded-full bg-white/15">{icon}</span>
+      <span>
+        <span className="block text-[15px] leading-tight font-bold">{title}</span>
+        <span className="mt-1 block text-xs opacity-75">{sub}</span>
+      </span>
+    </motion.button>
+  );
+}
+
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="rounded-3xl bg-card p-3.5 shadow-soft ring-1 ring-line/60">
+    <div className="rounded-[24px] bg-card p-3.5 shadow-soft ring-1 ring-line/60">
       <span className="block font-display text-2xl leading-none font-medium tabular-nums">{value}</span>
       <span className="mt-1.5 block text-[11px] leading-tight font-semibold text-muted">{label}</span>
     </div>

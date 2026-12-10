@@ -7,7 +7,7 @@ on:
       - 'frontend/**'
       - 'shared/**'
       - 'pnpm-lock.yaml'
-      - '.github/workflows/deploy-frontend.yml'
+      - '.github/workflows/deploy.yml'
   workflow_dispatch:
 
 permissions:
@@ -40,6 +40,7 @@ jobs:
           pnpm --filter frontend build
         env:
           VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_STUDIO_NAME: ${{ vars.VITE_STUDIO_NAME }}
           # Для https://<user>.github.io/<repo>/ ; при своём домене поставьте '/'
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
 

@@ -24,6 +24,7 @@ const styleRows = db
     { slug: 'vinyasa', name: 'Vinyasa Flow', color: '#C07A52', sortOrder: 2, description: 'Breath-led sequences that move like a moving meditation. Warming, energising and creative.' },
     { slug: 'yin', name: 'Yin', color: '#7C8EA3', sortOrder: 3, description: 'Long, supported holds that soften deep connective tissue and calm the nervous system.' },
     { slug: 'ashtanga', name: 'Ashtanga', color: '#B08D57', sortOrder: 4, description: 'A set series that builds heat, strength and focus. Best for practitioners with some experience.' },
+    { slug: 'sound-bath', name: 'Sound Bath', color: '#9A86A8', sortOrder: 5, description: 'Lie back and let singing bowls and gongs wash over you. Deep rest for body and mind — no yoga experience needed.' },
   ])
   .returning()
   .all();
@@ -43,12 +44,20 @@ const [anna, ilya, maria] = teacherRows.map((t) => t.id) as [number, number, num
 
 // Шаблон недели: день (0 = вс) → [время, направление, преподаватель, длительность, мест]
 const week: Record<number, [string, string, number, number, number][]> = {
-  0: [['07:00', 'vinyasa', ilya, 60, 14], ['19:30', 'hatha', anna, 75, 14]],
+  0: [['07:00', 'vinyasa', ilya, 60, 14], ['19:30', 'hatha', anna, 75, 14], ['21:00', 'sound-bath', maria, 60, 20]],
   1: [['08:00', 'hatha', anna, 60, 12], ['19:00', 'vinyasa', ilya, 75, 14]],
   2: [['09:00', 'yin', maria, 75, 10], ['19:30', 'hatha', anna, 60, 12]],
-  3: [['07:30', 'ashtanga', ilya, 90, 8], ['20:00', 'yin', maria, 75, 10]],
+  3: [['07:30', 'ashtanga', ilya, 90, 8], ['20:00', 'yin', maria, 75, 10], ['21:30', 'sound-bath', maria, 60, 20]],
   4: [['08:00', 'vinyasa', ilya, 60, 14], ['19:00', 'yin', maria, 90, 10]],
   5: [['08:30', 'vinyasa', ilya, 75, 16], ['10:30', 'yin', maria, 75, 10]],
+};
+
+const LEVELS: Record<string, 'all' | 'beginner' | 'intermediate' | 'advanced'> = {
+  hatha: 'all',
+  vinyasa: 'intermediate',
+  yin: 'all',
+  ashtanga: 'advanced',
+  'sound-bath': 'all',
 };
 
 const today = todayLocal(config.STUDIO_TZ);
@@ -60,7 +69,7 @@ for (let i = 0; i < 14; i++) {
   for (const [time, style, teacherId, durationMin, capacity] of week[weekday(date)] ?? []) {
     const startsAt = zonedToUtc(`${date}T${time}`, config.STUDIO_TZ);
     if (startsAt.getTime() <= now) continue;
-    values.push({ styleId: S[style]!, teacherId, startsAt, durationMin, capacity, location: 'Shanti Room' });
+    values.push({ styleId: S[style]!, teacherId, startsAt, durationMin, capacity, location: 'Shanti Room', level: LEVELS[style] ?? null });
   }
 }
 

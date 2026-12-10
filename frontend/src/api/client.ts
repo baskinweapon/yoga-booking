@@ -14,6 +14,10 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Каждый запрос подписан: `Authorization: tma <Telegram.WebApp.initData>`.
+ * Бэкенд проверяет HMAC-подпись initData токеном бота — подделать пользователя нельзя.
+ */
 function authorization(): string | null {
   if (isTelegram) return `tma ${WebApp.initData}`;
   // Только при `vite dev`: работа в обычном браузере без Telegram (бэкенд с DEV_AUTH_BYPASS=true).
@@ -21,19 +25,25 @@ function authorization(): string | null {
   return null;
 }
 
-export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
+type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+
+/** JSON-тело или FormData (загрузка фото). */
+export async function api<T>(method: Method, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
   const auth = authorization();
   if (auth) headers.Authorization = auth;
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+
+  let payload: BodyInit | undefined;
+  if (body instanceof FormData) {
+    payload = body; // Content-Type с boundary выставит браузер
+  } else if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    payload = JSON.stringify(body);
+  }
 
   let res: Response;
   try {
-    res = await fetch(`${API_URL}/api${path}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    res = await fetch(`${API_URL}/api${path}`, { method, headers, body: payload });
   } catch {
     throw new ApiError(0, 'NETWORK', "Can't reach the studio right now. Please check your connection.");
   }

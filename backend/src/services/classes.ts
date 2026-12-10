@@ -1,4 +1,4 @@
-import type { AttendeeDto, ClassDto, DeleteClassResult, StyleDto, TeacherDto } from '@yoga/shared';
+import type { AttendeeDto, ClassLevel, ClassDto, DeleteClassResult, StyleDto, TeacherDto } from '@yoga/shared';
 import { and, asc, count, eq, gte, lt, type SQL } from 'drizzle-orm';
 import { config } from '../config.js';
 import { db } from '../db/client.js';
@@ -16,6 +16,8 @@ export interface ClassFields {
   durationMin: number;
   capacity: number;
   location: string | null;
+  level: ClassLevel | null;
+  matsProvided: boolean;
 }
 
 export function listStyles(): StyleDto[] {

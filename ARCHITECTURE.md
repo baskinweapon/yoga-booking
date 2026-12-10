@@ -8,7 +8,7 @@ yoga-booking/
 ├─ pnpm-workspace.yaml          # frontend, backend, shared
 ├─ .nvmrc                       # 24 (Node LTS)
 ├─ .github/workflows/
-│  └─ deploy-frontend.yml       # сборка и деплой фронта на GitHub Pages
+│  └─ deploy.yml                # сборка и деплой фронта на GitHub Pages
 ├─ deploy/                      # всё для VPS
 │  ├─ nginx/api.conf
 │  ├─ ecosystem.config.cjs      # PM2
@@ -120,7 +120,7 @@ yoga-booking/
 ### B. GitHub Pages и Actions
 1. Settings → Pages → Source: **GitHub Actions**.
 2. Settings → Secrets and variables → Actions → **Variables**: `VITE_API_URL = https://api.<домен>`.
-3. Workflow `.github/workflows/deploy-frontend.yml` срабатывает на push в `main` при изменениях в `frontend/` или `shared/`.
+3. Workflow `.github/workflows/deploy.yml` срабатывает на push в `main` при изменениях в `frontend/` или `shared/`.
 4. `vite.config.ts`: `base: process.env.VITE_BASE_PATH ?? '/'` (workflow передаёт `/<имя-репо>/`). С собственным доменом для фронта base = `/`.
 5. Итоговый URL Mini App: `https://<user>.github.io/<repo>/`.
 
