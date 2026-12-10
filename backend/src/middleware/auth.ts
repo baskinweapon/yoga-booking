@@ -45,7 +45,8 @@ export async function authenticate(req: FastifyRequest): Promise<void> {
       req.user = upsertTelegramUser(data.user);
     } catch (err) {
       if (err instanceof InitDataError) {
-        req.log.debug({ reason: err.message }, 'initData rejected');
+        // Причина без самих данных: подпись, срок, user…
+        req.log.warn({ reason: err.message, initDataLength: value.length }, 'initData rejected');
         throw new AppError(401, 'UNAUTHORIZED', 'Your session has expired. Please reopen the app from Telegram.');
       }
       throw err;
@@ -55,6 +56,8 @@ export async function authenticate(req: FastifyRequest): Promise<void> {
     const id = Number(value) || 1;
     req.user = upsertTelegramUser({ id, first_name: `Dev ${id}`, username: `dev${id}` });
   } else {
+    // Нет initData: приложение открыто не как Mini App (обычная ссылка / браузер)
+    req.log.warn({ scheme: scheme || 'none', origin: req.headers.origin ?? null }, 'request without Telegram initData');
     throw new AppError(401, 'UNAUTHORIZED', 'Please open the app from Telegram.');
   }
 

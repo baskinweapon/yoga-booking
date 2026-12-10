@@ -13,10 +13,12 @@ import { ScheduleScreen } from '../features/schedule/ScheduleScreen';
 import { StudioScreen } from '../features/studio/StudioScreen';
 import { useBackButton } from '../hooks/telegram-buttons';
 import { screenVariants } from '../lib/motion';
+import { isTelegram } from '../lib/telegram';
 import { useNav, type Sheet, type Tab } from './nav';
 import { TabBar } from './TabBar';
 
 const STUDIO = import.meta.env.VITE_STUDIO_NAME ?? 'The Holy Yoga';
+const BOT_USERNAME = (import.meta.env.VITE_BOT_USERNAME as string | undefined) ?? 'TheHolyYogaBot';
 
 export function App() {
   const me = useMe();
@@ -27,8 +29,20 @@ export function App() {
     return (
       <Splash>
         <p className="mt-6 max-w-[260px] text-center text-sm text-muted">
-          {unauthorized ? 'Please open the app from our Telegram bot.' : me.error.message}
+          {!unauthorized
+            ? me.error.message
+            : isTelegram
+              ? me.error.message // Telegram открыл приложение, но сервер не принял подпись — показываем причину
+              : 'This page only works inside Telegram. Open it from the menu button in our bot.'}
         </p>
+        {unauthorized && !isTelegram && BOT_USERNAME && (
+          <a
+            href={`https://t.me/${BOT_USERNAME}`}
+            className="mt-5 rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-bg"
+          >
+            Open @{BOT_USERNAME}
+          </a>
+        )}
       </Splash>
     );
   }
