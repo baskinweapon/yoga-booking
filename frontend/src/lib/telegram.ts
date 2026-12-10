@@ -1,12 +1,11 @@
-import type SDK from '@twa-dev/sdk';
-// Только ради побочного эффекта: подключает telegram-web-app.js, который создаёт window.Telegram.WebApp.
-import '@twa-dev/sdk';
+import SDK from '@twa-dev/sdk';
 
 /**
- * Берём объект прямо из window: default-импорт CJS-пакета сборщик в production
- * оборачивает в лишний слой (`__toESM(…, 1)`), и WebApp.initData оказывался undefined.
+ * В production-сборке default-импорт CJS-пакета приходит обёрнутым (`__toESM(…, 1)`):
+ * вместо WebApp — объект модуля { default: WebApp }. Разворачиваем, если нужно.
  */
-export const WebApp = (window as unknown as { Telegram: { WebApp: typeof SDK } }).Telegram.WebApp;
+const sdkModule = SDK as typeof SDK & { default?: typeof SDK };
+export const WebApp: typeof SDK = sdkModule.default ?? SDK;
 
 /** Открыто ли приложение внутри Telegram (а не в обычном браузере). */
 export const isTelegram =
