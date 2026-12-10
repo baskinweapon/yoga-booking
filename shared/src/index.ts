@@ -1,0 +1,110 @@
+/**
+ * Контракт API между Mini App и бэкендом.
+ * Даты-моменты передаются как ISO-строки (UTC).
+ * «Локальные» дата/время (YYYY-MM-DD, YYYY-MM-DDTHH:mm) — всегда в часовом поясе студии.
+ */
+
+export interface StyleDto {
+  id: number;
+  slug: string;
+  name: string;
+  description: string | null;
+  color: string | null;
+}
+
+export interface TeacherDto {
+  id: number;
+  name: string;
+  bio: string | null;
+  photoUrl: string | null;
+}
+
+export type ClassStatus = 'scheduled' | 'cancelled';
+
+export interface ClassDto {
+  id: number;
+  title: string | null;
+  description: string | null;
+  /** ISO, UTC */
+  startsAt: string;
+  durationMin: number;
+  capacity: number;
+  location: string | null;
+  status: ClassStatus;
+  cancelReason: string | null;
+  style: StyleDto;
+  teacher: TeacherDto;
+  bookedCount: number;
+  isBookedByMe: boolean;
+}
+
+export interface AppConfigDto {
+  studioTz: string;
+  /** Нельзя отменить запись позже, чем за N минут до начала (0 — до самого начала). */
+  cancelDeadlineMin: number;
+}
+
+export interface MeDto {
+  id: number;
+  firstName: string;
+  lastName: string | null;
+  username: string | null;
+  photoUrl: string | null;
+  isAdmin: boolean;
+  canMessage: boolean;
+  config: AppConfigDto;
+}
+
+export interface MyBookingDto {
+  id: number;
+  /** ISO */
+  createdAt: string;
+  class: ClassDto;
+}
+
+export interface AttendeeDto {
+  bookingId: number;
+  userId: number;
+  firstName: string;
+  lastName: string | null;
+  username: string | null;
+  /** ISO */
+  bookedAt: string;
+}
+
+/** Тело создания/изменения занятия (админ). */
+export interface ClassInput {
+  styleId: number;
+  teacherId: number;
+  title?: string | null;
+  description?: string | null;
+  /** 'YYYY-MM-DDTHH:mm' в часовом поясе студии */
+  startsAtLocal: string;
+  durationMin: number;
+  capacity: number;
+  location?: string | null;
+}
+
+export interface DeleteClassResult {
+  /** true — удалено физически (не было записей); false — переведено в «отменено» и записавшиеся уведомлены */
+  deleted: boolean;
+  notified: number;
+}
+
+export type ApiErrorCode =
+  | 'UNAUTHORIZED'
+  | 'FORBIDDEN'
+  | 'VALIDATION'
+  | 'NOT_FOUND'
+  | 'CLASS_FULL'
+  | 'ALREADY_BOOKED'
+  | 'NOT_BOOKED'
+  | 'CLASS_CANCELLED'
+  | 'CLASS_STARTED'
+  | 'CANCEL_DEADLINE_PASSED'
+  | 'INTERNAL';
+
+export interface ApiErrorBody {
+  code: ApiErrorCode;
+  message: string;
+}

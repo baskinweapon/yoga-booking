@@ -1,0 +1,63 @@
+import { and, eq, gt, isNull, lte, sql } from 'drizzle-orm';
+import { schedule } from 'node-cron';
+import { notifyReminder } from '../bot/notify.js';
+import { config } from '../config.js';
+import { db } from '../db/client.js';
+import { bookings, classes } from '../db/schema.js';
+
+/**
+ * Один проход: всем активным записям на занятия, которые начнутся в ближайшие
+ * REMINDER_MINUTES_BEFORE минут и которым ещё не отправлено напоминание.
+ * Кто записался уже внутри этого окна — напоминание не получает (хватает подтверждения).
+ */
+export async function runReminderPass(now = Date.now()): Promise<number> {
+  const windowMs = config.REMINDER_MINUTES_BEFORE * 60_000;
+
+  const due = db
+    .select({ bookingId: bookings.id, userId: bookings.userId, classId: bookings.classId })
+    .from(bookings)
+    .innerJoin(classes, eq(bookings.classId, classes.id))
+    .where(
+      and(
+        eq(bookings.status, 'active'),
+        isNull(bookings.reminderSentAt),
+        eq(classes.status, 'scheduled'),
+        gt(classes.startsAt, new Date(now)),
+        lte(classes.startsAt, new Date(now + windowMs)),
+        sql`${bookings.createdAt} <= ${classes.startsAt} - ${windowMs}`,
+      ),
+    )
+    .all();
+
+  let sent = 0;
+  for (const item of due) {
+    const result = await notifyReminder(item.userId, item.classId);
+    // failed — оставляем, повторим через 5 минут; остальное считаем обработанным.
+    if (result !== 'failed') {
+      db.update(bookings).set({ reminderSentAt: new Date() }).where(eq(bookings.id, item.bookingId)).run();
+      if (result === 'sent') sent++;
+    }
+    await new Promise((r) => setTimeout(r, 40));
+  }
+  return sent;
+}
+
+export function startReminderJob(log: { info: (m: string) => void; error: (o: object, m: string) => void }) {
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try {
+      const sent = await runReminderPass();
+      if (sent) log.info(`Reminders sent: ${sent}`);
+    } catch (err) {
+      log.error({ err }, 'reminder pass failed');
+    } finally {
+      running = false;
+    }
+  };
+
+  const task = schedule('*/5 * * * *', tick);
+  void tick(); // сразу после старта, чтобы не ждать 5 минут после деплоя
+  return task;
+}

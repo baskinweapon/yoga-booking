@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+/* Палитра: тёплый песок, шалфей, терракота. Тёмная тема — лесная ночь. */
+:root {
+  --app-bg: #f3eee6;
+  --app-card: #fbf8f3;
+  --app-elev: #ffffff;
+  --app-ink: #2b3127;
+  --app-muted: #7d7f73;
+  --app-line: #e5ded1;
+  --app-sage: #6f7f4c;
+  --app-sage-soft: #e6eadb;
+  --app-clay: #b9714a;
+  --app-clay-soft: #f3e2d6;
+  --app-shadow: 43 49 39;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --app-bg: #141813;
+  --app-card: #1d221b;
+  --app-elev: #252b22;
+  --app-ink: #ece7dc;
+  --app-muted: #9a9c90;
+  --app-line: #2f362c;
+  --app-sage: #a3b37a;
+  --app-sage-soft: #2b3324;
+  --app-clay: #d99572;
+  --app-clay-soft: #3a2a20;
+  --app-shadow: 0 0 0;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--app-bg);
+  --color-card: var(--app-card);
+  --color-elev: var(--app-elev);
+  --color-ink: var(--app-ink);
+  --color-muted: var(--app-muted);
+  --color-line: var(--app-line);
+  --color-sage: var(--app-sage);
+  --color-sage-soft: var(--app-sage-soft);
+  --color-clay: var(--app-clay);
+  --color-clay-soft: var(--app-clay-soft);
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+@utility shadow-soft {
+  box-shadow:
+    0 1px 2px rgb(var(--app-shadow) / 0.05),
+    0 10px 28px -14px rgb(var(--app-shadow) / 0.22);
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@layer base {
+  html,
+  body {
+    background: var(--app-bg);
+    color: var(--app-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+
+  body {
+    min-height: var(--tg-viewport-stable-height, 100dvh);
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+}

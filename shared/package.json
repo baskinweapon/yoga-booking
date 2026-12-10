@@ -1,0 +1,13 @@
+{
+  "name": "@yoga/shared",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Типы API, общие для фронтенда и бэкенда. Только `import type` — рантайм-кода нет.",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts"
+    }
+  }
+}

@@ -1,0 +1,117 @@
+import type { MyBookingDto } from '@yoga/shared';
+import { and, asc, count, eq, sql } from 'drizzle-orm';
+import { db } from '../db/client.js';
+import { bookings, classes, styles, teachers, type Booking } from '../db/schema.js';
+import { AppError, notFound } from '../lib/errors.js';
+import { bookedCountSql, toClassDto } from './mappers.js';
+
+/**
+ * Запись на занятие. better-sqlite3 выполняет транзакцию синхронно и целиком,
+ * а процесс один — поэтому «проверить места → вставить» атомарно, overbooking невозможен.
+ * Частичный уникальный индекс дополнительно страхует от двойной записи.
+ */
+export function bookClass(userId: number, classId: number, now = Date.now()): Booking {
+  return db.transaction(
+    (tx) => {
+      const cls = tx.select().from(classes).where(eq(classes.id, classId)).get();
+      if (!cls) throw notFound('Занятие не найдено');
+      if (cls.status === 'cancelled') throw new AppError(409, 'CLASS_CANCELLED', 'Занятие отменено');
+      if (cls.startsAt.getTime() <= now) throw new AppError(409, 'CLASS_STARTED', 'Занятие уже началось');
+
+      const existing = tx
+        .select({ id: bookings.id })
+        .from(bookings)
+        .where(and(eq(bookings.userId, userId), eq(bookings.classId, classId), eq(bookings.status, 'active')))
+        .get();
+      if (existing) throw new AppError(409, 'ALREADY_BOOKED', 'Вы уже записаны на это занятие');
+
+      const booked =
+        tx
+          .select({ n: count() })
+          .from(bookings)
+          .where(and(eq(bookings.classId, classId), eq(bookings.status, 'active')))
+          .get()?.n ?? 0;
+      if (booked >= cls.capacity) throw new AppError(409, 'CLASS_FULL', 'Свободных мест нет');
+
+      return tx.insert(bookings).values({ userId, classId }).returning().get();
+    },
+    { behavior: 'immediate' },
+  );
+}
+
+export function cancelBooking(
+  userId: number,
+  classId: number,
+  deadlineMin: number,
+  now = Date.now(),
+): Booking {
+  return db.transaction(
+    (tx) => {
+      const cls = tx.select().from(classes).where(eq(classes.id, classId)).get();
+      if (!cls) throw notFound('Занятие не найдено');
+
+      const booking = tx
+        .select()
+        .from(bookings)
+        .where(and(eq(bookings.userId, userId), eq(bookings.classId, classId), eq(bookings.status, 'active')))
+        .get();
+      if (!booking) throw new AppError(409, 'NOT_BOOKED', 'Вы не записаны на это занятие');
+
+      // Для отменённого студией занятия ограничений нет — можно убрать его из своих записей.
+      if (cls.status === 'scheduled') {
+        const msLeft = cls.startsAt.getTime() - now;
+        if (msLeft <= 0) throw new AppError(409, 'CLASS_STARTED', 'Занятие уже началось');
+        if (msLeft < deadlineMin * 60_000) {
+          throw new AppError(
+            409,
+            'CANCEL_DEADLINE_PASSED',
+            `Отменить запись можно не позже чем за ${deadlineMin} мин до начала`,
+          );
+        }
+      }
+
+      return tx
+        .update(bookings)
+        .set({ status: 'cancelled', cancelledAt: new Date(now), cancelledBy: 'user' })
+        .where(eq(bookings.id, booking.id))
+        .returning()
+        .get()!;
+    },
+    { behavior: 'immediate' },
+  );
+}
+
+/** Предстоящие (и идущие сейчас) активные записи пользователя. */
+export function listMyBookings(userId: number, now = Date.now()): MyBookingDto[] {
+  return db
+    .select({
+      bookingId: bookings.id,
+      createdAt: bookings.createdAt,
+      c: classes,
+      s: styles,
+      t: teachers,
+      bookedCount: bookedCountSql,
+    })
+    .from(bookings)
+    .innerJoin(classes, eq(bookings.classId, classes.id))
+    .innerJoin(styles, eq(classes.styleId, styles.id))
+    .innerJoin(teachers, eq(classes.teacherId, teachers.id))
+    .where(
+      and(
+        eq(bookings.userId, userId),
+        eq(bookings.status, 'active'),
+        sql`${classes.startsAt} + ${classes.durationMin} * 60000 > ${now}`,
+      ),
+    )
+    .orderBy(asc(classes.startsAt))
+    .all()
+    .map((r) => ({
+      id: r.bookingId,
+      createdAt: r.createdAt.toISOString(),
+      class: toClassDto({ c: r.c, s: r.s, t: r.t, bookedCount: r.bookedCount, mine: 1 }),
+    }));
+}
+
+export function markConfirmationSent(bookingId: number): void {
+  db.update(bookings).set({ confirmationSentAt: new Date() }).where(eq(bookings.id, bookingId)).run();
+}

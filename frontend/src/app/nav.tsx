@@ -1,0 +1,43 @@
+import type { ClassDto } from '@yoga/shared';
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+
+export type Tab = 'schedule' | 'my' | 'admin';
+
+export type Sheet =
+  | { kind: 'class'; id: number; initial?: ClassDto }
+  | { kind: 'form'; classId?: number; initial?: ClassDto; day?: string }
+  | { kind: 'attendees'; id: number; title: string };
+
+interface Nav {
+  tab: Tab;
+  setTab: (t: Tab) => void;
+  sheets: Sheet[];
+  open: (s: Sheet) => void;
+  /** Закрыть верхнюю шторку */
+  back: () => void;
+  closeAll: () => void;
+}
+
+const NavContext = createContext<Nav | null>(null);
+
+export function NavProvider({ children }: { children: ReactNode }) {
+  const [tab, setTabState] = useState<Tab>('schedule');
+  const [sheets, setSheets] = useState<Sheet[]>([]);
+
+  const open = useCallback((s: Sheet) => setSheets((st) => [...st, s]), []);
+  const back = useCallback(() => setSheets((st) => st.slice(0, -1)), []);
+  const closeAll = useCallback(() => setSheets([]), []);
+  const setTab = useCallback((t: Tab) => {
+    setSheets([]);
+    setTabState(t);
+  }, []);
+
+  const value = useMemo(() => ({ tab, setTab, sheets, open, back, closeAll }), [tab, setTab, sheets, open, back, closeAll]);
+  return <NavContext.Provider value={value}>{children}</NavContext.Provider>;
+}
+
+export function useNav(): Nav {
+  const ctx = useContext(NavContext);
+  if (!ctx) throw new Error('useNav outside NavProvider');
+  return ctx;
+}

@@ -1,0 +1,171 @@
+import { relations, sql } from 'drizzle-orm';
+import {
+  check,
+  index,
+  integer,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core';
+
+/** Все даты храним как UTC epoch-ms (integer). Отображение — в STUDIO_TZ. */
+const createdAt = () =>
+  integer('created_at', { mode: 'timestamp_ms' })
+    .notNull()
+    .$defaultFn(() => new Date());
+
+const updatedAt = () =>
+  integer('updated_at', { mode: 'timestamp_ms' })
+    .notNull()
+    .$defaultFn(() => new Date())
+    .$onUpdateFn(() => new Date());
+
+/* ------------------------------------------------------------------ */
+/* users — пользователи Telegram (upsert при каждом запросе из initData) */
+/* ------------------------------------------------------------------ */
+export const users = sqliteTable('users', {
+  /** Telegram user id (до 52 бит — безопасно для JS number). */
+  id: integer('id').primaryKey(),
+  firstName: text('first_name').notNull(),
+  lastName: text('last_name'),
+  username: text('username'),
+  languageCode: text('language_code'),
+  photoUrl: text('photo_url'),
+  /** Может ли бот писать в личку: /start или WebApp.requestWriteAccess(). Сбрасываем при 403. */
+  canMessage: integer('can_message', { mode: 'boolean' }).notNull().default(false),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/* ------------------------------------------------------------------ */
+/* Справочники: направления и преподаватели (для фильтров и админ-формы) */
+/* ------------------------------------------------------------------ */
+export const styles = sqliteTable('styles', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  slug: text('slug').notNull().unique(), // 'hatha', 'vinyasa', 'yin'
+  name: text('name').notNull(), // 'Хатха'
+  description: text('description'),
+  /** Акцентный цвет чипа в UI, например '#8A9A5B'. */
+  color: text('color'),
+  sortOrder: integer('sort_order').notNull().default(0),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+});
+
+export const teachers = sqliteTable('teachers', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  bio: text('bio'),
+  photoUrl: text('photo_url'),
+  /** Необязательная связь с аккаунтом Telegram преподавателя. */
+  telegramId: integer('telegram_id').references(() => users.id, { onDelete: 'set null' }),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+});
+
+/* ------------------------------------------------------------------ */
+/* classes — конкретные занятия в расписании                           */
+/* ------------------------------------------------------------------ */
+export const classes = sqliteTable(
+  'classes',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    styleId: integer('style_id')
+      .notNull()
+      .references(() => styles.id, { onDelete: 'restrict' }),
+    teacherId: integer('teacher_id')
+      .notNull()
+      .references(() => teachers.id, { onDelete: 'restrict' }),
+    /** Необязательный заголовок поверх названия направления: «Йога для спины». */
+    title: text('title'),
+    description: text('description'),
+    startsAt: integer('starts_at', { mode: 'timestamp_ms' }).notNull(),
+    durationMin: integer('duration_min').notNull().default(60),
+    capacity: integer('capacity').notNull(),
+    location: text('location'), // зал / адрес
+    status: text('status', { enum: ['scheduled', 'cancelled'] })
+      .notNull()
+      .default('scheduled'),
+    cancelReason: text('cancel_reason'),
+    createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('classes_starts_at_idx').on(t.startsAt),
+    index('classes_style_starts_idx').on(t.styleId, t.startsAt),
+    index('classes_teacher_starts_idx').on(t.teacherId, t.startsAt),
+    check('classes_capacity_positive', sql`${t.capacity} > 0`),
+    check('classes_duration_positive', sql`${t.durationMin} > 0`),
+  ],
+);
+
+/* ------------------------------------------------------------------ */
+/* bookings — записи. Отмена = status 'cancelled' (история сохраняется) */
+/* ------------------------------------------------------------------ */
+export const bookings = sqliteTable(
+  'bookings',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    classId: integer('class_id')
+      .notNull()
+      .references(() => classes.id, { onDelete: 'cascade' }),
+    status: text('status', { enum: ['active', 'cancelled'] })
+      .notNull()
+      .default('active'),
+    createdAt: createdAt(),
+    cancelledAt: integer('cancelled_at', { mode: 'timestamp_ms' }),
+    /** Кто отменил: сам пользователь, админ или система (отмена занятия). */
+    cancelledBy: text('cancelled_by', { enum: ['user', 'admin', 'system'] }),
+    confirmationSentAt: integer('confirmation_sent_at', { mode: 'timestamp_ms' }),
+    reminderSentAt: integer('reminder_sent_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => [
+    // Одна активная запись на пользователя и занятие; после отмены можно записаться снова.
+    uniqueIndex('bookings_one_active_per_user_class')
+      .on(t.userId, t.classId)
+      .where(sql`status = 'active'`),
+    index('bookings_class_status_idx').on(t.classId, t.status),
+    index('bookings_user_status_idx').on(t.userId, t.status),
+  ],
+);
+
+/* ------------------------------------------------------------------ */
+/* Relations (для db.query.*.findMany({ with: ... }))                  */
+/* ------------------------------------------------------------------ */
+export const usersRelations = relations(users, ({ many }) => ({
+  bookings: many(bookings),
+}));
+
+export const stylesRelations = relations(styles, ({ many }) => ({
+  classes: many(classes),
+}));
+
+export const teachersRelations = relations(teachers, ({ many, one }) => ({
+  classes: many(classes),
+  user: one(users, { fields: [teachers.telegramId], references: [users.id] }),
+}));
+
+export const classesRelations = relations(classes, ({ one, many }) => ({
+  style: one(styles, { fields: [classes.styleId], references: [styles.id] }),
+  teacher: one(teachers, { fields: [classes.teacherId], references: [teachers.id] }),
+  bookings: many(bookings),
+}));
+
+export const bookingsRelations = relations(bookings, ({ one }) => ({
+  user: one(users, { fields: [bookings.userId], references: [users.id] }),
+  class: one(classes, { fields: [bookings.classId], references: [classes.id] }),
+}));
+
+/* ------------------------------------------------------------------ */
+/* Типы                                                                */
+/* ------------------------------------------------------------------ */
+export type User = typeof users.$inferSelect;
+export type NewUser = typeof users.$inferInsert;
+export type Style = typeof styles.$inferSelect;
+export type Teacher = typeof teachers.$inferSelect;
+export type YogaClass = typeof classes.$inferSelect;
+export type NewYogaClass = typeof classes.$inferInsert;
+export type Booking = typeof bookings.$inferSelect;
+export type NewBooking = typeof bookings.$inferInsert;
