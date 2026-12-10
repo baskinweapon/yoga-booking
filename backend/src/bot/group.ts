@@ -20,8 +20,12 @@ function topicId(topic: Topic): number | undefined {
   return topic === 'announcements' ? config.TOPIC_ANNOUNCEMENTS_ID : config.TOPIC_ASANAS_ID;
 }
 
-export function isGroupConfigured(topic: Topic): boolean {
-  return config.GROUP_CHAT_ID !== undefined && topicId(topic) !== undefined;
+/**
+ * Достаточно GROUP_CHAT_ID. TOPIC_*_ID нужны только для групп с темами (форумов):
+ * если тема не задана, пост уходит в основной чат группы (или в General).
+ */
+export function isGroupConfigured(_topic: Topic): boolean {
+  return config.GROUP_CHAT_ID !== undefined;
 }
 
 export const bookButton = (text = 'Book a Class ✨', startParam?: string) =>
@@ -37,13 +41,8 @@ function resolveTarget(topic: Topic, override?: Target): Target {
   if (config.GROUP_CHAT_ID === undefined) {
     throw new GroupNotConfiguredError('GROUP_CHAT_ID is not set');
   }
-  const threadId = topicId(topic);
-  if (threadId === undefined) {
-    throw new GroupNotConfiguredError(
-      topic === 'announcements' ? 'TOPIC_ANNOUNCEMENTS_ID is not set' : 'TOPIC_ASANAS_ID is not set',
-    );
-  }
-  return { chatId: config.GROUP_CHAT_ID, threadId };
+  // Без темы — основной чат группы
+  return { chatId: config.GROUP_CHAT_ID, threadId: topicId(topic) };
 }
 
 /** Текстовый пост. Возвращает message_id (или 0 в dev без бота). */

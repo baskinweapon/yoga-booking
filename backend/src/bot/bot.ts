@@ -45,7 +45,7 @@ export function createBot(): Bot {
       });
       const where = here ? 'above' : 'to the announcements topic';
       const note = !isGroupConfigured('announcements')
-        ? '\n\n⚠️ GROUP_CHAT_ID / TOPIC_ANNOUNCEMENTS_ID are not set, so the preview was sent here.'
+        ? '\n\n⚠️ GROUP_CHAT_ID is not set, so the preview was sent here.'
         : '';
       if (!here || ctx.chat.type === 'private') {
         await ctx.reply(

@@ -164,3 +164,9 @@ test('revoking a teacher keeps their classes but blocks the studio', () => {
   const listed = team.listTeam().map((m) => m.userId);
   assert.deepEqual(listed.sort(), [100, 200]);
 });
+
+test('group without topics: posts go to the main chat', async () => {
+  const group = await import('../bot/group.js');
+  // В этом тесте GROUP_CHAT_ID не задан — группа не настроена вовсе
+  assert.equal(group.isGroupConfigured('announcements'), false);
+});

@@ -238,7 +238,7 @@ export function startShabbatScheduler(log: Log): ScheduledTask | null {
     return null;
   }
   if (!isGroupConfigured('announcements')) {
-    log.warn('Weekly announcements: GROUP_CHAT_ID / TOPIC_ANNOUNCEMENTS_ID not set — scheduler idle');
+    log.warn('Weekly announcements: GROUP_CHAT_ID not set — scheduler idle');
   } else {
     const next = nextSlot();
     log.info(
