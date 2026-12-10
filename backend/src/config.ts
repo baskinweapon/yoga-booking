@@ -22,6 +22,8 @@ const Env = z.object({
   BOT_USERNAME: z.string().trim().optional(),
   /** short name Mini App из BotFather (/newapp). Ссылка t.me/<bot>/<app>. Если пусто — t.me/<bot>?startapp */
   APP_NAME: z.string().trim().optional(),
+  /** Картинка над еженедельным анонсом (крупное превью ссылки). Пусто — без картинки; не задано — brand/weekly-cover.png рядом с Mini App. */
+  WEEKLY_COVER_URL: z.string().trim().optional(),
   INIT_DATA_MAX_AGE_SEC: z.coerce.number().int().positive().default(86_400),
 
   /* ---------- Группа студии (форум с топиками) ---------- */

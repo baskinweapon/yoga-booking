@@ -51,16 +51,21 @@ export async function postText(
   html: string,
   keyboard?: InlineKeyboard,
   override?: Target,
+  /** Картинка над текстом: крупное превью ссылки — так текст не ограничен 1024 символами подписи. */
+  coverUrl?: string,
 ): Promise<number> {
   const target = resolveTarget(topic, override);
   const bot = getBot();
   if (!bot) {
-    console.info(`[group:${topic} → ${target.chatId}/${target.threadId ?? '-'}]\n${html}\n`);
+    const cover = coverUrl ? ` cover ${coverUrl}` : '';
+    console.info(`[group:${topic} → ${target.chatId}/${target.threadId ?? '-'}${cover}]\n${html}\n`);
     return 0;
   }
   const msg = await bot.api.sendMessage(target.chatId, html, {
     parse_mode: 'HTML',
-    link_preview_options: { is_disabled: true },
+    link_preview_options: coverUrl
+      ? { url: coverUrl, prefer_large_media: true, show_above_text: true }
+      : { is_disabled: true },
     ...(target.threadId !== undefined ? { message_thread_id: target.threadId } : {}),
     ...(keyboard ? { reply_markup: keyboard } : {}),
   });

@@ -188,12 +188,18 @@ export function buildWeeklyAnnouncement(weekStart: string): WeeklyAnnouncement {
 
 const postKey = (weekStart: string) => `weekly-announcement:${weekStart}`;
 
+/** URL обложки анонса: WEEKLY_COVER_URL, иначе brand/weekly-cover.png рядом с Mini App (GitHub Pages). */
+export function weeklyCoverUrl(): string | undefined {
+  if (config.WEEKLY_COVER_URL !== undefined) return config.WEEKLY_COVER_URL || undefined;
+  return new URL('brand/weekly-cover.png', config.WEBAPP_URL).toString();
+}
+
 export async function publishWeeklyAnnouncement(
   weekStart: string,
   override?: { chatId: number; threadId?: number },
 ): Promise<{ messageId: number; classCount: number }> {
   const { html, classCount } = buildWeeklyAnnouncement(weekStart);
-  const messageId = await postText('announcements', html, bookButton('Book a Class ✨', 'schedule'), override);
+  const messageId = await postText('announcements', html, bookButton('Book a Class ✨', 'schedule'), override, weeklyCoverUrl());
   return { messageId, classCount };
 }
 

@@ -1,0 +1,120 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,400&family=Manrope:wght@500;600;700&display=block" rel="stylesheet">
+<style>html,body{margin:0;overflow:hidden;background:#000}svg{display:block}</style></head><body>
+<script>
+// ── Пропорции: всё выводится из φ ───────────────────────────────────────────
+const PHI = (1 + Math.sqrt(5)) / 2;
+const THEMES = {
+  dark:  { bg1:'#252c27', bg2:'#151916', sun1:'#e4a47e', sun2:'#c47d5b', petal:'#151916', wave:'#93a896', ink:'#eeebe3', muted:'#9a9e96', accent:'#d9946f', line:'rgba(238,235,227,.10)' },
+  light: { bg1:'#fbf9f4', bg2:'#ebe5d8', sun1:'#dc9a74', sun2:'#c47d5b', petal:'#fdfcf9', wave:'#6b7f6e', ink:'#1e2420', muted:'#7a7f77', accent:'#b9704f', line:'rgba(30,36,32,.10)' },
+};
+const [mode, theme] = (location.hash.slice(1) || 'mark-dark').split('-');
+const T = THEMES[theme];
+const f = (n) => n.toFixed(2);
+
+/** Лепесток-везика: две дуги одной окружности, основание (0,0), вершина (0,-h), ширина h/φ². */
+function petal(h) {
+  const s = h / PHI ** 2 / 2;               // полуширина
+  const r = (s * s + (h / 2) ** 2) / (2 * s); // радиус дуг
+  return `M0 0 A${f(r)} ${f(r)} 0 0 1 0 ${f(-h)} A${f(r)} ${f(r)} 0 0 1 0 0Z`;
+}
+
+/** Синусоида: n полуволн (n нечётное → зеркально симметрична), гребень в центре. */
+function wave(cx, y, hp, n, amp) {
+  const w = hp * n, x0 = cx - w / 2, pts = [];
+  const steps = n * 24;
+  for (let i = 0; i <= steps; i++) {
+    const x = x0 + (w * i) / steps;
+    pts.push(`${f(x)} ${f(y - amp * Math.sin((Math.PI * (x - x0)) / hp))}`);
+  }
+  return `M${pts.join(' L')}`;
+}
+
+/**
+ * Знак: солнце радиуса R, горизонт делит диаметр в золотой пропорции
+ * (над водой — R·φ), лотос стоит на R/φ³ выше горизонта, три волны 13/8/5 полуволн (Фибоначчи).
+ */
+function mark(cx, horizon, R, id) {
+  const stroke = R / 20;
+  const base = horizon - R / PHI ** 3;          // основание лотоса
+  const h = R;                                  // центральный лепесток
+  const hs = h / PHI;                           // боковые лепестки
+  const ang = 180 / PHI ** 2;                   // ≈ 68.75° от вертикали
+  const hp = (2 * R) / 7;                       // полуволна: верхняя волна = диаметру солнца
+  const amp = hp / PHI ** 4;
+  const gap = R / PHI ** 3;
+  const g = `fill="url(#sun${id})" stroke="${T.petal}" stroke-width="${f(stroke)}" stroke-linejoin="round"`;
+  const waves = [7, 5, 3].map((n, i) =>   // нечётные — симметричны; ширины 7:5:3
+    `<path d="${wave(cx, horizon + gap * (i + 1), hp, n, amp)}" fill="none" stroke="${T.wave}" stroke-width="${f(stroke)}" stroke-linecap="round" opacity="${[1, 1/PHI, 1/PHI**2][i].toFixed(3)}"/>`).join('');
+  return `
+  <defs>
+    <linearGradient id="sun${id}" gradientUnits="userSpaceOnUse" x1="0" y1="${f(horizon - R * PHI)}" x2="0" y2="${f(horizon)}">
+      <stop offset="0" stop-color="${T.sun1}"/><stop offset="1" stop-color="${T.sun2}"/></linearGradient>
+    <clipPath id="sky${id}"><rect x="0" y="0" width="99999" height="${f(horizon)}"/></clipPath>
+  </defs>
+  <circle cx="${f(cx)}" cy="${f(horizon - R / PHI)}" r="${f(R)}" fill="url(#sun${id})" clip-path="url(#sky${id})"/>
+  <g transform="translate(${f(cx)} ${f(base)})">
+    <path d="${petal(hs)}" transform="rotate(${f(-ang)})" ${g}/>
+    <path d="${petal(hs)}" transform="rotate(${f(ang)})" ${g}/>
+    <path d="${petal(h)}" ${g}/>
+  </g>
+  ${waves}`;
+}
+
+function bg(W, H) {
+  return `<defs><radialGradient id="bg" cx="50%" cy="${(100 / PHI ** 2 + 0).toFixed(1)}%" r="75%">
+    <stop offset="0" stop-color="${T.bg1}"/><stop offset="1" stop-color="${T.bg2}"/></radialGradient></defs>
+    <rect width="${W}" height="${H}" fill="url(#bg)"/>`;
+}
+
+let W = 1024, H = 1024, body = '';
+if (mode === 'mark') {
+  // Горизонт на золотом сечении высоты; R = S/φ³
+  const R = W / PHI ** 3, horizon = H / PHI;
+  // Весь знак (верх солнца … нижняя волна) центрируем по вертикали
+  const top = horizon - R * PHI, bottom = horizon + 3 * R / PHI ** 3;
+  const shift = H / 2 - (top + bottom) / 2;
+  body = bg(W, H) + mark(W / 2, horizon + shift, R, 'm');
+} else if (mode === 'name') {
+  const R = W / PHI ** 3 / PHI ** 0.5;
+  const gap = R / PHI ** 3, amp = (2 * R / 7) / PHI ** 4;
+  const fs1 = R / PHI ** 2.1, fs2 = fs1 / PHI ** 0.6;
+  // относительно горизонта: верх солнца −Rφ; нижняя волна +3gap+amp; заголовок ниже на gap·φ²
+  const top = -R * PHI;
+  const cap = 3 * gap + amp + gap * PHI;
+  const base1 = cap + fs1 * 0.72;
+  const base2 = base1 + fs1 * PHI * 0.95;
+  const horizon = H / 2 - (top + base2) / 2;
+  body = bg(W, H) + mark(W / 2, horizon, R, 'n') + `
+  <text x="${W / 2}" y="${f(horizon + base1)}" text-anchor="middle" font-family="Manrope" font-weight="700" font-size="${f(fs1)}" letter-spacing="${f(fs1 * 0.3)}" fill="${T.ink}">THE HOLY YOGA</text>
+  <text x="${W / 2}" y="${f(horizon + base2)}" text-anchor="middle" font-family="Fraunces" font-style="italic" font-size="${f(fs2)}" letter-spacing="1.5" fill="${T.accent}">Tel Aviv</text>`;
+} else if (mode === 'cover' || mode === 'week') {
+  const TXT = mode === 'week'
+    ? { eyebrow: 'WEEKLY SCHEDULE', title: 'This Week on the Mat', l1: 'Studio, beach and park classes for the week ahead.', l2: 'Pick yours below and save a spot in two taps.' }
+    : { eyebrow: 'TEL AVIV · YOGA STUDIO', title: 'The Holy Yoga', l1: 'Classes in the studio, on the beach and in the park.', l2: 'Book your spot in two taps — right here in Telegram.' };
+  // 1600×900; вертикаль делится в точке W/φ² — слева знак, справа текст
+  W = 1600; H = 900;
+  const split = W / PHI ** 2;               // ≈ 611
+  const horizon = H / PHI;                  // ≈ 556
+  const R = H / PHI ** 3.2;
+  const tx = split + R / PHI;               // текстовая колонка
+  body = bg(W, H) + `
+  <line x1="0" y1="${f(horizon)}" x2="${W}" y2="${f(horizon)}" stroke="${T.line}" stroke-width="2"/>` +
+  mark(split / 2 + R / PHI ** 2, horizon, R, 'c') + `
+  <text x="${f(tx)}" y="${f(horizon - R * PHI + 30)}" font-family="Manrope" font-weight="700" font-size="26" letter-spacing="8" fill="${T.accent}">${TXT.eyebrow}</text>
+  <text x="${f(tx - 6)}" y="${f(horizon - R / PHI ** 2 - 10)}" font-family="Fraunces" font-weight="400" font-size="100" letter-spacing="-1" fill="${T.ink}" id="title">${TXT.title}</text>
+  <text x="${f(tx)}" y="${f(horizon + 70)}" font-family="Manrope" font-weight="500" font-size="34" fill="${T.muted}">${TXT.l1}</text>
+  <text x="${f(tx)}" y="${f(horizon + 70 + 34 * PHI)}" font-family="Manrope" font-weight="500" font-size="34" fill="${T.muted}">${TXT.l2}</text>`;
+}
+const render = () => {
+document.body.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${body}</svg>`;
+  // Обложка: заголовок по ширине колонки — правое поле равно левому (от края до солнца)
+  const t = document.getElementById('title');
+  if (t) {
+    const sunLeft = Number(document.querySelector('circle').getAttribute('cx')) - Number(document.querySelector('circle').getAttribute('r'));
+    const target = W - Number(t.getAttribute('x')) - sunLeft;
+    t.setAttribute('font-size', (100 * target / t.getComputedTextLength()).toFixed(1));
+  }
+};
+document.fonts.load('16px Fraunces').then(() => document.fonts.ready).then(render);
+</script></body></html>

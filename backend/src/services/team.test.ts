@@ -170,3 +170,11 @@ test('group without topics: posts go to the main chat', async () => {
   // В этом тесте GROUP_CHAT_ID не задан — группа не настроена вовсе
   assert.equal(group.isGroupConfigured('announcements'), false);
 });
+
+test('weekly announcement cover defaults to brand/weekly-cover.png next to the Mini App', async () => {
+  const { weeklyCoverUrl } = await import('./shabbatScheduler.js');
+  const { config } = await import('../config.js');
+  if (config.WEEKLY_COVER_URL === undefined) {
+    assert.equal(weeklyCoverUrl(), new URL('brand/weekly-cover.png', config.WEBAPP_URL).toString());
+  }
+});
