@@ -6,7 +6,8 @@ import { config } from '../config.js';
 import { isLocalDate, todayLocal } from '../lib/time.js';
 import { bookClass, cancelBooking } from '../services/bookings.js';
 import { getClassDto, listClasses, listStyles, listTeachers } from '../services/classes.js';
-import { background, IdParams } from './common.js';
+import { joinWaitlist, leaveWaitlist } from '../services/waitlist.js';
+import { background, fillWaitlistAndNotify, IdParams } from './common.js';
 
 const ClassesQuery = z.object({
   /** Первый день (время студии). По умолчанию — сегодня. */
@@ -54,7 +55,22 @@ export const classRoutes: FastifyPluginAsync = async (app) => {
       const { id } = IdParams.parse(req.params);
       cancelBooking(req.user.id, id, config.CANCEL_DEADLINE_MINUTES);
       background(notifyBookingCancelled(req.user.id, id), req.log);
+      fillWaitlistAndNotify(id, req.log);
       return getClassDto(id, req.user.id);
     });
   }
+
+  /** Лист ожидания: встать в очередь на заполненное занятие / выйти из неё. */
+  app.post('/classes/:id/waitlist', async (req, reply): Promise<ClassDto> => {
+    const { id } = IdParams.parse(req.params);
+    joinWaitlist(req.user.id, id);
+    reply.status(201);
+    return getClassDto(id, req.user.id);
+  });
+
+  app.delete('/classes/:id/waitlist', async (req): Promise<ClassDto> => {
+    const { id } = IdParams.parse(req.params);
+    leaveWaitlist(req.user.id, id);
+    return getClassDto(id, req.user.id);
+  });
 };

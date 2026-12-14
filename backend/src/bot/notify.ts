@@ -186,6 +186,31 @@ export async function notifyClassRescheduled(classId: number, userIds: number[])
   );
 }
 
+/** Лист ожидания: место освободилось и человек записан автоматически. */
+export async function notifyWaitlistBooked(userId: number, classId: number): Promise<void> {
+  const info = loadClassInfo(classId);
+  if (!info) return;
+  await sendToUser(
+    userId,
+    `🎉 <b>A spot opened up — you're in!</b>\n\n${classBlock(info)}\n\n` +
+      `You were next on the waitlist, so we booked you automatically. ` +
+      `Can't make it after all? Release the spot in the app so the next person can join 🙏`,
+    'Manage Booking',
+  );
+}
+
+/** Лист ожидания перед самым занятием: место свободно, записывается тот, кто успел. */
+export async function notifySpotOpen(classId: number, userIds: number[]): Promise<void> {
+  const info = loadClassInfo(classId);
+  if (!info) return;
+  await sendMany(
+    userIds,
+    `✨ <b>A spot just opened</b>\n\n${classBlock(info)}\n\n` +
+      `The class starts soon, so the spot goes to whoever books first. Want it? Tap below 🌿`,
+    'Book Now',
+  );
+}
+
 /** Приветствие нового преподавателя (после выдачи роли или инвайта). */
 export async function notifyTeacherWelcome(userId: number): Promise<void> {
   await sendToUser(

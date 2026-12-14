@@ -1,7 +1,7 @@
 import type { MeDto } from '@yoga/shared';
 import { animate, AnimatePresence, LayoutGroup, motion, useMotionValue, useTransform } from 'motion/react';
 import { useEffect, useState } from 'react';
-import { useMyBookings } from '../../api/hooks';
+import { useMyBookings, useMyWaitlist } from '../../api/hooks';
 import { useNav } from '../../app/nav';
 import { CardSkeleton, EmptyState } from '../../components/EmptyState';
 import { useBookingActions } from '../../hooks/useBookingActions';
@@ -15,6 +15,7 @@ export function MyPracticeScreen({ me }: { me: MeDto }) {
   const { setTab } = useNav();
   const actions = useBookingActions(me);
   const [expanded, setExpanded] = useState<number | null>(null);
+  const waitlist = useMyWaitlist().data ?? [];
 
   const bookings = q.data ?? me.bookings;
   const upcoming = bookings.filter((b) => b.class.status === 'scheduled').length;
@@ -85,6 +86,37 @@ export function MyPracticeScreen({ me }: { me: MeDto }) {
           </motion.div>
         )}
       </section>
+
+      {waitlist.length > 0 && (
+        <section>
+          <div className="mb-3">
+            <h2 className="font-display text-[22px] font-medium">On the Waitlist</h2>
+            <p className="mt-0.5 text-xs text-muted">We'll message you the moment a spot opens up.</p>
+          </div>
+          <LayoutGroup id="practice-waitlist">
+            <div className="space-y-3">
+              <AnimatePresence initial={false}>
+                {waitlist.map((c) => (
+                  <motion.div key={c.id} layout exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.2 } }}>
+                    <ClassCard
+                      cls={c}
+                      tz={me.config.studioTz}
+                      showDay
+                      expanded={expanded === c.id}
+                      onToggle={() => setExpanded((e) => (e === c.id ? null : c.id))}
+                      onBook={() => actions.onBook(c)}
+                      onRelease={() => void actions.onRelease(c)}
+                      onJoinWaitlist={() => actions.onJoinWaitlist(c)}
+                      onLeaveWaitlist={() => void actions.onLeaveWaitlist(c)}
+                      pending={actions.isPending(c.id)}
+                    />
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </div>
+          </LayoutGroup>
+        </section>
+      )}
     </div>
   );
 }

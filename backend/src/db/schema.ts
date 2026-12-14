@@ -160,6 +160,14 @@ export const bookings = sqliteTable(
     cancelledBy: text('cancelled_by', { enum: ['user', 'admin', 'system'] }),
     confirmationSentAt: integer('confirmation_sent_at', { mode: 'timestamp_ms' }),
     reminderSentAt: integer('reminder_sent_at', { mode: 'timestamp_ms' }),
+    /** Отмена позже LATE_CANCEL_MINUTES до начала (разрешена, но отмечается). */
+    lateCancel: integer('late_cancel', { mode: 'boolean' }).notNull().default(false),
+    /** Отметка преподавателя: пришёл / не пришёл (null — не отмечено). */
+    attendance: text('attendance', { enum: ['attended', 'no_show'] }),
+    attendanceMarkedAt: integer('attendance_marked_at', { mode: 'timestamp_ms' }),
+    attendanceMarkedBy: integer('attendance_marked_by').references(() => users.id, { onDelete: 'set null' }),
+    /** Запись создана автоматически из листа ожидания. */
+    fromWaitlist: integer('from_waitlist', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [
     // Одна активная запись на пользователя и занятие; после отмены можно записаться снова.
@@ -168,6 +176,36 @@ export const bookings = sqliteTable(
       .where(sql`status = 'active'`),
     index('bookings_class_status_idx').on(t.classId, t.status),
     index('bookings_user_status_idx').on(t.userId, t.status),
+  ],
+);
+
+/* ------------------------------------------------------------------ */
+/* waitlist — очередь на заполненное занятие                           */
+/* ------------------------------------------------------------------ */
+export const WAITLIST_STATUSES = ['waiting', 'booked', 'left', 'expired'] as const;
+
+export const waitlist = sqliteTable(
+  'waitlist',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    classId: integer('class_id')
+      .notNull()
+      .references(() => classes.id, { onDelete: 'cascade' }),
+    /** waiting — в очереди; booked — записан из очереди; left — вышел сам; expired — занятие отменено/прошло */
+    status: text('status', { enum: WAITLIST_STATUSES }).notNull().default('waiting'),
+    createdAt: createdAt(),
+    resolvedAt: integer('resolved_at', { mode: 'timestamp_ms' }),
+    /** Когда отправили «место освободилось» (режим «кто первый» перед самым занятием). */
+    notifiedAt: integer('notified_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => [
+    uniqueIndex('waitlist_one_waiting_per_user_class')
+      .on(t.userId, t.classId)
+      .where(sql`status = 'waiting'`),
+    index('waitlist_class_status_idx').on(t.classId, t.status, t.createdAt),
   ],
 );
 
@@ -245,6 +283,7 @@ export type NewYogaClass = typeof classes.$inferInsert;
 export type Booking = typeof bookings.$inferSelect;
 export type NewBooking = typeof bookings.$inferInsert;
 export type Asana = typeof asanas.$inferSelect;
+export type WaitlistEntry = typeof waitlist.$inferSelect;
 export type Location = typeof locations.$inferSelect;
 export type Invite = typeof invites.$inferSelect;
 export type UserRole = (typeof USER_ROLES)[number];

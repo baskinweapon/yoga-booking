@@ -125,6 +125,8 @@ export function ScheduleScreen({ me }: { me: MeDto }) {
                       onToggle={() => setExpanded((e) => (e === c.id ? null : c.id))}
                       onBook={() => actions.onBook(c)}
                       onRelease={() => void actions.onRelease(c)}
+                      onJoinWaitlist={() => actions.onJoinWaitlist(c)}
+                      onLeaveWaitlist={() => void actions.onLeaveWaitlist(c)}
                       pending={actions.isPending(c.id)}
                     />
                   ))}

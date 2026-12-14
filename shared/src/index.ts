@@ -69,6 +69,10 @@ export interface ClassDto {
   isBookedByMe: boolean;
   /** Занятие создано текущим пользователем или он его ведёт (учитель может управлять только такими) */
   isOwn: boolean;
+  /** Сколько человек в листе ожидания */
+  waitlistCount: number;
+  /** Моё место в листе ожидания (1 — следующий), null — не в очереди */
+  myWaitlistPosition: number | null;
 }
 
 export interface AppConfigDto {
@@ -76,6 +80,8 @@ export interface AppConfigDto {
   studioTz: string;
   /** Нельзя отменить запись позже, чем за N минут до начала (0 — до самого начала). */
   cancelDeadlineMin: number;
+  /** Отмена позже, чем за N минут до начала, считается поздней (0 — не отмечается). */
+  lateCancelMin: number;
 }
 
 export interface MyBookingDto {
@@ -119,6 +125,32 @@ export interface AttendeeDto {
   username: string | null;
   /** ISO */
   bookedAt: string;
+  /** Отметка преподавателя */
+  attendance: Attendance | null;
+  /** Записан автоматически из листа ожидания */
+  fromWaitlist: boolean;
+  /** История ученика за 90 дней (по всем занятиям) — чтобы учитель видел надёжность */
+  noShows90: number;
+  lateCancels90: number;
+}
+
+export type Attendance = 'attended' | 'no_show';
+
+export interface WaitlistEntryDto {
+  userId: number;
+  firstName: string;
+  lastName: string | null;
+  username: string | null;
+  /** 1 — следующий в очереди */
+  position: number;
+  /** ISO */
+  joinedAt: string;
+}
+
+/** Тело отметки посещаемости (null — снять отметку). */
+export interface AttendanceInput {
+  bookingId: number;
+  attendance: Attendance | null;
 }
 
 /** Тело создания/изменения занятия (Teacher Studio). */
@@ -211,6 +243,8 @@ export type ApiErrorCode =
   | 'CLASS_CANCELLED'
   | 'CLASS_STARTED'
   | 'CANCEL_DEADLINE_PASSED'
+  | 'SPOTS_AVAILABLE'
+  | 'NOT_ON_WAITLIST'
   | 'PAYLOAD_TOO_LARGE'
   | 'CONFLICT'
   | 'INTERNAL';

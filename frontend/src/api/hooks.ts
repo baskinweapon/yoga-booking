@@ -1,5 +1,6 @@
 import type {
   AsanaDto,
+  Attendance,
   AttendeeDto,
   CreateAsanaResult,
   ClassDto,
@@ -14,6 +15,7 @@ import type {
   StyleDto,
   TeacherDto,
   TeamMemberDto,
+  WaitlistEntryDto,
 } from '@yoga/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api } from './client';
@@ -28,6 +30,8 @@ export const qk = {
   cls: (id: number) => ['class', id] as const,
   my: ['my-bookings'] as const,
   attendees: (id: number) => ['attendees', id] as const,
+  waitlist: (id: number) => ['waitlist', id] as const,
+  myWaitlist: ['my-waitlist'] as const,
   asanas: ['asanas'] as const,
   studio: (scope: StudioScope) => ['classes', 'studio', scope] as const,
   locations: ['locations'] as const,
@@ -74,6 +78,13 @@ export const useAsanas = () =>
 
 export const useAttendees = (id: number) =>
   useQuery({ queryKey: qk.attendees(id), queryFn: () => api<AttendeeDto[]>('GET', `/studio/classes/${id}/attendees`) });
+
+export const useClassWaitlist = (id: number) =>
+  useQuery({ queryKey: qk.waitlist(id), queryFn: () => api<WaitlistEntryDto[]>('GET', `/studio/classes/${id}/waitlist`) });
+
+/** Занятия, где я в листе ожидания. */
+export const useMyWaitlist = () =>
+  useQuery({ queryKey: qk.myWaitlist, queryFn: () => api<ClassDto[]>('GET', '/me/waitlist'), refetchInterval: 30_000 });
 
 /* ---------------- cache helpers ---------------- */
 
@@ -141,6 +152,51 @@ export function useCancelBooking() {
       void qc.invalidateQueries({ queryKey: ['classes'] });
       void qc.invalidateQueries({ queryKey: qk.my });
     },
+  });
+}
+
+/* ---------------- лист ожидания ---------------- */
+
+function useWaitlistMutation(method: 'POST' | 'DELETE') {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api<ClassDto>(method, `/classes/${id}/waitlist`),
+    onSuccess: (dto) => patchClass(qc, dto.id, () => dto),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ['classes'] });
+      void qc.invalidateQueries({ queryKey: qk.myWaitlist });
+    },
+  });
+}
+
+export const useJoinWaitlist = () => useWaitlistMutation('POST');
+export const useLeaveWaitlist = () => useWaitlistMutation('DELETE');
+
+/* ---------------- посещаемость (Teacher Studio) ---------------- */
+
+export function useMarkAttendance(classId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { bookingId: number; attendance: Attendance | null }) =>
+      api<AttendeeDto[]>('POST', `/studio/classes/${classId}/attendance`, body),
+    // Мгновенно в списке, сервер подтверждает
+    onMutate: (body) => {
+      const prev = qc.getQueryData<AttendeeDto[]>(qk.attendees(classId));
+      qc.setQueryData<AttendeeDto[]>(qk.attendees(classId), (list) =>
+        list?.map((a) => (a.bookingId === body.bookingId ? { ...a, attendance: body.attendance } : a)),
+      );
+      return prev;
+    },
+    onError: (_e, _b, prev) => prev && qc.setQueryData(qk.attendees(classId), prev),
+    onSuccess: (list) => qc.setQueryData(qk.attendees(classId), list),
+  });
+}
+
+export function useMarkAllAttended(classId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<AttendeeDto[]>('POST', `/studio/classes/${classId}/attendance/all`),
+    onSuccess: (list) => qc.setQueryData(qk.attendees(classId), list),
   });
 }
 

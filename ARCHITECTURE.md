@@ -69,6 +69,8 @@ yoga-booking/
 | Авторизация | Заголовок `Authorization: tma <initData>`; HMAC-SHA256 с ключом `HMAC("WebAppData", BOT_TOKEN)`; проверка `auth_date` (не старше 24 ч) | Стандартная схема Telegram; сессии и JWT не нужны |
 | Роли | `users.role`: `student` / `teacher` / `admin`. `admin` — только id из `ADMIN_IDS` (синхронизируется при старте и входе). `teacher` выдаёт admin по @username или одноразовой ссылкой `t.me/<bot>?start=invite_<token>` (7 дней) | Права проверяются на сервере: учитель управляет только своими занятиями (создал или ведёт) и своими асанами, admin — всеми; фронт только прячет UI |
 | Преподаватель ↔ аккаунт | `teachers.telegram_id` (уникальный) — карточка создаётся при выдаче роли | Ученики видят имя карточки; по ней определяется «своё» занятие |
+| Лист ожидания | Таблица `waitlist`. Освободилось место: до начала > `WAITLIST_AUTO_BOOK_MINUTES` (120) — первый в очереди записывается автоматически и получает сообщение; ближе — всем в очереди «место освободилось», записывается кто успел | Синхронно в одном процессе — гонок нет |
+| Посещаемость | `bookings.attendance` (attended / no_show), `late_cancel`, `from_waitlist`. «Не пришёл» не считается практикой; учитель видит no-show и поздние отмены ученика за 90 дней | Неотмеченные записи по-прежнему считаются практикой |
 | Локации | Таблица `locations` (name, address, maps_url, notes, is_active), `classes.location_id`. Архив вместо удаления | Прошлые занятия сохраняют место; кнопка Google Maps → `WebApp.openLink` |
 | Время | Храним UTC (ms) в `integer`; часовой пояс студии в env `STUDIO_TZ` | Без путаницы с переводом часов; фронт показывает в TZ студии |
 | «Реальное время» мест | TanStack Query: `refetchInterval` 15 с + refetch при открытии шторки + оптимистичное обновление при записи | Для MVP хватит; SSE можно добавить позже |
@@ -93,7 +95,12 @@ yoga-booking/
 | GET | `/api/classes?from=YYYY-MM-DD&days=14` | все | расписание + `bookedCount`, `freeSpots`, `capacity`, `isBookedByMe`; `from` по умолчанию — сегодня |
 | GET | `/api/classes/:id` | все | одно занятие (живые места в шторке) |
 | POST | `/api/classes/:id/book` | все | записаться (409: `CLASS_FULL` / `ALREADY_BOOKED` / …), подтверждение в личку |
-| DELETE | `/api/classes/:id/book` | все | отменить запись, подтверждение в личку |
+| DELETE | `/api/classes/:id/book` | все | отменить запись (позже `LATE_CANCEL_MINUTES` — отмечается как поздняя), подтверждение в личку; освободившееся место уходит листу ожидания |
+| POST/DELETE | `/api/classes/:id/waitlist` | все | встать в лист ожидания заполненного занятия / выйти (409 `SPOTS_AVAILABLE`, если места есть) |
+| GET | `/api/me/waitlist` | все | предстоящие занятия, где я в очереди |
+| GET | `/api/studio/classes/:id/waitlist` | автор / ведущий, admin | очередь занятия |
+| POST | `/api/studio/classes/:id/attendance` | автор / ведущий, admin | `{bookingId, attendance: attended / no_show / null}` — с 30 мин до начала и 14 дней после |
+| POST | `/api/studio/classes/:id/attendance/all` | автор / ведущий, admin | «Mark all present» — неотмеченные становятся пришедшими |
 | GET | `/api/asanas`, `/api/asanas/:id` | все | Asana Lab (вкладка обучения) |
 | GET | `/api/me/bookings` | все | предстоящие записи |
 | GET | `/api/studio/classes?scope=mine/all` | teacher, admin | мои предстоящие занятия (`all` — все, только admin) |

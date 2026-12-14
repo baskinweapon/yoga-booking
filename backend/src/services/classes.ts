@@ -1,5 +1,5 @@
-import type { AttendeeDto, ClassLevel, ClassDto, DeleteClassResult, StyleDto, TeacherDto } from '@yoga/shared';
-import { and, asc, count, eq, gte, lt, type SQL } from 'drizzle-orm';
+import type { Attendance, AttendeeDto, ClassLevel, ClassDto, DeleteClassResult, StyleDto, TeacherDto } from '@yoga/shared';
+import { and, asc, count, eq, gte, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import { config } from '../config.js';
 import { db } from '../db/client.js';
 import { bookings, classes, locations, styles, teachers, users, type YogaClass } from '../db/schema.js';
@@ -7,6 +7,7 @@ import { AppError, notFound, validation } from '../lib/errors.js';
 import { addDays, zonedToUtc } from '../lib/time.js';
 import type { Actor } from '../middleware/auth.js';
 import { selectClassRows, toClassDto, toStyleDto, toTeacherDto } from './mappers.js';
+import { expireWaitlist } from './waitlist.js';
 
 export interface ClassFields {
   styleId: number;
@@ -229,12 +230,16 @@ export function deleteOrCancelClass(
       .set({ status: 'cancelled', cancelReason: reason })
       .where(eq(classes.id, classId))
       .run();
+    expireWaitlist(tx, classId, Date.now());
     return { deleted: false, notified: userIds.length, notifyUserIds: userIds };
   });
 }
 
-export function listAttendees(classId: number, actor: Actor): AttendeeDto[] {
+const HISTORY_MS = 90 * 86_400_000;
+
+export function listAttendees(classId: number, actor: Actor, now = Date.now()): AttendeeDto[] {
   assertCanManage(classId, actor);
+  const since = now - HISTORY_MS;
   return db
     .select({
       bookingId: bookings.id,
@@ -243,6 +248,11 @@ export function listAttendees(classId: number, actor: Actor): AttendeeDto[] {
       lastName: users.lastName,
       username: users.username,
       bookedAt: bookings.createdAt,
+      attendance: bookings.attendance,
+      fromWaitlist: bookings.fromWaitlist,
+      // История ученика за 90 дней по всем занятиям студии
+      noShows90: sql<number>`(select count(*) from bookings h join classes hc on hc.id = h.class_id where h.user_id = ${users.id} and h.attendance = 'no_show' and hc.starts_at >= ${since})`.mapWith(Number),
+      lateCancels90: sql<number>`(select count(*) from bookings h where h.user_id = ${users.id} and h.late_cancel = 1 and h.cancelled_at >= ${since})`.mapWith(Number),
     })
     .from(bookings)
     .innerJoin(users, eq(bookings.userId, users.id))
@@ -250,4 +260,53 @@ export function listAttendees(classId: number, actor: Actor): AttendeeDto[] {
     .orderBy(asc(bookings.createdAt))
     .all()
     .map((r) => ({ ...r, bookedAt: r.bookedAt.toISOString() }));
+}
+
+/** Отмечать можно с ATTENDANCE_OPENS_MIN до начала и до 14 дней после. */
+export const ATTENDANCE_OPENS_MIN = 30;
+const ATTENDANCE_CLOSES_MS = 14 * 86_400_000;
+
+function assertAttendanceWindow(cls: YogaClass, now: number): void {
+  if (cls.status === 'cancelled') throw new AppError(409, 'CLASS_CANCELLED', 'This class has been cancelled');
+  const start = cls.startsAt.getTime();
+  if (now < start - ATTENDANCE_OPENS_MIN * 60_000) {
+    throw validation(`Attendance opens ${ATTENDANCE_OPENS_MIN} minutes before class`);
+  }
+  if (now > start + cls.durationMin * 60_000 + ATTENDANCE_CLOSES_MS) {
+    throw validation('Attendance for this class is closed');
+  }
+}
+
+/** Отметить одного ученика (null — снять отметку). */
+export function markAttendance(
+  classId: number,
+  bookingId: number,
+  value: Attendance | null,
+  actor: Actor,
+  now = Date.now(),
+): AttendeeDto[] {
+  const cls = assertCanManage(classId, actor);
+  assertAttendanceWindow(cls, now);
+  const res = db
+    .update(bookings)
+    .set({
+      attendance: value,
+      attendanceMarkedAt: value ? new Date(now) : null,
+      attendanceMarkedBy: value ? actor.id : null,
+    })
+    .where(and(eq(bookings.id, bookingId), eq(bookings.classId, classId), eq(bookings.status, 'active')))
+    .run();
+  if (res.changes === 0) throw notFound('Booking not found');
+  return listAttendees(classId, actor, now);
+}
+
+/** «Все пришли»: отметить всех неотмеченных как пришедших. */
+export function markAllAttended(classId: number, actor: Actor, now = Date.now()): AttendeeDto[] {
+  const cls = assertCanManage(classId, actor);
+  assertAttendanceWindow(cls, now);
+  db.update(bookings)
+    .set({ attendance: 'attended', attendanceMarkedAt: new Date(now), attendanceMarkedBy: actor.id })
+    .where(and(eq(bookings.classId, classId), eq(bookings.status, 'active'), isNull(bookings.attendance)))
+    .run();
+  return listAttendees(classId, actor, now);
 }

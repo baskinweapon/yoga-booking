@@ -10,6 +10,11 @@ interface Props {
   pending?: boolean;
   onBook: () => void;
   onRelease: () => void;
+  /** Моё место в листе ожидания (null — не в очереди) */
+  waitlistPosition?: number | null;
+  /** Есть — на заполненном занятии вместо «Fully Booked» появляется «Join Waitlist» */
+  onJoinWaitlist?: () => void;
+  onLeaveWaitlist?: () => void;
   size?: 'md' | 'lg';
 }
 
@@ -17,9 +22,30 @@ interface Props {
  * «Book Spot» ⇄ «Booked ✓»: кнопка плавно меняет ширину (layout), цвет и текст.
  * На нажатие — HapticFeedback.impactOccurred('medium').
  */
-export function BookButton({ booked, full, disabled, pending, onBook, onRelease, size = 'md' }: Props) {
-  const inactive = disabled || (!booked && full);
-  const label = booked ? 'Booked' : full ? 'Fully Booked' : 'Book Spot';
+export function BookButton({
+  booked,
+  full,
+  disabled,
+  pending,
+  onBook,
+  onRelease,
+  waitlistPosition,
+  onJoinWaitlist,
+  onLeaveWaitlist,
+  size = 'md',
+}: Props) {
+  const waiting = !booked && !!waitlistPosition;
+  const canWait = !booked && full && !waiting && !!onJoinWaitlist;
+  const inactive = disabled || (!booked && full && !waiting && !canWait);
+  const label = booked
+    ? 'Booked'
+    : waiting
+      ? `Waitlist #${waitlistPosition}`
+      : canWait
+        ? 'Join Waitlist'
+        : full
+          ? 'Fully Booked'
+          : 'Book Spot';
 
   return (
     <motion.button
@@ -28,12 +54,14 @@ export function BookButton({ booked, full, disabled, pending, onBook, onRelease,
       transition={spring}
       whileTap={inactive ? undefined : { scale: 0.94 }}
       disabled={inactive}
-      aria-pressed={booked}
+      aria-pressed={booked || waiting}
       onClick={(e) => {
         e.stopPropagation();
         if (pending) return;
         haptic.medium();
         if (booked) onRelease();
+        else if (waiting) onLeaveWaitlist?.();
+        else if (canWait) onJoinWaitlist?.();
         else onBook();
       }}
       style={{ borderRadius: 999 }}
@@ -42,7 +70,11 @@ export function BookButton({ booked, full, disabled, pending, onBook, onRelease,
         size === 'lg' ? 'h-12 px-6 text-[15px]' : 'h-10 px-4 text-[13.5px]',
         booked
           ? 'bg-sage-soft text-sage ring-1 ring-sage/30'
-          : inactive
+          : waiting
+            ? 'bg-clay-soft text-clay ring-1 ring-clay/30'
+            : canWait && !disabled
+              ? 'bg-card text-ink ring-1 ring-ink/25'
+              : inactive
             ? 'bg-sand text-muted'
             : 'bg-ink text-bg shadow-soft',
       ].join(' ')}

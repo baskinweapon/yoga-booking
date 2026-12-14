@@ -3,7 +3,9 @@ import { and, asc, count, eq, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { bookings, classes, locations, styles, teachers, type Booking } from '../db/schema.js';
 import { AppError, notFound } from '../lib/errors.js';
-import { bookedCountSql, isOwnSql, toClassDto } from './mappers.js';
+import { config } from '../config.js';
+import { bookedCountSql, isOwnSql, toClassDto, waitlistCountSql } from './mappers.js';
+import { resolveWaitlistOnBooking } from './waitlist.js';
 
 /**
  * Запись на занятие. better-sqlite3 выполняет транзакцию синхронно и целиком,
@@ -33,6 +35,7 @@ export function bookClass(userId: number, classId: number, now = Date.now()): Bo
           .get()?.n ?? 0;
       if (booked >= cls.capacity) throw new AppError(409, 'CLASS_FULL', 'Sorry, this class is fully booked');
 
+      resolveWaitlistOnBooking(tx, userId, classId, now);
       return tx.insert(bookings).values({ userId, classId }).returning().get();
     },
     { behavior: 'immediate' },
@@ -58,6 +61,7 @@ export function cancelBooking(
       if (!booking) throw new AppError(409, 'NOT_BOOKED', "You're not booked for this class");
 
       // Для отменённого студией занятия ограничений нет — можно убрать его из своих записей.
+      let late = false;
       if (cls.status === 'scheduled') {
         const msLeft = cls.startsAt.getTime() - now;
         if (msLeft <= 0) throw new AppError(409, 'CLASS_STARTED', 'This class has already started');
@@ -68,11 +72,13 @@ export function cancelBooking(
             `Bookings can be cancelled up to ${deadlineMin} minutes before class`,
           );
         }
+        // Поздняя отмена разрешена, но отмечается — место ещё может занять кто-то из очереди.
+        late = config.LATE_CANCEL_MINUTES > 0 && msLeft < config.LATE_CANCEL_MINUTES * 60_000;
       }
 
       return tx
         .update(bookings)
-        .set({ status: 'cancelled', cancelledAt: new Date(now), cancelledBy: 'user' })
+        .set({ status: 'cancelled', cancelledAt: new Date(now), cancelledBy: 'user', lateCancel: late })
         .where(eq(bookings.id, booking.id))
         .returning()
         .get()!;
@@ -93,6 +99,7 @@ export function listMyBookings(userId: number, now = Date.now()): MyBookingDto[]
       l: locations,
       bookedCount: bookedCountSql,
       own: isOwnSql(userId),
+      wl: waitlistCountSql,
     })
     .from(bookings)
     .innerJoin(classes, eq(bookings.classId, classes.id))
@@ -111,7 +118,7 @@ export function listMyBookings(userId: number, now = Date.now()): MyBookingDto[]
     .map((r) => ({
       id: r.bookingId,
       createdAt: r.createdAt.toISOString(),
-      class: toClassDto({ c: r.c, s: r.s, t: r.t, l: r.l, bookedCount: r.bookedCount, mine: 1, own: r.own }),
+      class: toClassDto({ c: r.c, s: r.s, t: r.t, l: r.l, bookedCount: r.bookedCount, mine: 1, own: r.own, wl: r.wl, pos: 0 }),
     }));
 }
 
@@ -129,6 +136,8 @@ export function practiceStats(userId: number, now = Date.now()): { attended: num
         eq(bookings.userId, userId),
         eq(bookings.status, 'active'),
         eq(classes.status, 'scheduled'),
+        // «Не пришёл» не считается практикой; неотмеченные — считаются (учитель отмечает не всегда).
+        sql`coalesce(${bookings.attendance}, 'attended') = 'attended'`,
         sql`${classes.startsAt} + ${classes.durationMin} * 60000 <= ${now}`,
       ),
     )

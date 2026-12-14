@@ -15,6 +15,8 @@ interface Props {
   onToggle: () => void;
   onBook: () => void;
   onRelease: () => void;
+  onJoinWaitlist?: () => void;
+  onLeaveWaitlist?: () => void;
   pending: boolean;
   /** Показывать день («Today», «Tue 16 Dec») — для My Practice */
   showDay?: boolean;
@@ -24,7 +26,18 @@ interface Props {
  * Карточка занятия. Тап — плавно раскрывает детали (layout + AnimatePresence):
  * описание практики, уровень, зал и коврики, преподаватель.
  */
-export function ClassCard({ cls, tz, expanded, onToggle, onBook, onRelease, pending, showDay }: Props) {
+export function ClassCard({
+  cls,
+  tz,
+  expanded,
+  onToggle,
+  onBook,
+  onRelease,
+  onJoinWaitlist,
+  onLeaveWaitlist,
+  pending,
+  showDay,
+}: Props) {
   const color = cls.style.color ?? 'var(--app-sage)';
   const left = Math.max(0, cls.capacity - cls.bookedCount);
   const started = new Date(cls.startsAt).getTime() <= Date.now();
@@ -152,7 +165,7 @@ export function ClassCard({ cls, tz, expanded, onToggle, onBook, onRelease, pend
                   animate={{ opacity: 1, y: 0 }}
                   className={left <= 3 ? 'text-clay' : 'text-muted'}
                 >
-                  {seatsLeftLabel(left)}
+                  {left <= 0 && cls.waitlistCount > 0 ? `Full · ${cls.waitlistCount} waiting` : seatsLeftLabel(left)}
                 </motion.span>
                 <span className="text-muted/80 tabular-nums">
                   {cls.bookedCount}/{cls.capacity}
@@ -170,6 +183,9 @@ export function ClassCard({ cls, tz, expanded, onToggle, onBook, onRelease, pend
             pending={pending}
             onBook={onBook}
             onRelease={onRelease}
+            waitlistPosition={cls.myWaitlistPosition}
+            onJoinWaitlist={onJoinWaitlist}
+            onLeaveWaitlist={onLeaveWaitlist}
           />
         )}
       </motion.div>

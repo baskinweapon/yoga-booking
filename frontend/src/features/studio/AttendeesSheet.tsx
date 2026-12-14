@@ -1,12 +1,12 @@
-import type { ClassDto, MeDto } from '@yoga/shared';
+import type { Attendance, AttendeeDto, ClassDto, MeDto } from '@yoga/shared';
 import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
-import { useAttendees, useClass, useDeleteClass } from '../../api/hooks';
+import { useAttendees, useClass, useClassWaitlist, useDeleteClass, useMarkAllAttended, useMarkAttendance } from '../../api/hooks';
 import { useNav } from '../../app/nav';
 import { Avatar } from '../../components/Avatar';
 import { EmptyState } from '../../components/EmptyState';
 import { SeatsBar } from '../../components/SeatsBar';
-import { CloseIcon, PencilIcon } from '../../components/ui/Icons';
+import { CheckIcon, CloseIcon, PencilIcon } from '../../components/ui/Icons';
 import { inputCls } from '../../components/ui/Form';
 import { Sheet } from '../../components/ui/Sheet';
 import { useToast } from '../../components/ui/Toast';
@@ -22,6 +22,9 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
   const cls = useClass(initial.id, initial).data ?? initial;
   const q = useAttendees(cls.id);
   const remove = useDeleteClass();
+  const waitlist = useClassWaitlist(initial.id);
+  const mark = useMarkAttendance(initial.id);
+  const markAll = useMarkAllAttended(initial.id);
   const [confirming, setConfirming] = useState(false);
   const [reason, setReason] = useState('');
 
@@ -30,6 +33,25 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
   // учитель — только свои занятия, admin — любые
   const canManage = me.isAdmin || cls.isOwn;
   const color = cls.style.color ?? 'var(--app-sage)';
+
+  // Посещаемость: с ATTENDANCE_OPENS_MIN до начала и до 14 дней после (как на сервере)
+  const startMs = new Date(cls.startsAt).getTime();
+  const attendanceOpen =
+    canManage &&
+    !cancelled &&
+    Date.now() >= startMs - ATTENDANCE_OPENS_MIN * 60_000 &&
+    Date.now() <= startMs + cls.durationMin * 60_000 + 14 * 86_400_000;
+  const present = q.data?.filter((a) => a.attendance === 'attended').length ?? 0;
+  const noShows = q.data?.filter((a) => a.attendance === 'no_show').length ?? 0;
+  const unmarked = n - present - noShows;
+
+  const setAttendance = (a: AttendeeDto, value: Attendance) => {
+    haptic.tap();
+    mark.mutate(
+      { bookingId: a.bookingId, attendance: a.attendance === value ? null : value },
+      { onError: (e) => toast(e.message, 'error') },
+    );
+  };
 
   const onDelete = async () => {
     const msg = cls.bookedCount > 0
@@ -146,9 +168,32 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
         </AnimatePresence>
 
         <section>
-          <h3 className="mb-1 text-[11px] font-bold tracking-widest text-muted uppercase">
-            Attendees {q.data ? `· ${n}` : ''}
-          </h3>
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <h3 className="text-[11px] font-bold tracking-widest text-muted uppercase">
+              Attendees {q.data ? `· ${n}` : ''}
+              {attendanceOpen && n > 0 && (present > 0 || noShows > 0) && (
+                <span className="ml-1 tracking-normal normal-case">
+                  — {present} present{noShows > 0 ? `, ${noShows} no-show` : ''}
+                </span>
+              )}
+            </h3>
+            {attendanceOpen && unmarked > 0 && (
+              <button
+                type="button"
+                disabled={markAll.isPending}
+                onClick={() => {
+                  haptic.success();
+                  markAll.mutate(undefined, { onError: (e) => toast(e.message, 'error') });
+                }}
+                className="shrink-0 rounded-full bg-sage-soft px-3 py-1.5 text-xs font-bold text-sage ring-1 ring-sage/30 disabled:opacity-50"
+              >
+                Mark all present
+              </button>
+            )}
+          </div>
+          {attendanceOpen && n > 0 && unmarked > 0 && (
+            <p className="mb-1 text-xs text-muted">Tap ✓ or ✕ for each student — it keeps practice stats honest.</p>
+          )}
           {q.isPending ? (
             <p className="py-10 text-center text-sm text-muted">Loading…</p>
           ) : q.isError ? (
@@ -165,30 +210,133 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
                     <p className="truncate font-semibold">
                       {a.firstName} {a.lastName ?? ''}
                     </p>
-                    <p className="text-xs text-muted">
-                      booked {relativeDay(a.bookedAt, tz)} · {timeOf(a.bookedAt, tz)}
+                    <p className="truncate text-xs text-muted">
+                      {a.username ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            haptic.tap();
+                            openTelegramProfile(a.username!);
+                          }}
+                          className="font-semibold text-sage"
+                        >
+                          @{a.username}
+                        </button>
+                      ) : (
+                        'no username'
+                      )}
+                      {' · '}booked {relativeDay(a.bookedAt, tz)} · {timeOf(a.bookedAt, tz)}
                     </p>
+                    <HistoryBadges a={a} />
                   </div>
-                  {a.username ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        haptic.tap();
-                        openTelegramProfile(a.username!);
-                      }}
-                      className="max-w-[40%] truncate rounded-full bg-bg px-3 py-1.5 text-xs font-semibold text-sage ring-1 ring-line"
-                    >
-                      @{a.username}
-                    </button>
-                  ) : (
-                    <span className="text-xs text-muted/70">no username</span>
+                  {attendanceOpen && (
+                    <div className="flex shrink-0 gap-1.5">
+                      <MarkButton
+                        label="Present"
+                        active={a.attendance === 'attended'}
+                        tone="sage"
+                        onClick={() => setAttendance(a, 'attended')}
+                      >
+                        <CheckIcon width={16} height={16} strokeWidth={2.6} />
+                      </MarkButton>
+                      <MarkButton
+                        label="No-show"
+                        active={a.attendance === 'no_show'}
+                        tone="clay"
+                        onClick={() => setAttendance(a, 'no_show')}
+                      >
+                        <CloseIcon width={15} height={15} strokeWidth={2.6} />
+                      </MarkButton>
+                    </div>
                   )}
                 </motion.li>
               ))}
             </motion.ul>
           )}
         </section>
+
+        {/* лист ожидания */}
+        {!cancelled && (waitlist.data?.length ?? 0) > 0 && (
+          <section>
+            <h3 className="mb-1 text-[11px] font-bold tracking-widest text-muted uppercase">
+              Waitlist · {waitlist.data!.length}
+            </h3>
+            <p className="mb-1 text-xs text-muted">
+              When a spot opens, the first person is booked automatically (or everyone is notified if class is close).
+            </p>
+            <ul className="divide-y divide-line">
+              {waitlist.data!.map((w) => (
+                <li key={w.userId} className="flex items-center gap-3 py-2.5">
+                  <span className="flex size-6 items-center justify-center rounded-full bg-clay-soft text-[11px] font-bold text-clay tabular-nums">
+                    {w.position}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold">
+                      {w.firstName} {w.lastName ?? ''}
+                    </p>
+                    <p className="truncate text-xs text-muted">
+                      {w.username ? `@${w.username} · ` : ''}joined {relativeDay(w.joinedAt, tz)} · {timeOf(w.joinedAt, tz)}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
     </Sheet>
+  );
+}
+
+/** Совпадает с сервером (services/classes.ts) */
+const ATTENDANCE_OPENS_MIN = 30;
+
+/** Небольшие пометки: записан из очереди, история за 90 дней. */
+function HistoryBadges({ a }: { a: AttendeeDto }) {
+  const items: { text: string; warn?: boolean }[] = [];
+  if (a.fromWaitlist) items.push({ text: 'from waitlist' });
+  if (a.noShows90 > 0) items.push({ text: `${count(a.noShows90, 'no-show', 'no-shows')}`, warn: true });
+  if (a.lateCancels90 > 0) items.push({ text: `${count(a.lateCancels90, 'late cancel', 'late cancels')}`, warn: true });
+  if (!items.length) return null;
+  return (
+    <div className="mt-1 flex flex-wrap gap-1">
+      {items.map((it) => (
+        <span
+          key={it.text}
+          title="Last 90 days"
+          className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${it.warn ? 'bg-clay-soft text-clay' : 'bg-sage-soft text-sage'}`}
+        >
+          {it.text}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function MarkButton({
+  label,
+  active,
+  tone,
+  onClick,
+  children,
+}: {
+  label: string;
+  active: boolean;
+  tone: 'sage' | 'clay';
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  const on = tone === 'sage' ? 'bg-sage text-white ring-sage' : 'bg-clay text-white ring-clay';
+  return (
+    <motion.button
+      type="button"
+      aria-label={label}
+      aria-pressed={active}
+      whileTap={{ scale: 0.88 }}
+      onClick={onClick}
+      className={`flex size-9 items-center justify-center rounded-full ring-1 transition-colors ${active ? on : 'bg-card text-muted ring-line'}`}
+    >
+      {children}
+    </motion.button>
   );
 }

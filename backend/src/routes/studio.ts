@@ -2,7 +2,7 @@
  * Teacher Studio — роли teacher и admin.
  * Учитель управляет только своими занятиями (создал или ведёт) и своими асанами; admin — любыми.
  */
-import type { AsanaLevel, ClassDto, CreateAsanaResult, LocationDto, SaveClassResult } from '@yoga/shared';
+import type { AsanaLevel, AttendeeDto, ClassDto, CreateAsanaResult, LocationDto, SaveClassResult } from '@yoga/shared';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { GroupNotConfiguredError } from '../bot/group.js';
@@ -13,9 +13,19 @@ import { removeUpload, saveImage } from '../lib/uploads.js';
 import { requireStaff } from '../middleware/auth.js';
 import { assertCanManageAsana, createAsana, deleteAsana, getAsana, publishAsana, toAsanaDto } from '../services/asanas.js';
 import { announceNewClass } from '../services/classAnnounce.js';
-import { createClass, deleteOrCancelClass, listAttendees, listStudioClasses, updateClass } from '../services/classes.js';
+import {
+  createClass,
+  deleteOrCancelClass,
+  getClassDto,
+  listAttendees,
+  listStudioClasses,
+  markAllAttended,
+  markAttendance,
+  updateClass,
+} from '../services/classes.js';
+import { listWaitlist } from '../services/waitlist.js';
 import { createLocation, listLocations, setLocationActive, updateLocation } from '../services/locations.js';
-import { background, IdParams, optionalText } from './common.js';
+import { background, fillWaitlistAndNotify, IdParams, optionalText } from './common.js';
 
 const ClassBody = z.object({
   styleId: z.number().int().positive(),
@@ -113,9 +123,11 @@ export const studioRoutes: FastifyPluginAsync = async (studio) => {
   studio.patch('/classes/:id', async (req): Promise<SaveClassResult> => {
     const { id } = IdParams.parse(req.params);
     const { announce: _ignored, ...body } = ClassBody.parse(req.body);
-    const { dto, rescheduledUserIds } = updateClass(id, body, req.actor);
+    const { rescheduledUserIds } = updateClass(id, body, req.actor);
     if (rescheduledUserIds.length) background(notifyClassRescheduled(id, rescheduledUserIds), req.log);
-    return { class: dto, announced: null };
+    // Вместимость могли увеличить — новые места достаются очереди.
+    fillWaitlistAndNotify(id, req.log);
+    return { class: getClassDto(id, req.actor.id), announced: null };
   });
 
   /** Cancel Class: без записей — удаляется; с записями — отменяется, а записавшимся уходит сообщение в личку. */
@@ -127,9 +139,29 @@ export const studioRoutes: FastifyPluginAsync = async (studio) => {
     return result;
   });
 
-  studio.get('/classes/:id/attendees', async (req) => {
+  studio.get('/classes/:id/attendees', async (req): Promise<AttendeeDto[]> => {
     const { id } = IdParams.parse(req.params);
     return listAttendees(id, req.actor);
+  });
+
+  studio.get('/classes/:id/waitlist', async (req) => {
+    const { id } = IdParams.parse(req.params);
+    return listWaitlist(id, req.actor);
+  });
+
+  /** Посещаемость: отметить одного (null — снять отметку). Возвращает обновлённый список. */
+  studio.post('/classes/:id/attendance', async (req): Promise<AttendeeDto[]> => {
+    const { id } = IdParams.parse(req.params);
+    const body = z
+      .object({ bookingId: z.number().int().positive(), attendance: z.enum(['attended', 'no_show']).nullable() })
+      .parse(req.body);
+    return markAttendance(id, body.bookingId, body.attendance, req.actor);
+  });
+
+  /** «Все пришли» — неотмеченные становятся пришедшими. */
+  studio.post('/classes/:id/attendance/all', async (req): Promise<AttendeeDto[]> => {
+    const { id } = IdParams.parse(req.params);
+    return markAllAttended(id, req.actor);
   });
 
   /* ---------- локации ---------- */

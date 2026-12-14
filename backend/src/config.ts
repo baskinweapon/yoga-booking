@@ -48,6 +48,11 @@ const Env = z.object({
   STUDIO_TZ: z.string().default('Asia/Jerusalem'),
   REMINDER_MINUTES_BEFORE: z.coerce.number().int().positive().default(120),
   CANCEL_DEADLINE_MINUTES: z.coerce.number().int().min(0).default(0),
+  /** Отмена позже, чем за N минут до начала, разрешена, но считается поздней (0 — не отмечать). */
+  LATE_CANCEL_MINUTES: z.coerce.number().int().min(0).default(180),
+  /** Лист ожидания: если до начала больше N минут — освободившееся место автоматически отдаём первому в очереди,
+   *  ближе к началу — пишем всем в очереди «место освободилось», записывается тот, кто успел. */
+  WAITLIST_AUTO_BOOK_MINUTES: z.coerce.number().int().min(0).default(120),
 
   /* ---------- Анонс недели после Шаббата ---------- */
   ANNOUNCEMENTS_ENABLED: z.stringbool().default(true),

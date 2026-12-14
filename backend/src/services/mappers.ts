@@ -12,6 +12,10 @@ export interface ClassRow {
   bookedCount: number;
   mine: number;
   own: number;
+  /** Кол-во в листе ожидания */
+  wl: number;
+  /** Моё место в очереди, 0 — не в очереди */
+  pos: number;
 }
 
 export const toStyleDto = (s: Style): StyleDto => ({
@@ -48,6 +52,8 @@ export const toClassDto = (r: ClassRow): ClassDto => ({
   freeSpots: Math.max(0, r.c.capacity - r.bookedCount),
   isBookedByMe: r.mine === 1,
   isOwn: r.own === 1,
+  waitlistCount: r.wl,
+  myWaitlistPosition: r.pos > 0 ? r.pos : null,
 });
 
 /** Кол-во активных записей на занятие (коррелированный подзапрос). */
@@ -55,6 +61,15 @@ export const bookedCountSql = sql<number>`(select count(*) from bookings b where
 
 export const isMineSql = (userId: number) =>
   sql<number>`exists(select 1 from bookings b where b.class_id = ${classes.id} and b.user_id = ${userId} and b.status = 'active')`.mapWith(Number);
+
+/** Сколько человек ждёт места. */
+export const waitlistCountSql = sql<number>`(select count(*) from waitlist w where w.class_id = ${classes.id} and w.status = 'waiting')`.mapWith(Number);
+
+/** Моё место в очереди (по времени вступления), 0 — я не в очереди. */
+export const myWaitlistPosSql = (userId: number) =>
+  sql<number>`(select count(*) from waitlist w2 join waitlist me on me.class_id = w2.class_id
+    where me.class_id = ${classes.id} and me.user_id = ${userId} and me.status = 'waiting' and w2.status = 'waiting'
+      and (w2.created_at < me.created_at or (w2.created_at = me.created_at and w2.id <= me.id)))`.mapWith(Number);
 
 /** «Своё» занятие: создано пользователем или он его ведёт. */
 export const isOwnSql = (userId: number) =>
@@ -71,6 +86,8 @@ export function selectClassRows(userId: number) {
       bookedCount: bookedCountSql,
       mine: isMineSql(userId),
       own: isOwnSql(userId),
+      wl: waitlistCountSql,
+      pos: myWaitlistPosSql(userId),
     })
     .from(classes)
     .innerJoin(styles, eq(classes.styleId, styles.id))

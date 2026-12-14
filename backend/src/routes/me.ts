@@ -1,8 +1,10 @@
-import type { MeDto, MyBookingDto } from '@yoga/shared';
+import type { ClassDto, MeDto, MyBookingDto } from '@yoga/shared';
 import type { FastifyPluginAsync } from 'fastify';
 import { config } from '../config.js';
 import { listMyBookings, practiceStats } from '../services/bookings.js';
+import { getClassDto } from '../services/classes.js';
 import { setCanMessage } from '../services/users.js';
+import { myWaitlistClassIds } from '../services/waitlist.js';
 
 export const meRoutes: FastifyPluginAsync = async (app) => {
   /** Профиль, роль и активные предстоящие записи. */
@@ -23,6 +25,7 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
         studioName: config.STUDIO_NAME,
         studioTz: config.STUDIO_TZ,
         cancelDeadlineMin: config.CANCEL_DEADLINE_MINUTES,
+        lateCancelMin: config.LATE_CANCEL_MINUTES,
       },
       bookings: listMyBookings(u.id),
       stats: practiceStats(u.id),
@@ -30,6 +33,11 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
   });
 
   app.get('/me/bookings', async (req): Promise<MyBookingDto[]> => listMyBookings(req.user.id));
+
+  /** Предстоящие занятия, где я в листе ожидания (с моим местом в очереди). */
+  app.get('/me/waitlist', async (req): Promise<ClassDto[]> =>
+    myWaitlistClassIds(req.user.id).map((id) => getClassDto(id, req.user.id)),
+  );
 
   app.get('/me/stats', async (req) => practiceStats(req.user.id));
 
