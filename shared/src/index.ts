@@ -62,6 +62,8 @@ export interface ClassDto {
   level: ClassLevel | null;
   /** Коврики и пропсы студии */
   matsProvided: boolean;
+  /** Цена в ₪: 0 — бесплатно, null — не указана */
+  price: number | null;
   status: ClassStatus;
   cancelReason: string | null;
   style: StyleDto;
@@ -84,7 +86,7 @@ export interface ClassDto {
   myPayment: Payment | null;
 }
 
-export type Payment = 'pass' | 'studio';
+export type Payment = 'pass' | 'studio' | 'free';
 
 export interface AppConfigDto {
   studioName: string;
@@ -185,6 +187,8 @@ export interface ClassInput {
   location?: string | null;
   level?: ClassLevel | null;
   matsProvided?: boolean;
+  /** Цена в ₪ (0 — бесплатно, null — не указывать) */
+  price?: number | null;
   /** Языки ведения занятия; по умолчанию ['en'] */
   languages?: Lang[];
   /** Сразу опубликовать анонс нового занятия в топик анонсов */
@@ -332,4 +336,5 @@ export interface MembershipInput {
 
 export type AttendeePayment =
   | { kind: 'pass'; membershipId: number; left: number | null; expiresOn: string }
-  | { kind: 'studio' };
+  | { kind: 'studio' }
+  | { kind: 'free' };

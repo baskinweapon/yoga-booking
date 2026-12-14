@@ -42,6 +42,7 @@ const ClassBody = z.object({
   location: optionalText(120),
   level: z.enum(['all', 'beginner', 'intermediate', 'advanced']).nullish().transform((v) => v ?? null),
   matsProvided: z.boolean().default(true),
+  price: z.number().int('Price in whole shekels').min(0).max(5000).nullish().transform((v) => v ?? null),
   languages: z
     .array(z.enum(LANGS))
     .min(1, 'Pick at least one language')

@@ -348,7 +348,7 @@ function HistoryBadges({ a }: { a: AttendeeDto }) {
     items.push({
       text: a.payment.left === null ? tp('badgePassUnlimited') : tp('badgePass', { left: tp('badgeLeft', { n: a.payment.left }) }),
     });
-  } else items.push({ text: tp('badgeStudio'), warn: true });
+  } else if (a.payment.kind === 'studio') items.push({ text: tp('badgeStudio'), warn: true });
   if (a.confirmed && !a.attendance) items.push({ text: t('confirmed') });
   if (a.fromWaitlist) items.push({ text: t('fromWaitlist') });
   if (a.noShows90 > 0) items.push({ text: t('noShows90', { n: a.noShows90 }), warn: true });

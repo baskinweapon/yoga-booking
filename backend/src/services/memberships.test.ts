@@ -157,3 +157,28 @@ test('validation and student search', () => {
   assert.ok(pass.searchStudents(`Student${s.id}`).some((x) => x.id === s.id));
   assert.equal(pass.searchStudents('').length > 0, true);
 });
+
+test('free classes never use a pass; making a class free gives the class back', () => {
+  const s = newStudent();
+  const { membership: m } = pass.createMembership(
+    { userId: s.id, kind: 'pack', totalClasses: 5, startsOn: TODAY, expiresOn: addDays(TODAY, 30) },
+    admin.id,
+    NOW,
+  );
+  const free = db.update(schema.classes).set({ price: 0 }).where(eq(schema.classes.id, makeClass(24).id)).returning().get();
+  assert.equal(bookingsSvc.bookClass(s.id, free!.id, NOW).membershipId, null);
+  assert.equal(getClassDto(free!.id, s.id).myPayment, 'free');
+  assert.equal(getClassDto(free!.id, s.id).price, 0);
+  assert.deepEqual(classesSvc.listAttendees(free!.id, adminActor, NOW)[0]!.payment, { kind: 'free' });
+  assert.equal(left(m.id).left, 5);
+
+  // платное занятие → учитель делает его бесплатным → занятие возвращается на абонемент
+  const paid = makeClass(30);
+  bookingsSvc.bookClass(s.id, paid.id, NOW);
+  assert.equal(left(m.id).left, 4);
+  db.transaction((tx) => pass.syncClassPayments(tx, paid.id, 0, paid.startsAt, NOW));
+  assert.equal(left(m.id).left, 5);
+  // и обратно платное — снова списывается
+  db.transaction((tx) => pass.syncClassPayments(tx, paid.id, 60, paid.startsAt, NOW));
+  assert.equal(left(m.id).left, 4);
+});

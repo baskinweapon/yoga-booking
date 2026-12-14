@@ -77,6 +77,8 @@ export interface ClassInfo {
   notes?: string | null;
   /** Языки, на которых ведётся занятие */
   languages?: Lang[] | null;
+  /** Цена в ₪: 0 — бесплатно, null — не указана */
+  price?: number | null;
 }
 
 export function loadClassInfo(classId: number): ClassInfo | undefined {
@@ -99,6 +101,7 @@ export function loadClassInfo(classId: number): ClassInfo | undefined {
     address: row.l?.address ?? null,
     notes: row.l?.notes ?? null,
     languages: row.c.languages,
+    price: row.c.price,
   };
 }
 
@@ -130,6 +133,7 @@ export function classBlock(info: ClassInfo, lang: Lang = 'en', opts: { compactLa
     const langs = langLine(info.languages);
     if (langs) lines.push(langs);
   }
+  if (info.price != null) lines.push(m.block.price(info.price));
   if (info.notes) lines.push(`<i>${escapeHtml(info.notes)}</i>`);
   return lines.join('\n');
 }

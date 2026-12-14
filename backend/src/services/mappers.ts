@@ -58,7 +58,8 @@ export const toClassDto = (r: ClassRow): ClassDto => ({
   myWaitlistPosition: r.pos > 0 ? r.pos : null,
   seriesId: r.c.seriesId,
   languages: r.c.languages,
-  myPayment: r.mine ? (r.paid ? 'pass' : 'studio') : null,
+  price: r.c.price,
+  myPayment: r.mine ? (r.c.price === 0 ? 'free' : r.paid ? 'pass' : 'studio') : null,
 });
 
 /** Кол-во активных записей на занятие (коррелированный подзапрос). */

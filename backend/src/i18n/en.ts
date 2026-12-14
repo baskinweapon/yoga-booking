@@ -34,6 +34,7 @@ export const en: Messages = {
   block: {
     duration: (min) => `${min} min`,
     withTeacher: (teacher) => `with ${teacher}`,
+    price: (ils) => (ils === 0 ? '🎁 <b>Free class</b>' : `💳 ₪${ils}`),
   },
 
   dm: {

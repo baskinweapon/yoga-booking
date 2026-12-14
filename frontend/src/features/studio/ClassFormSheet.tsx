@@ -7,6 +7,7 @@ import { useSaveClass, useStyles, useTeachers } from '../../api/hooks';
 import { useNav } from '../../app/nav';
 import { Chip } from '../../components/ui/Chip';
 import { Field, inputCls, Segmented, Stepper, Toggle } from '../../components/ui/Form';
+import { lastClassPrice, parsePrice, PriceField, rememberClassPrice, type PriceMode } from '../pricing/PriceField';
 import { PrimaryAction } from '../../components/ui/PrimaryAction';
 import { Sheet } from '../../components/ui/Sheet';
 import { useToast } from '../../components/ui/Toast';
@@ -83,6 +84,10 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
   const [title, setTitle] = useState(initial?.title ?? '');
   const [level, setLevel] = useState<ClassLevel>(initial?.level ?? 'all');
   const [matsProvided, setMats] = useState(initial?.matsProvided ?? true);
+  const [priceMode, setPriceMode] = useState<PriceMode>(initial?.price === 0 ? 'free' : 'paid');
+  const [priceText, setPriceText] = useState(initial ? (initial.price ? String(initial.price) : '') : lastClassPrice());
+  const price = priceMode === 'free' ? 0 : parsePrice(priceText);
+  const [triedSubmit, setTriedSubmit] = useState(false);
   const [languages, setLanguages] = useState<Lang[]>(initial?.languages ?? lastClassLanguages());
   const [description, setDescription] = useState(initial?.description ?? '');
   const [announce, setAnnounce] = useState(true);
@@ -121,9 +126,11 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
     /^\d{4}-\d{2}-\d{2}$/.test(date) &&
     /^\d{2}:\d{2}$/.test(time) &&
     languages.length > 0 &&
+    price !== null &&
     !seriesError;
 
   const submit = () => {
+    setTriedSubmit(true);
     if (!valid) {
       haptic.error();
       toast(seriesError ?? (pickTeacher ? t('chooseStyleTeacher') : t('chooseStyle')), 'error');
@@ -141,6 +148,7 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
       description: description.trim() || null,
       level,
       matsProvided,
+      price,
       languages: LANGS.filter((l) => languages.includes(l)),
       announce: !classId && announce,
       repeat: isNew && repeat ? { weekdays: [...repeatDays].sort(), until } : null,
@@ -151,6 +159,7 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
         onSuccess: (res) => {
           haptic.success();
           rememberClassLanguages(languages);
+          rememberClassPrice(price);
           if (classId) toast(t('changesSaved'), 'success');
           else if (res.seriesCount) {
             const added = t('seriesAdded', { n: res.seriesCount });
@@ -347,6 +356,14 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
         <Field label={t('level')}>
           <Segmented group="class-level" options={LEVELS} value={level} onChange={setLevel} />
         </Field>
+
+        <PriceField
+          mode={priceMode}
+          onMode={setPriceMode}
+          amount={priceText}
+          onAmount={setPriceText}
+          showError={triedSubmit && priceMode === 'paid' && price === null}
+        />
 
         <Toggle checked={matsProvided} onChange={setMats} label={t('matsProvided')} />
 

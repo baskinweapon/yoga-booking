@@ -152,7 +152,8 @@ export function buildWeeklyAnnouncement(weekStart: string): WeeklyAnnouncement {
       location: r.l?.name ?? r.c.location,
       mapsUrl: r.l ? mapsHref(r.l) : null,
     });
-    const tail = [place, langTag(r.c.languages), spotsLabel(r.c.capacity - r.booked)].filter(Boolean).join(' · ');
+    const price = r.c.price === 0 ? '🎁 Free' : r.c.price != null ? `₪${r.c.price}` : null;
+    const tail = [place, price, langTag(r.c.languages), spotsLabel(r.c.capacity - r.booked)].filter(Boolean).join(' · ');
     byDay.set(day, [...(byDay.get(day) ?? []), `${head}\n        ${tail}`]);
   }
 

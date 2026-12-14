@@ -12,6 +12,7 @@ import { common } from '../../i18n/common';
 import { useT } from '../../i18n/core';
 import { scheduleMsgs } from './messages';
 import { passMsgs } from '../passes/messages';
+import { FreeBadge, PriceLabel } from '../pricing/PriceTag';
 import { addToGoogle, downloadIcs } from '../../lib/calendar';
 
 interface Props {
@@ -59,7 +60,8 @@ export function ClassCard({
       transition={layoutSpring}
       style={{ borderRadius: 24 }}
       className={[
-        'relative overflow-hidden bg-card shadow-soft ring-1 ring-line/60',
+        'relative overflow-hidden bg-card shadow-soft ring-1',
+        cls.price === 0 && !cancelled ? 'free-card ring-sage/35' : 'ring-line/60',
         started && !cancelled ? 'opacity-60' : '',
       ].join(' ')}
     >
@@ -81,6 +83,7 @@ export function ClassCard({
             {timeOf(cls.startsAt, tz)}
           </span>
           <span className="mt-1.5 text-[11.5px] text-muted tabular-nums">{tc('minutes', { n: cls.durationMin })}</span>
+          {cls.price ? <PriceLabel price={cls.price} /> : null}
         </div>
 
         {/* цветная «нить» направления */}
@@ -97,6 +100,7 @@ export function ClassCard({
                 {tc('withTeacher', { name: cls.teacher.name })}
                 {cls.title ? ` · ${cls.style.name}` : ''}
               </p>
+              {cls.price === 0 && !cancelled && <FreeBadge />}
             </div>
             <motion.span
               animate={{ rotate: expanded ? 180 : 0 }}
@@ -267,7 +271,7 @@ function MyBookingExtras({ cls }: { cls: ClassDto }) {
   const btn = 'flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-bg px-3 py-2.5 text-[12.5px] font-bold text-ink/80 ring-1 ring-line';
   return (
     <div className="space-y-2.5">
-      {cls.myPayment && (
+      {cls.myPayment && cls.myPayment !== 'free' && (
         <p
           className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-semibold ${cls.myPayment === 'pass' ? 'bg-sage-soft text-sage' : 'bg-clay-soft text-clay'}`}
         >

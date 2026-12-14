@@ -40,6 +40,8 @@ export interface Messages {
   block: {
     duration: (min: number) => string;
     withTeacher: (teacherHtml: string) => string;
+    /** 0 — бесплатно */
+    price: (ils: number) => string;
   };
 
   /** Личные сообщения (notify.ts). block — уже готовый HTML блока занятия. */

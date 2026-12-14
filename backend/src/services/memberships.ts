@@ -60,7 +60,8 @@ function toDto(m: Membership, used: number, today: string): MembershipDto {
  * Абонемент для новой записи на занятие (или null — оплата в студии).
  * Вызывается внутри транзакции записи — до вставки самой записи.
  */
-export function pickMembership(tx: Db, userId: number, startsAt: Date): number | null {
+export function pickMembership(tx: Db, userId: number, startsAt: Date, price: number | null = null): number | null {
+  if (price === 0) return null; // бесплатное занятие — абонемент не тратим
   const day = classDay(startsAt);
   const rows = tx
     .select({ m: memberships, used: usedSql })
@@ -87,7 +88,7 @@ export function pickMembership(tx: Db, userId: number, startsAt: Date): number |
  */
 function applyToUnpaidBookings(tx: Db, userId: number, now: number): number {
   const unpaid = tx
-    .select({ id: bookings.id, startsAt: classes.startsAt })
+    .select({ id: bookings.id, startsAt: classes.startsAt, price: classes.price })
     .from(bookings)
     .innerJoin(classes, eq(bookings.classId, classes.id))
     .where(
@@ -103,7 +104,7 @@ function applyToUnpaidBookings(tx: Db, userId: number, now: number): number {
     .all();
   let applied = 0;
   for (const b of unpaid) {
-    const membershipId = pickMembership(tx, userId, b.startsAt);
+    const membershipId = pickMembership(tx, userId, b.startsAt, b.price);
     if (!membershipId) continue;
     tx.update(bookings).set({ membershipId }).where(eq(bookings.id, b.id)).run();
     applied++;
@@ -243,7 +244,12 @@ export function searchStudents(q: string, limit = 30): StudentDto[] {
 }
 
 /** Оплата записей для списка записавшихся: сколько останется на абонементе. */
-export function paymentsFor(bookingRows: { bookingId: number; membershipId: number | null }[], now = Date.now()): Map<number, AttendeePayment> {
+export function paymentsFor(
+  bookingRows: { bookingId: number; membershipId: number | null }[],
+  now = Date.now(),
+  free = false,
+): Map<number, AttendeePayment> {
+  if (free) return new Map(bookingRows.map((b) => [b.bookingId, { kind: 'free' } as const]));
   const ids = [...new Set(bookingRows.map((b) => b.membershipId).filter((x): x is number => x !== null))];
   const today = todayLocal(config.STUDIO_TZ, new Date(now));
   const byId = new Map(
@@ -262,4 +268,21 @@ export function paymentsFor(bookingRows: { bookingId: number; membershipId: numb
     out.set(b.bookingId, m ? { kind: 'pass', membershipId: m.id, left: m.left, expiresOn: m.expiresOn } : { kind: 'studio' });
   }
   return out;
+}
+
+/**
+ * Учитель поменял цену занятия: бесплатное — снимаем списания с абонементов (занятия вернутся);
+ * снова платное — пробуем оплатить абонементом записи «в студии». Только для будущего занятия.
+ */
+export function syncClassPayments(tx: Db, classId: number, price: number | null, startsAt: Date, now = Date.now()): void {
+  if (startsAt.getTime() <= now) return;
+  const active = tx
+    .select({ id: bookings.id, userId: bookings.userId, membershipId: bookings.membershipId })
+    .from(bookings)
+    .where(and(eq(bookings.classId, classId), eq(bookings.status, 'active')))
+    .all();
+  for (const b of active) {
+    const membershipId = price === 0 ? null : (b.membershipId ?? pickMembership(tx, b.userId, startsAt, price));
+    if (membershipId !== b.membershipId) tx.update(bookings).set({ membershipId }).where(eq(bookings.id, b.id)).run();
+  }
 }

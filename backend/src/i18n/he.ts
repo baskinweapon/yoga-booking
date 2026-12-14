@@ -35,6 +35,7 @@ export const he: Messages = {
   block: {
     duration: (min) => `${min} דק׳`,
     withTeacher: (teacher) => `עם ${teacher}`,
+    price: (ils) => (ils === 0 ? '🎁 <b>שיעור חינם</b>' : `💳 ₪${ils}`),
   },
 
   dm: {

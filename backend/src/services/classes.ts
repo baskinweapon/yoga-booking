@@ -5,7 +5,7 @@ import { db } from '../db/client.js';
 import { bookings, classes, locations, styles, teachers, users, type YogaClass } from '../db/schema.js';
 import { AppError, notFound, validation } from '../lib/errors.js';
 import { randomUUID } from 'node:crypto';
-import { paymentsFor } from './memberships.js';
+import { paymentsFor, syncClassPayments } from './memberships.js';
 import { addDays, weekday, zonedToUtc } from '../lib/time.js';
 import type { Actor } from '../middleware/auth.js';
 import { selectClassRows, toClassDto, toStyleDto, toTeacherDto } from './mappers.js';
@@ -24,6 +24,7 @@ export interface ClassFields {
   location: string | null;
   level: ClassLevel | null;
   matsProvided: boolean;
+  price: number | null;
   languages: Lang[];
 }
 
@@ -265,6 +266,7 @@ export function updateClass(classId: number, input: ClassFields, actor: Actor): 
 
     const { startsAtLocal: _ignored, ...rest } = input;
     tx.update(classes).set({ ...rest, teacherId, startsAt }).where(eq(classes.id, classId)).run();
+    if (current.price !== input.price) syncClassPayments(tx, classId, input.price, startsAt);
 
     if (!timeChanged) return [];
     // Новое время — напоминание нужно отправить заново.
@@ -325,7 +327,7 @@ export function deleteOrCancelClass(
 const HISTORY_MS = 90 * 86_400_000;
 
 export function listAttendees(classId: number, actor: Actor, now = Date.now()): AttendeeDto[] {
-  assertCanManage(classId, actor);
+  const cls = assertCanManage(classId, actor);
   const since = now - HISTORY_MS;
   const rows = db
     .select({
@@ -348,7 +350,7 @@ export function listAttendees(classId: number, actor: Actor, now = Date.now()): 
     .where(and(eq(bookings.classId, classId), eq(bookings.status, 'active')))
     .orderBy(asc(bookings.createdAt))
     .all();
-  const payments = paymentsFor(rows, now);
+  const payments = paymentsFor(rows, now, cls.price === 0);
   return rows.map(({ confirmedAt, membershipId: _m, ...r }) => ({
     ...r,
     confirmed: confirmedAt !== null,

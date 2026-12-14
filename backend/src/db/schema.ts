@@ -125,6 +125,8 @@ export const classes = sqliteTable(
     level: text('level', { enum: ['all', 'beginner', 'intermediate', 'advanced'] }),
     /** Студия даёт коврики и пропсы */
     matsProvided: integer('mats_provided', { mode: 'boolean' }).notNull().default(true),
+    /** Цена в ₪ (целые шекели): 0 — бесплатно (абонемент не списывается), null — не указана */
+    price: integer('price'),
     status: text('status', { enum: ['scheduled', 'cancelled'] })
       .notNull()
       .default('scheduled'),

@@ -43,6 +43,7 @@ export const ru: Messages = {
   block: {
     duration: (min) => `${min} мин`,
     withTeacher: (teacher) => `ведёт ${teacher}`,
+    price: (ils) => (ils === 0 ? '🎁 <b>Бесплатное занятие</b>' : `💳 ₪${ils}`),
   },
 
   dm: {
