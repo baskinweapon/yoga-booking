@@ -36,6 +36,13 @@
       "when": 1797237102625,
       "tag": "0004_waitlist_attendance",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797238087303,
+      "tag": "0005_class_series",
+      "breakpoints": true
     }
   ]
 }

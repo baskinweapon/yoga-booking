@@ -54,6 +54,7 @@ export const toClassDto = (r: ClassRow): ClassDto => ({
   isOwn: r.own === 1,
   waitlistCount: r.wl,
   myWaitlistPosition: r.pos > 0 ? r.pos : null,
+  seriesId: r.c.seriesId,
 });
 
 /** Кол-во активных записей на занятие (коррелированный подзапрос). */

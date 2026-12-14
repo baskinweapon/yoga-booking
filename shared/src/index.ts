@@ -73,6 +73,8 @@ export interface ClassDto {
   waitlistCount: number;
   /** Моё место в листе ожидания (1 — следующий), null — не в очереди */
   myWaitlistPosition: number | null;
+  /** Занятие из серии повторяющихся */
+  seriesId: string | null;
 }
 
 export interface AppConfigDto {
@@ -170,6 +172,14 @@ export interface ClassInput {
   matsProvided?: boolean;
   /** Сразу опубликовать анонс нового занятия в топик анонсов */
   announce?: boolean;
+  /** Только при создании: повторять по дням недели (0 = вс … 6 = сб) до даты включительно */
+  repeat?: RepeatInput | null;
+}
+
+export interface RepeatInput {
+  weekdays: number[];
+  /** 'YYYY-MM-DD', время студии */
+  until: string;
 }
 
 export interface SaveClassResult {
@@ -177,6 +187,8 @@ export interface SaveClassResult {
   /** null — анонс не запрашивали */
   announced: boolean | null;
   announceError?: string;
+  /** Создана серия: сколько занятий (class — первое из них) */
+  seriesCount?: number;
 }
 
 /* ---------- Team & invites (admin) ---------- */
@@ -209,6 +221,8 @@ export interface DeleteClassResult {
   /** true — удалено физически (не было записей); false — переведено в «отменено» и записавшиеся уведомлены */
   deleted: boolean;
   notified: number;
+  /** Отмена серии: сколько занятий затронуто (удалено + отменено) */
+  classes?: number;
 }
 
 export type AsanaLevel = 'beginner' | 'intermediate' | 'advanced';

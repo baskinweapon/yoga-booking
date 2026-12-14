@@ -8,13 +8,15 @@ import { z } from 'zod';
 import { GroupNotConfiguredError } from '../bot/group.js';
 import { notifyClassCancelled, notifyClassRescheduled } from '../bot/notify.js';
 import { validation } from '../lib/errors.js';
-import { isLocalDateTime } from '../lib/time.js';
+import { isLocalDate, isLocalDateTime } from '../lib/time.js';
 import { removeUpload, saveImage } from '../lib/uploads.js';
 import { requireStaff } from '../middleware/auth.js';
 import { assertCanManageAsana, createAsana, deleteAsana, getAsana, publishAsana, toAsanaDto } from '../services/asanas.js';
 import { announceNewClass } from '../services/classAnnounce.js';
 import {
+  cancelSeriesFrom,
   createClass,
+  createClassSeries,
   deleteOrCancelClass,
   getClassDto,
   listAttendees,
@@ -40,9 +42,22 @@ const ClassBody = z.object({
   level: z.enum(['all', 'beginner', 'intermediate', 'advanced']).nullish().transform((v) => v ?? null),
   matsProvided: z.boolean().default(true),
   announce: z.boolean().default(false),
+  /** Только при создании: серия повторяющихся занятий */
+  repeat: z
+    .object({
+      weekdays: z.array(z.number().int().min(0).max(6)).min(1, 'Pick at least one day').max(7),
+      until: z.string().refine(isLocalDate, 'until must be YYYY-MM-DD'),
+    })
+    .nullish(),
 });
 
-const CancelBody = z.object({ reason: optionalText(300) }).optional();
+const CancelBody = z
+  .object({
+    reason: optionalText(300),
+    /** Отменить и все следующие занятия этой серии */
+    series: z.boolean().default(false),
+  })
+  .optional();
 
 const StudioClassesQuery = z.object({ scope: z.enum(['mine', 'all']).default('mine') });
 
@@ -107,22 +122,26 @@ export const studioRoutes: FastifyPluginAsync = async (studio) => {
   });
 
   studio.post('/classes', async (req, reply): Promise<SaveClassResult> => {
-    const { announce, ...body } = ClassBody.parse(req.body);
-    const dto = createClass(body, req.actor);
+    const { announce, repeat, ...body } = ClassBody.parse(req.body);
+    // Серия: анонсируется только первое занятие — остальные попадут в субботний анонс недели
+    const { dto, seriesCount } = repeat
+      ? (({ first, count }) => ({ dto: first, seriesCount: count }))(createClassSeries(body, repeat, req.actor))
+      : { dto: createClass(body, req.actor), seriesCount: undefined };
     reply.status(201);
-    if (!announce) return { class: dto, announced: null };
+    const base = { class: dto, ...(seriesCount ? { seriesCount } : {}) };
+    if (!announce) return { ...base, announced: null };
     try {
       await announceNewClass(dto.id, dto.freeSpots);
-      return { class: dto, announced: true };
+      return { ...base, announced: true };
     } catch (err) {
       if (!(err instanceof GroupNotConfiguredError)) req.log.error({ err }, 'new class announcement failed');
-      return { class: dto, announced: false, announceError: announceErrorText(err) };
+      return { ...base, announced: false, announceError: announceErrorText(err) };
     }
   });
 
   studio.patch('/classes/:id', async (req): Promise<SaveClassResult> => {
     const { id } = IdParams.parse(req.params);
-    const { announce: _ignored, ...body } = ClassBody.parse(req.body);
+    const { announce: _ignored, repeat: _noRepeat, ...body } = ClassBody.parse(req.body);
     const { rescheduledUserIds } = updateClass(id, body, req.actor);
     if (rescheduledUserIds.length) background(notifyClassRescheduled(id, rescheduledUserIds), req.log);
     // Вместимость могли увеличить — новые места достаются очереди.
@@ -134,6 +153,12 @@ export const studioRoutes: FastifyPluginAsync = async (studio) => {
   studio.delete('/classes/:id', async (req) => {
     const { id } = IdParams.parse(req.params);
     const body = CancelBody.parse(req.body ?? undefined);
+    if (body?.series) {
+      const r = cancelSeriesFrom(id, body.reason ?? null, req.actor);
+      for (const n of r.notify) background(notifyClassCancelled(n.classId, n.userIds), req.log);
+      const notified = r.notify.reduce((sum, n) => sum + n.userIds.length, 0);
+      return { deleted: r.cancelled === 0, notified, classes: r.deleted + r.cancelled };
+    }
     const { notifyUserIds, ...result } = deleteOrCancelClass(id, body?.reason ?? null, req.actor);
     if (notifyUserIds.length) background(notifyClassCancelled(id, notifyUserIds), req.log);
     return result;

@@ -27,6 +27,8 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
   const markAll = useMarkAllAttended(initial.id);
   const [confirming, setConfirming] = useState(false);
   const [reason, setReason] = useState('');
+  /** Для серии: отменить и все следующие занятия */
+  const [wholeSeries, setWholeSeries] = useState(false);
 
   const n = q.data?.length ?? 0;
   const cancelled = cls.status === 'cancelled';
@@ -54,16 +56,25 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
   };
 
   const onDelete = async () => {
-    const msg = cls.bookedCount > 0
+    const msg = wholeSeries
+      ? 'Cancel this class and every later class in the series? Anyone booked will be notified.'
+      : cls.bookedCount > 0
       ? `Cancel this class? ${count(cls.bookedCount, 'person', 'people')} will be notified.`
       : 'Remove this class from the schedule?';
     if (!(await confirmDialog(msg))) return;
     remove.mutate(
-      { id: cls.id, reason: reason.trim() || undefined },
+      { id: cls.id, reason: reason.trim() || undefined, series: wholeSeries },
       {
         onSuccess: (r) => {
           haptic.success();
-          toast(r.deleted ? 'Class removed' : `Class cancelled · ${count(r.notified, 'person', 'people')} notified`, 'success');
+          toast(
+            r.classes !== undefined
+              ? `${count(r.classes, 'class', 'classes')} cancelled${r.notified ? ` · ${count(r.notified, 'person', 'people')} notified` : ''}`
+              : r.deleted
+                ? 'Class removed'
+                : `Class cancelled · ${count(r.notified, 'person', 'people')} notified`,
+            'success',
+          );
           back();
         },
         onError: (e) => {
@@ -87,6 +98,7 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
           <p className="mt-0.5 text-sm text-muted">
             with {cls.teacher.name}
             {cls.location ? ` · ${cls.location}` : ''}
+            {cls.seriesId ? ' · repeats weekly' : ''}
           </p>
         </div>
       }
@@ -146,12 +158,35 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
               className="overflow-hidden"
             >
               <div className="space-y-2 rounded-[24px] bg-clay-soft/60 p-4 text-sm">
+                {cls.seriesId && (
+                  <div className="grid grid-cols-2 gap-1 rounded-2xl bg-card p-1 ring-1 ring-line">
+                    {[
+                      { v: false, label: 'Only this class' },
+                      { v: true, label: 'This & following' },
+                    ].map((o) => (
+                      <button
+                        key={o.label}
+                        type="button"
+                        aria-pressed={wholeSeries === o.v}
+                        onClick={() => {
+                          haptic.select();
+                          setWholeSeries(o.v);
+                        }}
+                        className={`rounded-xl py-2 text-xs font-bold transition-colors ${wholeSeries === o.v ? 'bg-clay text-white' : 'text-ink/70'}`}
+                      >
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <p className="text-ink/80">
-                  {cls.bookedCount > 0
+                  {wholeSeries
+                    ? 'Every later class in this weekly series goes too. Classes with bookings are cancelled and students get a message; empty ones are removed.'
+                    : cls.bookedCount > 0
                     ? 'This class has bookings, so it will be cancelled (not deleted) and everyone booked will get a message from the bot.'
                     : 'No one is booked yet — the class will be removed from the schedule.'}
                 </p>
-                {cls.bookedCount > 0 && (
+                {(cls.bookedCount > 0 || wholeSeries) && (
                   <input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} placeholder="A note for students (optional)" className={inputCls} />
                 )}
                 <button
@@ -160,7 +195,7 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
                   onClick={() => void onDelete()}
                   className="w-full rounded-2xl bg-clay py-3 font-bold text-white disabled:opacity-50"
                 >
-                  {cls.bookedCount > 0 ? 'Cancel & notify students' : 'Delete class'}
+                  {wholeSeries ? 'Cancel the rest of the series' : cls.bookedCount > 0 ? 'Cancel & notify students' : 'Delete class'}
                 </button>
               </div>
             </motion.div>

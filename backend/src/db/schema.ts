@@ -124,6 +124,8 @@ export const classes = sqliteTable(
       .notNull()
       .default('scheduled'),
     cancelReason: text('cancel_reason'),
+    /** Серия повторяющихся занятий (одна форма «повторять по вторникам и четвергам») */
+    seriesId: text('series_id'),
     createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -133,6 +135,7 @@ export const classes = sqliteTable(
     index('classes_style_starts_idx').on(t.styleId, t.startsAt),
     index('classes_teacher_starts_idx').on(t.teacherId, t.startsAt),
     index('classes_created_by_idx').on(t.createdBy),
+    index('classes_series_starts_idx').on(t.seriesId, t.startsAt),
     check('classes_capacity_positive', sql`${t.capacity} > 0`),
     check('classes_duration_positive', sql`${t.durationMin} > 0`),
   ],

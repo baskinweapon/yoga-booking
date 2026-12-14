@@ -8,7 +8,7 @@ import { Field, inputCls, Segmented, Stepper, Toggle } from '../../components/ui
 import { PrimaryAction } from '../../components/ui/PrimaryAction';
 import { Sheet } from '../../components/ui/Sheet';
 import { useToast } from '../../components/ui/Toast';
-import { addDays, toLocalInput, todayKey } from '../../lib/dates';
+import { addDays, count, toLocalInput, todayKey } from '../../lib/dates';
 import { haptic } from '../../lib/telegram';
 import { LocationPicker } from './LocationPicker';
 
@@ -22,6 +22,27 @@ interface Props {
 }
 
 const DURATIONS = [60, 75, 90];
+/** Неделя в Израиле начинается с воскресенья; 0 = Sun … 6 = Sat */
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** Как на сервере (services/classes.ts) */
+const SERIES_MAX_DAYS = 120;
+const SERIES_MAX_CLASSES = 60;
+
+/** 'Tue 15 Dec' */
+const shortDay = (d: string) =>
+  new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
+
+const weekdayOf = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay();
+
+/** Даты серии — тот же расчёт, что на сервере: первое занятие + отмеченные дни до until. */
+function seriesDates(first: string, weekdays: number[], until: string): string[] {
+  const out: string[] = [];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(first) || !/^\d{4}-\d{2}-\d{2}$/.test(until)) return out;
+  for (let d = first; d <= until && out.length <= SERIES_MAX_CLASSES; d = addDays(d, 1)) {
+    if (d === first || weekdays.includes(weekdayOf(d))) out.push(d);
+  }
+  return out;
+}
 const LEVELS: { value: ClassLevel; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'beginner', label: 'Beginner' },
@@ -54,6 +75,31 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
   const [matsProvided, setMats] = useState(initial?.matsProvided ?? true);
   const [description, setDescription] = useState(initial?.description ?? '');
   const [announce, setAnnounce] = useState(true);
+  const [repeat, setRepeat] = useState(false);
+  const [repeatDays, setRepeatDays] = useState<number[]>(() => [weekdayOf(start.date)]);
+  const [until, setUntil] = useState(() => addDays(start.date, 7 * 8 - 1));
+
+  const isNew = !classId;
+  const dates = isNew && repeat ? seriesDates(date, repeatDays, until) : [];
+  const seriesError = !isNew || !repeat
+    ? null
+    : repeatDays.length === 0
+      ? 'Pick at least one day'
+      : until < date
+        ? '"Repeat until" must be after the first class'
+        : until > addDays(date, SERIES_MAX_DAYS)
+          ? 'A series can run for up to 4 months at a time'
+          : dates.length > SERIES_MAX_CLASSES
+            ? `Up to ${SERIES_MAX_CLASSES} classes per series`
+            : null;
+
+  /** Сменили дату первого занятия — подставить её день недели, если дней ещё не выбирали вручную. */
+  const changeDate = (d: string) => {
+    if (repeatDays.length === 1 && /^\d{4}-\d{2}-\d{2}$/.test(date) && repeatDays[0] === weekdayOf(date) && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
+      setRepeatDays([weekdayOf(d)]);
+    }
+    setDate(d);
+  };
 
   const pickTeacher = me.isAdmin;
   const durations = DURATIONS.includes(durationMin) ? DURATIONS : [...DURATIONS, durationMin].sort((a, b) => a - b);
@@ -62,12 +108,13 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
     styleId !== null &&
     (!pickTeacher || teacherId !== null) &&
     /^\d{4}-\d{2}-\d{2}$/.test(date) &&
-    /^\d{2}:\d{2}$/.test(time);
+    /^\d{2}:\d{2}$/.test(time) &&
+    !seriesError;
 
   const submit = () => {
     if (!valid) {
       haptic.error();
-      toast(pickTeacher ? 'Please choose a style and a teacher' : 'Please choose a style', 'error');
+      toast(seriesError ?? (pickTeacher ? 'Please choose a style and a teacher' : 'Please choose a style'), 'error');
       return;
     }
     const input: ClassInput = {
@@ -83,6 +130,7 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
       level,
       matsProvided,
       announce: !classId && announce,
+      repeat: isNew && repeat ? { weekdays: [...repeatDays].sort(), until } : null,
     };
     save.mutate(
       { id: classId, input },
@@ -90,7 +138,12 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
         onSuccess: (res) => {
           haptic.success();
           if (classId) toast('Changes saved', 'success');
-          else if (res.announced) toast('Class added & announced in the group ✨', 'success');
+          else if (res.seriesCount) {
+            const added = `${count(res.seriesCount, 'class', 'classes')} added`;
+            if (res.announced) toast(`${added} · first one announced ✨`, 'success');
+            else if (res.announced === false) toast(res.announceError ?? `${added}, but not announced`, 'error');
+            else toast(`${added} to the schedule`, 'success');
+          } else if (res.announced) toast('Class added & announced in the group ✨', 'success');
           else if (res.announced === false) toast(res.announceError ?? 'Class added, but not announced', 'error');
           else toast('Class added to the schedule', 'success');
           back();
@@ -115,7 +168,8 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
       }
       footer={
         isTop ? (
-          <PrimaryAction text={classId ? 'Save Changes' : 'Create Class'} onClick={submit} loading={save.isPending} disabled={!valid} />
+          <PrimaryAction
+            text={classId ? 'Save Changes' : repeat && dates.length > 1 && !seriesError ? `Create ${dates.length} Classes` : 'Create Class'} onClick={submit} loading={save.isPending} disabled={!valid} />
         ) : undefined
       }
     >
@@ -165,13 +219,57 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
 
         <div className="grid grid-cols-[1.4fr_1fr] gap-3">
           <Field label="Date">
-            <input type="date" value={date} min={todayKey(tz)} onChange={(e) => setDate(e.target.value)} className={inputCls} />
+            <input type="date" value={date} min={todayKey(tz)} onChange={(e) => changeDate(e.target.value)} className={inputCls} />
           </Field>
           <Field label="Start">
             <input type="time" value={time} step={300} onChange={(e) => setTime(e.target.value)} className={inputCls} />
           </Field>
         </div>
         <p className="-mt-4 text-xs text-muted">Studio time ({tz})</p>
+
+        {isNew && (
+          <div className="-mt-1 space-y-3 rounded-[24px] bg-bg p-4 ring-1 ring-line/70">
+            <Toggle checked={repeat} onChange={setRepeat} label="Repeat weekly" />
+            {repeat && (
+              <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="space-y-3">
+                <div className="grid grid-cols-7 gap-1">
+                  {WEEKDAYS.map((name, i) => {
+                    const on = repeatDays.includes(i);
+                    return (
+                      <motion.button
+                        key={name}
+                        type="button"
+                        aria-pressed={on}
+                        whileTap={{ scale: 0.9 }}
+                        onClick={() => {
+                          haptic.select();
+                          setRepeatDays((ds) => (on ? ds.filter((x) => x !== i) : [...ds, i]));
+                        }}
+                        className={`rounded-xl py-2 text-[12px] font-bold ring-1 transition-colors ${on ? 'bg-ink text-bg ring-ink' : 'bg-card text-muted ring-line'}`}
+                      >
+                        {name}
+                      </motion.button>
+                    );
+                  })}
+                </div>
+                <Field label="Repeat until">
+                  <input
+                    type="date"
+                    value={until}
+                    min={date}
+                    max={addDays(date, SERIES_MAX_DAYS)}
+                    onChange={(e) => setUntil(e.target.value)}
+                    className={inputCls}
+                  />
+                </Field>
+                <p className={`text-xs ${seriesError ? 'font-semibold text-clay' : 'text-muted'}`}>
+                  {seriesError ??
+                    `${count(dates.length, 'class', 'classes')} at ${time} · ${shortDay(dates[0]!)} → ${shortDay(dates[dates.length - 1]!)}. Each one can still be edited or cancelled on its own.`}
+                </p>
+              </motion.div>
+            )}
+          </div>
+        )}
 
         <Field label="Duration">
           <Segmented
@@ -223,7 +321,13 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
           />
         </Field>
 
-        {!classId && <Toggle checked={announce} onChange={setAnnounce} label="Announce the new class in the group" />}
+        {!classId && (
+          <Toggle
+            checked={announce}
+            onChange={setAnnounce}
+            label={repeat ? 'Announce the first class in the group' : 'Announce the new class in the group'}
+          />
+        )}
 
         {classId && initial && initial.bookedCount > 0 && (
           <p className="rounded-2xl bg-sage-soft p-3 text-xs text-ink/80">

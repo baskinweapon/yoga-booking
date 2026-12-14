@@ -4,7 +4,8 @@ import { config } from '../config.js';
 import { db } from '../db/client.js';
 import { bookings, classes, locations, styles, teachers, users, type YogaClass } from '../db/schema.js';
 import { AppError, notFound, validation } from '../lib/errors.js';
-import { addDays, zonedToUtc } from '../lib/time.js';
+import { randomUUID } from 'node:crypto';
+import { addDays, weekday, zonedToUtc } from '../lib/time.js';
 import type { Actor } from '../middleware/auth.js';
 import { selectClassRows, toClassDto, toStyleDto, toTeacherDto } from './mappers.js';
 import { expireWaitlist } from './waitlist.js';
@@ -149,6 +150,90 @@ export function createClass(input: ClassFields, actor: Actor): ClassDto {
     .returning({ id: classes.id })
     .get();
   return getClassDto(created.id, actor.id);
+}
+
+/* ---------------- повторяющиеся занятия ---------------- */
+
+/** Повторять по дням недели (0 = вс … 6 = сб) до даты включительно (время студии). */
+export interface RepeatRule {
+  weekdays: number[];
+  until: string;
+}
+
+/** Серия — не дальше ~4 месяцев и не больше 60 занятий за раз. */
+export const SERIES_MAX_DAYS = 120;
+export const SERIES_MAX_CLASSES = 60;
+
+/**
+ * Даты серии: первое занятие (его выбрали в форме) + все дни из weekdays до until.
+ * Время одно и то же по часам студии — переход на летнее время не сдвигает занятие.
+ */
+export function seriesDates(firstLocal: string, rule: RepeatRule): string[] {
+  const date = firstLocal.slice(0, 10);
+  const time = firstLocal.slice(11);
+  if (rule.until < date) throw validation('"Repeat until" must be after the first class');
+  if (rule.until > addDays(date, SERIES_MAX_DAYS)) throw validation('A series can run for up to 4 months at a time');
+  const days = new Set(rule.weekdays);
+  const out: string[] = [];
+  for (let d = date; d <= rule.until; d = addDays(d, 1)) {
+    if (d === date || days.has(weekday(d))) out.push(`${d}T${time}`);
+  }
+  if (out.length > SERIES_MAX_CLASSES) throw validation(`That's ${out.length} classes — up to ${SERIES_MAX_CLASSES} per series`);
+  return out;
+}
+
+/** Создать серию одной транзакцией. Возвращает первое занятие и сколько создано. */
+export function createClassSeries(input: ClassFields, rule: RepeatRule, actor: Actor): { first: ClassDto; count: number } {
+  const teacherId = resolveTeacherId(input, actor);
+  assertRefs(input.styleId, teacherId, input.locationId);
+  const dates = seriesDates(input.startsAtLocal, rule);
+  const now = Date.now();
+  const startsAts = dates.map((d) => zonedToUtc(d, config.STUDIO_TZ));
+  if (startsAts[0]!.getTime() <= now) throw validation('The class time must be in the future');
+
+  const seriesId = randomUUID();
+  const { startsAtLocal: _ignored, ...rest } = input;
+  const ids = db.transaction((tx) =>
+    startsAts.map(
+      (startsAt) =>
+        tx
+          .insert(classes)
+          .values({ ...rest, teacherId, startsAt, seriesId, createdBy: actor.id })
+          .returning({ id: classes.id })
+          .get().id,
+    ),
+  );
+  return { first: getClassDto(ids[0]!, actor.id), count: ids.length };
+}
+
+/**
+ * Отменить занятие и все следующие в его серии (которыми актёр может управлять).
+ * Каждое — как обычный Cancel Class: без записей удаляется, с записями отменяется.
+ */
+export function cancelSeriesFrom(
+  classId: number,
+  reason: string | null,
+  actor: Actor,
+): { deleted: number; cancelled: number; notify: { classId: number; userIds: number[] }[] } {
+  const cls = assertCanManage(classId, actor);
+  const rows = cls.seriesId
+    ? db
+        .select({ id: classes.id, createdBy: classes.createdBy, teacherId: classes.teacherId })
+        .from(classes)
+        .where(and(eq(classes.seriesId, cls.seriesId), gte(classes.startsAt, cls.startsAt), eq(classes.status, 'scheduled')))
+        .orderBy(asc(classes.startsAt))
+        .all()
+    : [cls];
+  const out = { deleted: 0, cancelled: 0, notify: [] as { classId: number; userIds: number[] }[] };
+  for (const row of rows) {
+    if (!canManageClass(row, actor)) continue;
+    const id = row.id;
+    const r = deleteOrCancelClass(id, reason, actor);
+    if (r.deleted) out.deleted++;
+    else out.cancelled++;
+    if (r.notifyUserIds.length) out.notify.push({ classId: id, userIds: r.notifyUserIds });
+  }
+  return out;
 }
 
 export interface UpdateResult {

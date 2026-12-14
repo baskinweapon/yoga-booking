@@ -254,8 +254,8 @@ export function useSaveClass() {
 export function useDeleteClass() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, reason }: { id: number; reason?: string }) =>
-      api<DeleteClassResult>('DELETE', `/studio/classes/${id}`, reason ? { reason } : undefined),
+    mutationFn: ({ id, reason, series }: { id: number; reason?: string; series?: boolean }) =>
+      api<DeleteClassResult>('DELETE', `/studio/classes/${id}`, reason || series ? { reason, series } : undefined),
     onSuccess: (_r, { id }) => {
       qc.removeQueries({ queryKey: qk.cls(id) });
       void qc.invalidateQueries({ queryKey: ['classes'] });
