@@ -1,5 +1,7 @@
 import type { AsanaLevel, ClassLevel } from '@yoga/shared';
 import { useState } from 'react';
+import { translate, useT } from '../i18n/core';
+import { componentMsgs } from './messages';
 
 /** Фото преподавателя или инициалы на тёплом фоне. */
 export function Avatar({ name, src, size = 40 }: { name: string; src?: string | null; size?: number }) {
@@ -24,18 +26,16 @@ export function Avatar({ name, src, size = 40 }: { name: string; src?: string | 
   );
 }
 
-const LEVELS: Record<ClassLevel, { label: string; bars: number }> = {
-  all: { label: 'All levels', bars: 0 },
-  beginner: { label: 'Beginner', bars: 1 },
-  intermediate: { label: 'Intermediate', bars: 2 },
-  advanced: { label: 'Advanced', bars: 3 },
-};
+const LEVEL_BARS: Record<ClassLevel, number> = { all: 0, beginner: 1, intermediate: 2, advanced: 3 };
 
-export const levelLabel = (l: ClassLevel | AsanaLevel) => LEVELS[l].label;
+/** Название уровня на языке интерфейса (вне React) */
+export const levelLabel = (l: ClassLevel | AsanaLevel) => translate(componentMsgs, `level_${l}`);
 
 /** Уровень с «лесенкой» из трёх столбиков. */
 export function LevelBadge({ level, className = '' }: { level: ClassLevel | AsanaLevel; className?: string }) {
-  const { label, bars } = LEVELS[level];
+  const t = useT(componentMsgs);
+  const bars = LEVEL_BARS[level];
+  const label = t(`level_${level}`);
   return (
     <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${className}`}>
       <span className="flex h-3 items-end gap-[2px]" aria-hidden>

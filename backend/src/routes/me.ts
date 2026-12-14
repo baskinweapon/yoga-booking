@@ -1,10 +1,16 @@
-import type { ClassDto, MeDto, MyBookingDto } from '@yoga/shared';
+import type { ClassDto, MeDto, MembershipDto, MyBookingDto } from '@yoga/shared';
+import { myMemberships } from '../services/memberships.js';
 import type { FastifyPluginAsync } from 'fastify';
 import { config } from '../config.js';
 import { listMyBookings, practiceStats } from '../services/bookings.js';
 import { getClassDto } from '../services/classes.js';
 import { setCanMessage } from '../services/users.js';
 import { myWaitlistClassIds } from '../services/waitlist.js';
+import { LANGS } from '../db/schema.js';
+import { z } from 'zod';
+import { setUiLang, userLang } from '../services/users.js';
+
+const SettingsBody = z.object({ lang: z.enum(LANGS) });
 
 export const meRoutes: FastifyPluginAsync = async (app) => {
   /** Профиль, роль и активные предстоящие записи. */
@@ -21,6 +27,7 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
       isStaff: req.isStaff,
       teacherId: req.actor.teacherId,
       canMessage: u.canMessage,
+      lang: userLang(u),
       config: {
         studioName: config.STUDIO_NAME,
         studioTz: config.STUDIO_TZ,
@@ -31,6 +38,16 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
       stats: practiceStats(u.id),
     };
   });
+
+  /** Настройки пользователя: язык интерфейса (и сообщений бота). */
+  app.patch('/me/settings', async (req) => {
+    const { lang } = SettingsBody.parse(req.body);
+    setUiLang(req.user.id, lang);
+    return { lang };
+  });
+
+  /** Мои абонементы (действующие, будущие и закончившиеся за месяц) */
+  app.get('/me/memberships', async (req): Promise<MembershipDto[]> => myMemberships(req.user.id));
 
   app.get('/me/bookings', async (req): Promise<MyBookingDto[]> => listMyBookings(req.user.id));
 

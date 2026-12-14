@@ -3,6 +3,7 @@
  * Учитель управляет только своими занятиями (создал или ведёт) и своими асанами; admin — любыми.
  */
 import type { AsanaLevel, AttendeeDto, ClassDto, CreateAsanaResult, LocationDto, SaveClassResult } from '@yoga/shared';
+import { LANGS } from '../db/schema.js';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { GroupNotConfiguredError } from '../bot/group.js';
@@ -41,6 +42,12 @@ const ClassBody = z.object({
   location: optionalText(120),
   level: z.enum(['all', 'beginner', 'intermediate', 'advanced']).nullish().transform((v) => v ?? null),
   matsProvided: z.boolean().default(true),
+  languages: z
+    .array(z.enum(LANGS))
+    .min(1, 'Pick at least one language')
+    .max(LANGS.length)
+    .default(['en'])
+    .transform((ls) => LANGS.filter((l) => ls.includes(l))),
   announce: z.boolean().default(false),
   /** Только при создании: серия повторяющихся занятий */
   repeat: z

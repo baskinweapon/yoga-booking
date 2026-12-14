@@ -113,3 +113,20 @@ export function mapsHref(place: { name: string; address: string | null; mapsUrl:
   const q = place.address ? `${place.name}, ${place.address}` : place.name;
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
 }
+
+/**
+ * Скачать файл: в Telegram ≥ 8.0 — системный диалог (WebApp.downloadFile),
+ * иначе — открыть ссылку (iOS/Android сами предложат добавить .ics в календарь).
+ */
+export function downloadFile(url: string, fileName: string) {
+  const tg = WebApp as unknown as { downloadFile?: (p: { url: string; file_name: string }) => void };
+  if (atLeast('8.0') && typeof tg.downloadFile === 'function') {
+    try {
+      tg.downloadFile({ url, file_name: fileName });
+      return;
+    } catch {
+      // старый клиент — откроем ссылку
+    }
+  }
+  openExternal(url);
+}

@@ -83,11 +83,14 @@ export function formatTime(date: Date, tz: string): string {
   return fmt('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
 }
 
-/** 'Fri 12 Dec · 19:00' */
-export function formatHuman(date: Date, tz: string): string {
-  const day = fmt('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short' })
-    .format(date)
-    .replace(',', '');
+/**
+ * 'Fri 12 Dec · 19:00' (en-GB) · 'Пт, 12 дек. · 19:00' (ru-RU) · 'יום ו׳, 12 בדצמ׳ · 19:00' (he-IL).
+ * Время — всегда в поясе студии `tz`.
+ */
+export function formatHuman(date: Date, tz: string, locale: 'en-GB' | 'ru-RU' | 'he-IL' = 'en-GB'): string {
+  let day = fmt(locale, { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short' }).format(date);
+  if (locale === 'en-GB') day = day.replace(',', '');
+  else if (locale === 'ru-RU') day = day.charAt(0).toUpperCase() + day.slice(1);
   return `${day} · ${formatTime(date, tz)}`;
 }
 

@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { config } from './config.js';
 import { AppError } from './lib/errors.js';
 import { apiRoutes } from './routes/index.js';
+import { calendarRoutes } from './routes/calendar.js';
 
 export async function buildServer() {
   mkdirSync(config.uploadsDir, { recursive: true });
@@ -79,6 +80,8 @@ export async function buildServer() {
   });
 
   app.get('/health', async () => ({ ok: true }));
+  // Публичный .ics — вне apiRoutes (там проверка подписи Telegram)
+  await app.register(calendarRoutes, { prefix: '/api/calendar' });
   await app.register(apiRoutes, { prefix: '/api' });
 
   return app;

@@ -7,6 +7,8 @@ import { PinIcon, PlusIcon } from '../../components/ui/Icons';
 import { useToast } from '../../components/ui/Toast';
 import { spring } from '../../lib/motion';
 import { haptic } from '../../lib/telegram';
+import { useT } from '../../i18n/core';
+import { studioMsgs } from './messages';
 
 /**
  * Выбор локации из справочника + добавление новой прямо из формы занятия
@@ -16,6 +18,7 @@ export function LocationPicker({ value, onChange, current }: { value: number | n
   const q = useLocations();
   const create = useCreateLocation();
   const toast = useToast();
+  const t = useT(studioMsgs);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
@@ -28,7 +31,7 @@ export function LocationPicker({ value, onChange, current }: { value: number | n
 
   const save = () => {
     if (name.trim().length < 2) {
-      toast('Please give the location a name', 'error');
+      toast(t('locationNameRequired'), 'error');
       return;
     }
     create.mutate(
@@ -66,7 +69,7 @@ export function LocationPicker({ value, onChange, current }: { value: number | n
                 haptic.select();
                 onChange(active ? null : l.id);
               }}
-              className={`relative flex w-full items-start gap-3 rounded-2xl p-3.5 text-left ring-1 transition-colors ${active ? 'bg-sage-soft ring-sage' : 'bg-bg ring-line'}`}
+              className={`relative flex w-full items-start gap-3 rounded-2xl p-3.5 text-start ring-1 transition-colors ${active ? 'bg-sage-soft ring-sage' : 'bg-bg ring-line'}`}
             >
               <span className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full ${active ? 'bg-sage text-white' : 'bg-card text-muted ring-1 ring-line'}`}>
                 <PinIcon width={16} height={16} />
@@ -95,15 +98,15 @@ export function LocationPicker({ value, onChange, current }: { value: number | n
             className="overflow-hidden"
           >
             <div className="space-y-2 rounded-[24px] bg-sand/60 p-3.5">
-              <p className="px-1 text-[11px] font-bold tracking-widest text-muted uppercase">New location</p>
+              <p className="px-1 text-[11px] font-bold tracking-widest text-muted uppercase">{t('newLocation')}</p>
               <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Gordon Beach" className={inputCls} autoFocus />
-              <input value={address} maxLength={160} onChange={(e) => setAddress(e.target.value)} placeholder="Address (optional)" className={inputCls} />
+              <input value={address} maxLength={160} onChange={(e) => setAddress(e.target.value)} placeholder={t('addressOptional')} className={inputCls} />
               <input
                 value={mapsUrl}
                 maxLength={500}
                 inputMode="url"
                 onChange={(e) => setMapsUrl(e.target.value)}
-                placeholder="Google Maps link (optional)"
+                placeholder={t('mapsOptional')}
                 className={inputCls}
               />
               <textarea
@@ -111,12 +114,12 @@ export function LocationPicker({ value, onChange, current }: { value: number | n
                 maxLength={300}
                 rows={2}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Meet near Lifeguard Tower #4, bring your own mat"
+                placeholder={t('locationNotesPlaceholder')}
                 className={`${inputCls} resize-none`}
               />
               <div className="flex gap-2 pt-1">
                 <button type="button" onClick={() => setAdding(false)} className="flex-1 rounded-2xl bg-card py-3 text-sm font-bold text-muted ring-1 ring-line">
-                  Cancel
+                  {t('cancel')}
                 </button>
                 <button
                   type="button"
@@ -124,7 +127,7 @@ export function LocationPicker({ value, onChange, current }: { value: number | n
                   disabled={create.isPending}
                   className="flex-1 rounded-2xl bg-ink py-3 text-sm font-bold text-bg disabled:opacity-50"
                 >
-                  Save location
+                  {t('saveLocation')}
                 </button>
               </div>
             </div>
@@ -142,7 +145,7 @@ export function LocationPicker({ value, onChange, current }: { value: number | n
             }}
             className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line py-3 text-sm font-bold text-sage"
           >
-            <PlusIcon width={16} height={16} /> Add a new location
+            <PlusIcon width={16} height={16} /> {t('addLocation')}
           </motion.button>
         )}
       </AnimatePresence>

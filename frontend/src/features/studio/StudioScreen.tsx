@@ -11,9 +11,14 @@ import { CameraIcon, PinIcon, PlusIcon, UsersIcon } from '../../components/ui/Ic
 import { addDays, dayKey, dayTitle, timeOf, todayKey } from '../../lib/dates';
 import { itemVariants, listVariants } from '../../lib/motion';
 import { haptic } from '../../lib/telegram';
+import { useT } from '../../i18n/core';
+import { common } from '../../i18n/common';
+import { studioMsgs } from './messages';
 import { TeamPanel } from './TeamPanel';
+import { PassesPanel } from '../passes/PassesPanel';
+import { passMsgs } from '../passes/messages';
 
-type View = StudioScope | 'team';
+type View = StudioScope | 'team' | 'passes';
 
 /**
  * Teacher Studio: «Create Class», «Publish to Asana Lab» и мои предстоящие занятия.
@@ -24,21 +29,24 @@ export function StudioScreen({ me }: { me: MeDto }) {
   // admin без собственной карточки преподавателя сразу видит все занятия студии
   const [view, setView] = useState<View>(me.isAdmin && !me.teacherId ? 'all' : 'mine');
   const asanas = useAsanas();
+  const t = useT(studioMsgs);
+  const tp = useT(passMsgs);
 
   const views: { value: View; label: string }[] = [
-    { value: 'mine', label: 'My Classes' },
-    { value: 'all', label: 'All Classes' },
-    { value: 'team', label: 'Team' },
+    { value: 'mine', label: t('viewMine') },
+    { value: 'all', label: t('viewAll') },
+    { value: 'passes', label: tp('viewPasses') },
+    { value: 'team', label: t('viewTeam') },
   ];
 
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-3">
-        <ActionTile icon={<PlusIcon />} title="Create Class" sub="Studio, beach or park" onClick={() => open({ kind: 'class-form' })} />
+        <ActionTile icon={<PlusIcon />} title={t('createClass')} sub={t('createClassSub')} onClick={() => open({ kind: 'class-form' })} />
         <ActionTile
           icon={<CameraIcon />}
-          title="Publish to Asana Lab"
-          sub={asanas.data ? `${asanas.data.length} poses in the catalog` : 'Photo + technique'}
+          title={t('publishAsana')}
+          sub={asanas.data ? t('posesInCatalog', { n: asanas.data.length }) : t('photoTechnique')}
           tone="clay"
           onClick={() => open({ kind: 'asana-form' })}
         />
@@ -54,7 +62,13 @@ export function StudioScreen({ me }: { me: MeDto }) {
           exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.2 }}
         >
-          {view === 'team' ? <TeamPanel /> : <ClassesView me={me} scope={view} />}
+          {view === 'team' ? (
+            <TeamPanel />
+          ) : view === 'passes' ? (
+            <PassesPanel tz={me.config.studioTz} />
+          ) : (
+            <ClassesView me={me} scope={view} />
+          )}
         </motion.div>
       </AnimatePresence>
     </div>
@@ -66,6 +80,7 @@ function ClassesView({ me, scope }: { me: MeDto; scope: StudioScope }) {
   const today = todayKey(tz);
   const { open } = useNav();
   const q = useStudioClasses(scope);
+  const t = useT(studioMsgs);
 
   const { groups, stats } = useMemo(() => {
     const groups = new Map<string, ClassDto[]>();
@@ -83,12 +98,12 @@ function ClassesView({ me, scope }: { me: MeDto; scope: StudioScope }) {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-3 gap-2">
-        <Stat label="classes this week" value={stats.classes} />
-        <Stat label="students booked" value={stats.booked} />
-        <Stat label="occupancy" value={`${stats.fill}%`} />
+        <Stat label={t('statClasses')} value={stats.classes} />
+        <Stat label={t('statBooked')} value={stats.booked} />
+        <Stat label={t('statOccupancy')} value={`${stats.fill}%`} />
       </div>
 
-      <h2 className="-mb-2 font-display text-[22px] font-medium">{scope === 'mine' ? 'My Upcoming Classes' : 'All Upcoming Classes'}</h2>
+      <h2 className="-mb-2 font-display text-[22px] font-medium">{scope === 'mine' ? t('myUpcoming') : t('allUpcoming')}</h2>
 
       {q.isPending ? (
         <div className="space-y-3">
@@ -96,11 +111,11 @@ function ClassesView({ me, scope }: { me: MeDto; scope: StudioScope }) {
           <CardSkeleton />
         </div>
       ) : q.isError ? (
-        <EmptyState title="Couldn't load classes" text={q.error.message} />
+        <EmptyState title={t('loadClassesError')} text={q.error.message} />
       ) : groups.size === 0 ? (
         <EmptyState
-          title={scope === 'mine' ? 'No classes yet' : 'The schedule is empty'}
-          text="Create your first class — students will see it in the schedule right away."
+          title={scope === 'mine' ? t('noClassesYet') : t('scheduleEmpty')}
+          text={t('createFirstHint')}
         />
       ) : (
         [...groups.entries()].map(([day, list]) => (
@@ -114,7 +129,7 @@ function ClassesView({ me, scope }: { me: MeDto; scope: StudioScope }) {
                   open({ kind: 'class-form', day });
                 }}
                 className="flex size-8 items-center justify-center rounded-full bg-card text-sage ring-1 ring-line"
-                aria-label="Add a class on this day"
+                aria-label={t('addClassOnDay')}
               >
                 <PlusIcon width={16} height={16} />
               </button>
@@ -138,6 +153,8 @@ function ClassesView({ me, scope }: { me: MeDto; scope: StudioScope }) {
 }
 
 function StudioClassRow({ cls, tz, showTeacher, onOpen }: { cls: ClassDto; tz: string; showTeacher: boolean; onOpen: () => void }) {
+  const t = useT(studioMsgs);
+  const tc = useT(common);
   const cancelled = cls.status === 'cancelled';
   const color = cls.style.color ?? 'var(--app-sage)';
   const sub = [showTeacher ? cls.teacher.name : null, cls.location].filter(Boolean).join(' · ');
@@ -150,7 +167,7 @@ function StudioClassRow({ cls, tz, showTeacher, onOpen }: { cls: ClassDto; tz: s
         haptic.tap();
         onOpen();
       }}
-      className={`flex w-full items-center gap-3.5 rounded-[24px] bg-card p-3.5 text-left shadow-soft ring-1 ring-line/60 ${cancelled ? 'opacity-60' : ''}`}
+      className={`flex w-full items-center gap-3.5 rounded-[24px] bg-card p-3.5 text-start shadow-soft ring-1 ring-line/60 ${cancelled ? 'opacity-60' : ''}`}
     >
       <span className={`w-12 shrink-0 font-display text-lg font-medium tabular-nums ${cancelled ? 'line-through' : ''}`}>
         {timeOf(cls.startsAt, tz)}
@@ -160,11 +177,11 @@ function StudioClassRow({ cls, tz, showTeacher, onOpen }: { cls: ClassDto; tz: s
         <p className="truncate text-[14.5px] font-bold">{cls.title ?? cls.style.name}</p>
         <p className="flex items-center gap-1 truncate text-xs text-muted">
           {cancelled ? (
-            'Cancelled'
+            t('cancelled')
           ) : (
             <>
               {cls.location && <PinIcon width={12} height={12} className="shrink-0" />}
-              <span className="truncate">{sub || `${cls.durationMin} min`}</span>
+              <span className="truncate">{sub || tc('minutes', { n: cls.durationMin })}</span>
             </>
           )}
         </p>
@@ -203,7 +220,7 @@ function ActionTile({
         haptic.tap();
         onClick();
       }}
-      className={`flex flex-col items-start gap-3 rounded-[24px] p-4 text-left shadow-soft ${tone === 'clay' ? 'bg-clay text-white' : 'bg-ink text-bg'}`}
+      className={`flex flex-col items-start gap-3 rounded-[24px] p-4 text-start shadow-soft ${tone === 'clay' ? 'bg-clay text-white' : 'bg-ink text-bg'}`}
     >
       <span className="flex size-10 items-center justify-center rounded-full bg-white/15">{icon}</span>
       <span>

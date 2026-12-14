@@ -1,10 +1,11 @@
-import type { Attendance, AttendeeDto, ClassLevel, ClassDto, DeleteClassResult, StyleDto, TeacherDto } from '@yoga/shared';
+import type { Attendance, AttendeeDto, ClassLevel, ClassDto, Lang, DeleteClassResult, StyleDto, TeacherDto } from '@yoga/shared';
 import { and, asc, count, eq, gte, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import { config } from '../config.js';
 import { db } from '../db/client.js';
 import { bookings, classes, locations, styles, teachers, users, type YogaClass } from '../db/schema.js';
 import { AppError, notFound, validation } from '../lib/errors.js';
 import { randomUUID } from 'node:crypto';
+import { paymentsFor } from './memberships.js';
 import { addDays, weekday, zonedToUtc } from '../lib/time.js';
 import type { Actor } from '../middleware/auth.js';
 import { selectClassRows, toClassDto, toStyleDto, toTeacherDto } from './mappers.js';
@@ -23,6 +24,7 @@ export interface ClassFields {
   location: string | null;
   level: ClassLevel | null;
   matsProvided: boolean;
+  languages: Lang[];
 }
 
 export function listStyles(): StyleDto[] {
@@ -325,7 +327,7 @@ const HISTORY_MS = 90 * 86_400_000;
 export function listAttendees(classId: number, actor: Actor, now = Date.now()): AttendeeDto[] {
   assertCanManage(classId, actor);
   const since = now - HISTORY_MS;
-  return db
+  const rows = db
     .select({
       bookingId: bookings.id,
       userId: users.id,
@@ -336,6 +338,7 @@ export function listAttendees(classId: number, actor: Actor, now = Date.now()): 
       attendance: bookings.attendance,
       fromWaitlist: bookings.fromWaitlist,
       confirmedAt: bookings.confirmedAt,
+      membershipId: bookings.membershipId,
       // История ученика за 90 дней по всем занятиям студии
       noShows90: sql<number>`(select count(*) from bookings h join classes hc on hc.id = h.class_id where h.user_id = ${users.id} and h.attendance = 'no_show' and hc.starts_at >= ${since})`.mapWith(Number),
       lateCancels90: sql<number>`(select count(*) from bookings h where h.user_id = ${users.id} and h.late_cancel = 1 and h.cancelled_at >= ${since})`.mapWith(Number),
@@ -344,8 +347,14 @@ export function listAttendees(classId: number, actor: Actor, now = Date.now()): 
     .innerJoin(users, eq(bookings.userId, users.id))
     .where(and(eq(bookings.classId, classId), eq(bookings.status, 'active')))
     .orderBy(asc(bookings.createdAt))
-    .all()
-    .map(({ confirmedAt, ...r }) => ({ ...r, confirmed: confirmedAt !== null, bookedAt: r.bookedAt.toISOString() }));
+    .all();
+  const payments = paymentsFor(rows, now);
+  return rows.map(({ confirmedAt, membershipId: _m, ...r }) => ({
+    ...r,
+    confirmed: confirmedAt !== null,
+    bookedAt: r.bookedAt.toISOString(),
+    payment: payments.get(r.bookingId) ?? { kind: 'studio' as const },
+  }));
 }
 
 /** Отмечать можно с ATTENDANCE_OPENS_MIN до начала и до 14 дней после. */

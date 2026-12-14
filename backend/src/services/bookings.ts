@@ -5,6 +5,7 @@ import { bookings, classes, locations, styles, teachers, type Booking } from '..
 import { AppError, notFound } from '../lib/errors.js';
 import { config } from '../config.js';
 import { bookedCountSql, isOwnSql, toClassDto, waitlistCountSql } from './mappers.js';
+import { pickMembership } from './memberships.js';
 import { resolveWaitlistOnBooking } from './waitlist.js';
 
 /**
@@ -36,7 +37,8 @@ export function bookClass(userId: number, classId: number, now = Date.now()): Bo
       if (booked >= cls.capacity) throw new AppError(409, 'CLASS_FULL', 'Sorry, this class is fully booked');
 
       resolveWaitlistOnBooking(tx, userId, classId, now);
-      return tx.insert(bookings).values({ userId, classId }).returning().get();
+      const membershipId = pickMembership(tx, userId, cls.startsAt);
+      return tx.insert(bookings).values({ userId, classId, membershipId }).returning().get();
     },
     { behavior: 'immediate' },
   );
@@ -100,6 +102,7 @@ export function listMyBookings(userId: number, now = Date.now()): MyBookingDto[]
       bookedCount: bookedCountSql,
       own: isOwnSql(userId),
       wl: waitlistCountSql,
+      membershipId: bookings.membershipId,
     })
     .from(bookings)
     .innerJoin(classes, eq(bookings.classId, classes.id))
@@ -118,7 +121,7 @@ export function listMyBookings(userId: number, now = Date.now()): MyBookingDto[]
     .map((r) => ({
       id: r.bookingId,
       createdAt: r.createdAt.toISOString(),
-      class: toClassDto({ c: r.c, s: r.s, t: r.t, l: r.l, bookedCount: r.bookedCount, mine: 1, own: r.own, wl: r.wl, pos: 0 }),
+      class: toClassDto({ c: r.c, s: r.s, t: r.t, l: r.l, bookedCount: r.bookedCount, mine: 1, own: r.own, wl: r.wl, pos: 0, paid: r.membershipId !== null ? 1 : 0 }),
     }));
 }
 

@@ -44,6 +44,9 @@ export interface LocationInput {
 export type ClassStatus = 'scheduled' | 'cancelled';
 export type ClassLevel = 'all' | 'beginner' | 'intermediate' | 'advanced';
 
+/** Языки: интерфейса приложения и ведения занятий (список-значение — в db/schema.ts и frontend/src/i18n) */
+export type Lang = 'en' | 'he' | 'ru';
+
 export interface ClassDto {
   id: number;
   title: string | null;
@@ -75,7 +78,13 @@ export interface ClassDto {
   myWaitlistPosition: number | null;
   /** Занятие из серии повторяющихся */
   seriesId: string | null;
+  /** На каких языках ведётся занятие (минимум один) */
+  languages: Lang[];
+  /** Моя запись: pass — списано с абонемента, studio — оплата в студии; null — не записан */
+  myPayment: Payment | null;
 }
+
+export type Payment = 'pass' | 'studio';
 
 export interface AppConfigDto {
   studioName: string;
@@ -106,6 +115,8 @@ export interface MeDto {
   /** Карточка преподавателя, связанная с этим аккаунтом */
   teacherId: number | null;
   canMessage: boolean;
+  /** Язык интерфейса (выбран в настройках, иначе по языку Telegram) */
+  lang: Lang;
   config: AppConfigDto;
   /** Активные предстоящие записи */
   bookings: MyBookingDto[];
@@ -133,6 +144,8 @@ export interface AttendeeDto {
   fromWaitlist: boolean;
   /** Нажал «I'm coming» в напоминании бота */
   confirmed: boolean;
+  /** Чем оплачено: абонемент (сколько осталось после этого занятия) или «оплата в студии» */
+  payment: AttendeePayment;
   /** История ученика за 90 дней (по всем занятиям) — чтобы учитель видел надёжность */
   noShows90: number;
   lateCancels90: number;
@@ -172,6 +185,8 @@ export interface ClassInput {
   location?: string | null;
   level?: ClassLevel | null;
   matsProvided?: boolean;
+  /** Языки ведения занятия; по умолчанию ['en'] */
+  languages?: Lang[];
   /** Сразу опубликовать анонс нового занятия в топик анонсов */
   announce?: boolean;
   /** Только при создании: повторять по дням недели (0 = вс … 6 = сб) до даты включительно */
@@ -269,3 +284,52 @@ export interface ApiErrorBody {
   code: ApiErrorCode;
   message: string;
 }
+
+/* ---------- Memberships (абонементы, ручной учёт) ---------- */
+
+export type MembershipKind = 'pack' | 'unlimited';
+/** active — действует; upcoming — начнётся позже; used_up — занятия закончились; expired — срок вышел; void — аннулирован */
+export type MembershipStatus = 'active' | 'upcoming' | 'used_up' | 'expired' | 'void';
+
+export interface MembershipDto {
+  id: number;
+  kind: MembershipKind;
+  /** Для pack — сколько занятий; unlimited — null */
+  totalClasses: number | null;
+  /** Списано занятий (активные записи, поздние отмены, неявки) */
+  used: number;
+  /** Осталось; unlimited — null */
+  left: number | null;
+  /** 'YYYY-MM-DD', время студии, включительно */
+  startsOn: string;
+  expiresOn: string;
+  status: MembershipStatus;
+  /** ISO */
+  createdAt: string;
+}
+
+export interface StudentDto {
+  id: number;
+  firstName: string;
+  lastName: string | null;
+  username: string | null;
+}
+
+/** Для админа: + ученик и заметка (цена, способ оплаты) */
+export interface StudioMembershipDto extends MembershipDto {
+  student: StudentDto;
+  note: string | null;
+}
+
+export interface MembershipInput {
+  userId: number;
+  kind: MembershipKind;
+  totalClasses?: number | null;
+  startsOn: string;
+  expiresOn: string;
+  note?: string | null;
+}
+
+export type AttendeePayment =
+  | { kind: 'pass'; membershipId: number; left: number | null; expiresOn: string }
+  | { kind: 'studio' };

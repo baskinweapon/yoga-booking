@@ -4,12 +4,14 @@ import { isAdminId } from '../middleware/auth.js';
 import { listMyBookings } from '../services/bookings.js';
 import { mapsHref } from '../services/locations.js';
 import { nextSlot, publishWeeklyAnnouncement, upcomingWeekStart } from '../services/shabbatScheduler.js';
-import { setCanMessage, upsertTelegramUser } from '../services/users.js';
+import { getUser, setCanMessage, upsertTelegramUser, userLang } from '../services/users.js';
 import { GroupNotConfiguredError, isGroupConfigured } from './group.js';
 import { redeemInvite, INVITE_PREFIX, type RedeemResult } from '../services/team.js';
 import { classBlock, escapeHtml, loadClassInfo, notifyTeacherWelcome, openAppKeyboard, reminderKeyboard } from './notify.js';
 import { fillWaitlistAndNotify, type Log } from '../routes/common.js';
 import { handleReminderAction, REMINDER_CALLBACK_RE, type ReminderAction } from '../services/reminderActions.js';
+import { LANGS, type Lang } from '../db/schema.js';
+import { messages, t } from '../i18n/index.js';
 
 /** Логгер для фоновых задач из обработчиков бота. */
 const botLog = {
@@ -17,9 +19,10 @@ const botLog = {
   error: (obj: unknown, msg?: string) => console.error(msg ?? '', obj),
 } as Log;
 
-const lateLabel = () => {
-  const m = config.LATE_CANCEL_MINUTES;
-  return m % 60 === 0 ? `${m / 60} hour${m === 60 ? '' : 's'}` : `${m} minutes`;
+/** Язык того, кто пишет / нажимает кнопку: из БД (выбор в приложении), иначе language_code Telegram. */
+const ctxLang = (ctx: Context): Lang => {
+  if (!ctx.from) return 'en';
+  return userLang(getUser(ctx.from.id) ?? { uiLang: null, languageCode: ctx.from.language_code ?? null });
 };
 
 const isAdmin = (ctx: Context) => !!ctx.from && isAdminId(ctx.from.id);
@@ -81,42 +84,41 @@ export function createBot(): Bot {
     const r = handleReminderAction(action as ReminderAction, bookingId, ctx.from.id);
     // «message is not modified» и подобное — не страшно: кнопка уже в нужном состоянии
     const quiet = (p: Promise<unknown>) => p.catch(() => undefined);
+    // Ответы — на языке того, кто нажал
+    const lang = ctxLang(ctx);
+    const m = t(lang);
+    const toast = (code: Parameters<typeof m.reminder.toast>[0]) => m.reminder.toast(code, config.CANCEL_DEADLINE_MINUTES);
 
     switch (r.kind) {
       case 'not-yours':
-        await ctx.answerCallbackQuery({ text: "This button isn't for you 🙂" });
+        await ctx.answerCallbackQuery({ text: m.reminder.notYours });
         return;
       case 'gone':
-        await quiet(ctx.editMessageReplyMarkup({ reply_markup: openAppKeyboard('Open Schedule') }));
-        await ctx.answerCallbackQuery({ text: r.toast, show_alert: true });
+        await quiet(ctx.editMessageReplyMarkup({ reply_markup: openAppKeyboard(lang) }));
+        await ctx.answerCallbackQuery({ text: toast(r.toast), show_alert: true });
         return;
       case 'buttons':
-        await quiet(ctx.editMessageReplyMarkup({ reply_markup: reminderKeyboard(bookingId, { confirmed: r.confirmed }) }));
-        await ctx.answerCallbackQuery({ text: r.toast });
+        await quiet(ctx.editMessageReplyMarkup({ reply_markup: reminderKeyboard(bookingId, { confirmed: r.confirmed }, lang) }));
+        await ctx.answerCallbackQuery(r.toast ? { text: toast(r.toast) } : {});
         return;
       case 'ask-release':
-        await quiet(ctx.editMessageReplyMarkup({ reply_markup: reminderKeyboard(bookingId, { askRelease: true }) }));
+        await quiet(ctx.editMessageReplyMarkup({ reply_markup: reminderKeyboard(bookingId, { askRelease: true }, lang) }));
         await ctx.answerCallbackQuery({
-          text: r.late
-            ? `Class starts in less than ${lateLabel()}, so this counts as a late cancellation. Release your spot?`
-            : 'Release your spot? Someone from the waitlist can take it.',
+          text: r.late ? m.reminder.askReleaseLate(config.LATE_CANCEL_MINUTES) : m.reminder.askRelease,
           show_alert: r.late,
         });
         return;
       case 'released': {
         fillWaitlistAndNotify(r.classId, botLog);
         const info = loadClassInfo(r.classId);
-        const text =
-          `🍃 <b>Your spot has been released</b>\n\n${info ? classBlock(info) : ''}\n\n` +
-          `Thank you for letting us know — it means someone else gets to practise. Hope to see you at another class soon.`;
         await quiet(
-          ctx.editMessageText(text, {
+          ctx.editMessageText(m.reminder.released(info ? classBlock(info, lang) : ''), {
             parse_mode: 'HTML',
             link_preview_options: { is_disabled: true },
-            reply_markup: openAppKeyboard('Find Another Class'),
+            reply_markup: openAppKeyboard(lang, m.buttons.findAnotherClass),
           }),
         );
-        await ctx.answerCallbackQuery({ text: 'Spot released 🙏' });
+        await ctx.answerCallbackQuery({ text: m.reminder.releasedToast });
         return;
       }
     }
@@ -140,74 +142,80 @@ export function createBot(): Bot {
 
   dm.command('start', async (ctx) => {
     const payload = ctx.match.trim();
+    const studio = escapeHtml(config.STUDIO_NAME);
 
     // Инвайт преподавателя: t.me/<bot>?start=invite_<token>
     if (payload.startsWith(INVITE_PREFIX)) {
       const user = upsertTelegramUser(ctx.from);
       const result = redeemInvite(payload.slice(INVITE_PREFIX.length), user);
-      const replies: Record<RedeemResult, string> = {
-        granted: '',
-        already: `🪷 You're already part of the ${escapeHtml(config.STUDIO_NAME)} team — your Teacher Studio is waiting in the app.`,
-        invalid: "🍃 This invite link isn't valid. Please ask the studio for a fresh one.",
-        expired: '🍃 This invite link has expired. Please ask the studio for a fresh one.',
-        used: '🍃 This invite link has already been used. Please ask the studio for a new one.',
-      };
       if (result === 'granted') {
         await notifyTeacherWelcome(user.id);
       } else {
+        const lang = userLang(user);
+        const m = t(lang);
+        const replies: Record<Exclude<RedeemResult, 'granted'>, string> = {
+          already: m.bot.inviteAlready(studio),
+          invalid: m.bot.inviteInvalid,
+          expired: m.bot.inviteExpired,
+          used: m.bot.inviteUsed,
+        };
         await ctx.reply(replies[result], {
           parse_mode: 'HTML',
-          reply_markup: openAppKeyboard(result === 'already' ? 'Open Teacher Studio' : 'Open the App'),
+          reply_markup: openAppKeyboard(lang, result === 'already' ? m.buttons.openTeacherStudio : m.buttons.openTheApp),
         });
       }
       return;
     }
 
-    await ctx.reply(
-      `🙏 <b>Welcome to ${escapeHtml(config.STUDIO_NAME)}</b>\n\n` +
-        `Browse the week's classes, book your spot in a single tap, and we'll send you a gentle reminder ` +
-        `before class begins.\n\nYour mat is waiting 🌿`,
-      { parse_mode: 'HTML', reply_markup: openAppKeyboard('Open Schedule ✨') },
-    );
+    const lang = ctxLang(ctx);
+    const m = t(lang);
+    await ctx.reply(m.bot.welcome(studio), {
+      parse_mode: 'HTML',
+      reply_markup: openAppKeyboard(lang, m.buttons.openScheduleWelcome),
+    });
   });
 
   dm.command('schedule', async (ctx) => {
-    await ctx.reply("Here's what's on the mat for the next two weeks:", { reply_markup: openAppKeyboard() });
+    const lang = ctxLang(ctx);
+    await ctx.reply(t(lang).bot.schedule, { reply_markup: openAppKeyboard(lang) });
   });
 
   dm.command('my', async (ctx) => {
+    const lang = ctxLang(ctx);
+    const m = t(lang);
     const items = listMyBookings(ctx.from.id);
     if (items.length === 0) {
-      await ctx.reply("You don't have any upcoming classes yet. Find one that feels right for you 🌿", {
-        reply_markup: openAppKeyboard('Find a Class'),
-      });
+      await ctx.reply(m.bot.myEmpty, { reply_markup: openAppKeyboard(lang, m.buttons.findAClass) });
       return;
     }
     const text = items
       .slice(0, 10)
       .map(
         (b) =>
-          classBlock({
-            name: b.class.title ?? b.class.style.name,
-            teacher: b.class.teacher.name,
-            startsAt: new Date(b.class.startsAt),
-            durationMin: b.class.durationMin,
-            location: b.class.location,
-            address: b.class.place?.address ?? null,
-            mapsUrl: b.class.place ? (b.class.place.mapsUrl ?? mapsHref(b.class.place)) : null,
-          }) + (b.class.status === 'cancelled' ? '\n🍂 <i>Cancelled by the studio</i>' : ''),
+          classBlock(
+            {
+              name: b.class.title ?? b.class.style.name,
+              teacher: b.class.teacher.name,
+              startsAt: new Date(b.class.startsAt),
+              durationMin: b.class.durationMin,
+              location: b.class.location,
+              address: b.class.place?.address ?? null,
+              mapsUrl: b.class.place ? (b.class.place.mapsUrl ?? mapsHref(b.class.place)) : null,
+              languages: b.class.languages,
+            },
+            lang,
+          ) + (b.class.status === 'cancelled' ? `\n🍂 <i>${m.bot.cancelledByStudio}</i>` : ''),
       )
       .join('\n\n');
-    await ctx.reply(`<b>Your upcoming classes</b>\n\n${text}`, {
+    await ctx.reply(`<b>${m.bot.myTitle}</b>\n\n${text}`, {
       parse_mode: 'HTML',
-      reply_markup: openAppKeyboard('Manage Bookings'),
+      reply_markup: openAppKeyboard(lang, m.buttons.manageBookings),
     });
   });
 
   dm.on('message', async (ctx) => {
-    await ctx.reply('You can browse the schedule and book your class right here 👇', {
-      reply_markup: openAppKeyboard(),
-    });
+    const lang = ctxLang(ctx);
+    await ctx.reply(t(lang).bot.fallback, { reply_markup: openAppKeyboard(lang) });
   });
 
   // В группах бот молчит на обычные сообщения.
@@ -219,29 +227,40 @@ export function createBot(): Bot {
   return bot;
 }
 
-/** Команды и кнопка меню — выставляются при каждом старте, чтобы не зависеть от ручной настройки. */
+/**
+ * Команды и кнопка меню — выставляются при каждом старте, чтобы не зависеть от ручной настройки.
+ * Описания команд — на en (по умолчанию) и отдельно для language_code ru / he.
+ * Админ-команды и подпись кнопки меню (у неё нет языковых вариантов в Bot API) — на английском.
+ */
 export async function configureBot(bot: Bot): Promise<void> {
-  const userCommands = [
-    { command: 'start', description: 'Welcome & open the app' },
-    { command: 'schedule', description: 'Class schedule' },
-    { command: 'my', description: 'My bookings' },
+  const userCommands = (lang: Lang) => {
+    const c = messages[lang].commands;
+    return [
+      { command: 'start', description: c.start },
+      { command: 'schedule', description: c.schedule },
+      { command: 'my', description: c.my },
+    ];
+  };
+  const adminCommands = [
+    { command: 'preview_announcement', description: 'Post the weekly announcement now' },
+    { command: 'whereami', description: 'Show chat & topic ids' },
   ];
-  await bot.api.setMyCommands(userCommands, { scope: { type: 'all_private_chats' } });
+  // en — без language_code (по умолчанию для всех остальных языков)
+  const variants = LANGS.map((lang) => ({ lang, extra: lang === 'en' ? {} : { language_code: lang } }));
+
+  for (const { lang, extra } of variants) {
+    await bot.api.setMyCommands(userCommands(lang), { scope: { type: 'all_private_chats' }, ...extra });
+  }
   await bot.api.setChatMenuButton({
     menu_button: { type: 'web_app', text: 'Book a Class', web_app: { url: config.WEBAPP_URL } },
   });
 
   // Админам — дополнительные команды в их личном чате.
   for (const adminId of config.adminIds) {
-    await bot.api
-      .setMyCommands(
-        [
-          ...userCommands,
-          { command: 'preview_announcement', description: 'Post the weekly announcement now' },
-          { command: 'whereami', description: 'Show chat & topic ids' },
-        ],
-        { scope: { type: 'chat', chat_id: adminId } },
-      )
-      .catch(() => undefined); // админ ещё не запускал бота
+    for (const { lang, extra } of variants) {
+      await bot.api
+        .setMyCommands([...userCommands(lang), ...adminCommands], { scope: { type: 'chat', chat_id: adminId }, ...extra })
+        .catch(() => undefined); // админ ещё не запускал бота
+    }
   }
 }

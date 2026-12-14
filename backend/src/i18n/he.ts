@@ -1,0 +1,122 @@
+import { plural } from './plural.js';
+import type { Messages } from './types.js';
+
+/** «שעה» / «שעתיים» / «3 שעות» / «דקה» / «30 דקות» */
+function span(min: number): string {
+  if (min % 60 === 0) {
+    const h = min / 60;
+    return plural('he', h, { one: 'שעה', two: 'שעתיים', other: `${h} שעות` });
+  }
+  return plural('he', min, { one: 'דקה', other: `${min} דקות` });
+}
+
+/** Префикс מ־/כ־ пишется слитно со словом и через макаф — с цифрой. */
+const prefixed = (prefix: string, s: string) => (/^\d/.test(s) ? `${prefix}־${s}` : `${prefix}${s}`);
+
+export const he: Messages = {
+  buttons: {
+    openSchedule: 'מערכת השיעורים',
+    openScheduleWelcome: 'למערכת השיעורים ✨',
+    viewMyBookings: 'ההרשמות שלי',
+    manageBooking: 'ניהול ההרשמה',
+    manageBookings: 'ההרשמות שלי',
+    findAnotherClass: 'מציאת שיעור אחר',
+    findAClass: 'מציאת שיעור',
+    bookNow: 'להרשמה עכשיו',
+    openTeacherStudio: 'פתיחת Teacher Studio',
+    openTheApp: 'פתיחת האפליקציה',
+    imComing: 'אגיע 🙏',
+    youreComing: '✓ נתראה בשיעור',
+    cantMakeIt: 'לא אוכל להגיע',
+    yesRelease: 'כן, לשחרר את המקום',
+    keepSpot: 'להשאיר את המקום',
+  },
+
+  block: {
+    duration: (min) => `${min} דק׳`,
+    withTeacher: (teacher) => `עם ${teacher}`,
+  },
+
+  dm: {
+    bookingConfirmed: (block, reminderMin) =>
+      `✨ <b>נרשמתם בהצלחה!</b>\n\n${block}\n\n` +
+      `נשלח לכם תזכורת עדינה ${span(reminderMin)} לפני השיעור. נתראה על המזרן 🌿`,
+    bookingCancelled: (block) =>
+      `🍃 <b>המקום שלכם שוחרר</b>\n\n${block}\n\n` +
+      `הכול בסדר — החיים קורים. נשמח לראות אתכם בשיעור אחר בקרוב.`,
+    reminder: (block, minutes, withButtons) => {
+      const h = Math.round(minutes / 60);
+      const when = minutes >= 90 ? `בעוד ${prefixed('כ', span(h * 60))}` : `בעוד ${span(minutes)}`;
+      return (
+        `🌤 <b>תזכורת עדינה — השיעור שלכם מתחיל ${when}</b>\n\n${block}\n\n` +
+        `קחו איתכם מים, הגיעו כמה דקות מוקדם כדי להתמקם בנחת, ואת כל השאר השאירו לנו. ` +
+        (withButtons
+          ? `לחצו <b>אגיע</b> כדי שנדע לחכות לכם — או שחררו את המקום אם התוכניות השתנו, כדי שמישהו מרשימת ההמתנה יוכל להצטרף.`
+          : `לא תוכלו להגיע? שחררו את המקום כדי שמישהו אחר יוכל להצטרף 🙏`)
+      );
+    },
+    classCancelled: (block, reason) =>
+      `🍂 <b>השיעור בוטל</b>\n\n${block}${reason}\n\n` +
+      `אנחנו מצטערים מאוד על השינוי. בחרו מועד אחר במערכת השיעורים — המזרן שלכם מחכה.`,
+    classRescheduled: (block) =>
+      `🔄 <b>לשיעור שלכם נקבע מועד חדש</b>\n\n${block}\n\n` +
+      `ההרשמה שלכם נשמרה. אם המועד החדש לא מתאים לכם, אפשר לשחרר את המקום באפליקציה.`,
+    waitlistBooked: (block) =>
+      `🎉 <b>התפנה מקום — נרשמתם!</b>\n\n${block}\n\n` +
+      `הגיע תורכם ברשימת ההמתנה, אז רשמנו אתכם אוטומטית. ` +
+      `בכל זאת לא תוכלו להגיע? שחררו את המקום באפליקציה כדי שהבאים בתור יוכלו להצטרף 🙏`,
+    spotOpen: (block) =>
+      `✨ <b>בדיוק התפנה מקום</b>\n\n${block}\n\n` +
+      `השיעור מתחיל בקרוב, אז המקום יישמר למי שיירשם ראשון. רוצים אותו? לחצו למטה 🌿`,
+    teacherWelcome: (studio) =>
+      `🪷 <b>ברוכים הבאים לצוות המורים של ${studio}!</b>\n\n` +
+      `ה־<b>Teacher Studio</b> שלכם פתוח עכשיו באפליקציה: הוסיפו שיעורים בחופים, בפארקים ובסטודיו האהובים עליכם, ` +
+      `ראו מי מגיע, ושתפו פירוקי תנוחות ב־Asana Lab.\n\nאנחנו כל כך שמחים שאתם כאן 🤍`,
+  },
+
+  bot: {
+    welcome: (studio) =>
+      `🙏 <b>ברוכים הבאים ל־${studio}</b>\n\n` +
+      `עיינו בשיעורי השבוע, שריינו מקום בלחיצה אחת, ואנחנו נשלח לכם תזכורת עדינה לפני תחילת השיעור.` +
+      `\n\nהמזרן שלכם מחכה 🌿`,
+    inviteAlready: (studio) => `🪷 אתם כבר חלק מהצוות של ${studio} — ה־Teacher Studio שלכם מחכה באפליקציה.`,
+    inviteInvalid: '🍃 קישור ההזמנה הזה אינו תקף. בקשו מהסטודיו קישור חדש.',
+    inviteExpired: '🍃 תוקף קישור ההזמנה הזה פג. בקשו מהסטודיו קישור חדש.',
+    inviteUsed: '🍃 כבר נעשה שימוש בקישור ההזמנה הזה. בקשו מהסטודיו קישור חדש.',
+    schedule: 'זה מה שמחכה לכם על המזרן בשבועיים הקרובים:',
+    myEmpty: 'עדיין אין לכם שיעורים קרובים. מצאו שיעור שמרגיש לכם נכון 🌿',
+    myTitle: 'השיעורים הקרובים שלכם',
+    cancelledByStudio: 'בוטל על ידי הסטודיו',
+    fallback: 'אפשר לעיין במערכת השיעורים ולהירשם לשיעור ממש כאן 👇',
+  },
+
+  reminder: {
+    notYours: 'הכפתור הזה לא מיועד לכם 🙂',
+    askRelease: 'לשחרר את המקום? מישהו מרשימת ההמתנה יוכל לתפוס אותו.',
+    askReleaseLate: (min) =>
+      `השיעור מתחיל בעוד פחות ${prefixed('מ', span(min))}, ולכן זה ייחשב ביטול מאוחר. לשחרר את המקום?`,
+    released: (block) =>
+      `🍃 <b>המקום שלכם שוחרר</b>\n\n${block}\n\n` +
+      `תודה שעדכנתם — כך מישהו אחר יוכל לתרגל. נשמח לראות אתכם בשיעור אחר בקרוב.`,
+    releasedToast: 'המקום שוחרר 🙏',
+    toast: (code, deadlineMin) => {
+      switch (code) {
+        case 'confirmed': return 'נפלא — נתראה על המזרן 🌿';
+        case 'kept': return 'המקום שלכם שמור 🌿';
+        case 'booking-missing': return 'ההרשמה הזו כבר לא קיימת';
+        case 'booking-inactive': return 'ההרשמה הזו כבר לא פעילה';
+        case 'class-cancelled': return 'השיעור הזה בוטל';
+        case 'class-started': return 'השיעור כבר התחיל';
+        case 'not-booked': return 'אינכם רשומים לשיעור הזה';
+        case 'cancel-deadline': return `אפשר לבטל הרשמה עד ${span(deadlineMin)} לפני השיעור`;
+        case 'error': return 'משהו השתבש — נסו שוב באפליקציה';
+      }
+    },
+  },
+
+  commands: {
+    start: 'ברוכים הבאים ופתיחת האפליקציה',
+    schedule: 'מערכת השיעורים',
+    my: 'ההרשמות שלי',
+  },
+};

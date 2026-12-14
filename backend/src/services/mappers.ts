@@ -16,6 +16,8 @@ export interface ClassRow {
   wl: number;
   /** Моё место в очереди, 0 — не в очереди */
   pos: number;
+  /** Моя запись оплачена абонементом (1) или в студии (0) */
+  paid?: number;
 }
 
 export const toStyleDto = (s: Style): StyleDto => ({
@@ -55,6 +57,8 @@ export const toClassDto = (r: ClassRow): ClassDto => ({
   waitlistCount: r.wl,
   myWaitlistPosition: r.pos > 0 ? r.pos : null,
   seriesId: r.c.seriesId,
+  languages: r.c.languages,
+  myPayment: r.mine ? (r.paid ? 'pass' : 'studio') : null,
 });
 
 /** Кол-во активных записей на занятие (коррелированный подзапрос). */
@@ -62,6 +66,10 @@ export const bookedCountSql = sql<number>`(select count(*) from bookings b where
 
 export const isMineSql = (userId: number) =>
   sql<number>`exists(select 1 from bookings b where b.class_id = ${classes.id} and b.user_id = ${userId} and b.status = 'active')`.mapWith(Number);
+
+/** Моя активная запись списана с абонемента */
+export const isPaidSql = (userId: number) =>
+  sql<number>`exists(select 1 from bookings b where b.class_id = ${classes.id} and b.user_id = ${userId} and b.status = 'active' and b.membership_id is not null)`.mapWith(Number);
 
 /** Сколько человек ждёт места. */
 export const waitlistCountSql = sql<number>`(select count(*) from waitlist w where w.class_id = ${classes.id} and w.status = 'waiting')`.mapWith(Number);
@@ -89,6 +97,7 @@ export function selectClassRows(userId: number) {
       own: isOwnSql(userId),
       wl: waitlistCountSql,
       pos: myWaitlistPosSql(userId),
+      paid: isPaidSql(userId),
     })
     .from(classes)
     .innerJoin(styles, eq(classes.styleId, styles.id))

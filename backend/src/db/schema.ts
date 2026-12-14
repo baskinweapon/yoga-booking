@@ -9,6 +9,9 @@ import {
 } from 'drizzle-orm/sqlite-core';
 
 export const USER_ROLES = ['student', 'teacher', 'admin'] as const;
+/** Как LANGS в @yoga/shared (drizzle-kit читает схему без workspace-пакетов) */
+export const LANGS = ['en', 'he', 'ru'] as const;
+export type Lang = (typeof LANGS)[number];
 
 /** Все даты храним как UTC epoch-ms (integer). Отображение — в STUDIO_TZ. */
 const createdAt = () =>
@@ -32,6 +35,8 @@ export const users = sqliteTable('users', {
   lastName: text('last_name'),
   username: text('username'),
   languageCode: text('language_code'),
+  /** Язык интерфейса, выбранный в приложении (null — по languageCode из Telegram) */
+  uiLang: text('ui_lang', { enum: LANGS }),
   photoUrl: text('photo_url'),
   /** Может ли бот писать в личку: /start или WebApp.requestWriteAccess(). Сбрасываем при 403. */
   canMessage: integer('can_message', { mode: 'boolean' }).notNull().default(false),
@@ -126,6 +131,8 @@ export const classes = sqliteTable(
     cancelReason: text('cancel_reason'),
     /** Серия повторяющихся занятий (одна форма «повторять по вторникам и четвергам») */
     seriesId: text('series_id'),
+    /** Языки ведения занятия, JSON-массив кодов ('en' | 'he' | 'ru') */
+    languages: text('languages', { mode: 'json' }).$type<Lang[]>().notNull().default(sql`'["en"]'`),
     createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -173,6 +180,8 @@ export const bookings = sqliteTable(
     attendanceMarkedBy: integer('attendance_marked_by').references(() => users.id, { onDelete: 'set null' }),
     /** Запись создана автоматически из листа ожидания. */
     fromWaitlist: integer('from_waitlist', { mode: 'boolean' }).notNull().default(false),
+    /** Абонемент, с которого списано занятие (null — оплата в студии). Возврат — вычисляемый, см. services/memberships.ts */
+    membershipId: integer('membership_id').references(() => memberships.id, { onDelete: 'set null' }),
   },
   (t) => [
     // Одна активная запись на пользователя и занятие; после отмены можно записаться снова.
@@ -181,6 +190,38 @@ export const bookings = sqliteTable(
       .where(sql`status = 'active'`),
     index('bookings_class_status_idx').on(t.classId, t.status),
     index('bookings_user_status_idx').on(t.userId, t.status),
+  ],
+);
+
+/* ------------------------------------------------------------------ */
+/* memberships — абонементы с ручным учётом (оплата вне приложения)    */
+/* ------------------------------------------------------------------ */
+export const MEMBERSHIP_KINDS = ['pack', 'unlimited'] as const;
+
+export const memberships = sqliteTable(
+  'memberships',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** pack — N занятий; unlimited — без ограничения по числу */
+    kind: text('kind', { enum: MEMBERSHIP_KINDS }).notNull(),
+    /** Для pack — сколько занятий; для unlimited — null */
+    totalClasses: integer('total_classes'),
+    /** Действует с / по (включительно), календарные дни студии 'YYYY-MM-DD' */
+    startsOn: text('starts_on').notNull(),
+    expiresOn: text('expires_on').notNull(),
+    /** Заметка админа: цена, способ оплаты */
+    note: text('note'),
+    createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    /** Аннулирован админом (ошибка, возврат денег) */
+    voidedAt: integer('voided_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => [
+    index('memberships_user_idx').on(t.userId, t.expiresOn),
+    check('memberships_pack_total', sql`(kind = 'pack' and total_classes > 0) or (kind = 'unlimited' and total_classes is null)`),
   ],
 );
 
@@ -293,3 +334,5 @@ export type Location = typeof locations.$inferSelect;
 export type Invite = typeof invites.$inferSelect;
 export type UserRole = (typeof USER_ROLES)[number];
 export type NewAsana = typeof asanas.$inferInsert;
+
+export type Membership = typeof memberships.$inferSelect;

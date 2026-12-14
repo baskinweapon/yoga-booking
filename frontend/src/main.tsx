@@ -6,6 +6,7 @@ import { ApiError } from './api/client';
 import { App } from './app/App';
 import { NavProvider } from './app/nav';
 import { ToastProvider } from './components/ui/Toast';
+import { I18nProvider } from './i18n/core';
 import { initTelegram } from './lib/telegram';
 import './styles/index.css';
 
@@ -28,7 +29,9 @@ createRoot(document.getElementById('root')!).render(
       <MotionConfig reducedMotion="user">
         <ToastProvider>
           <NavProvider>
-            <App />
+            <I18nProvider>
+              <App />
+            </I18nProvider>
           </NavProvider>
         </ToastProvider>
       </MotionConfig>

@@ -1,14 +1,20 @@
 import type { MeDto } from '@yoga/shared';
 import { animate, AnimatePresence, LayoutGroup, motion, useMotionValue, useTransform } from 'motion/react';
 import { useEffect, useState } from 'react';
-import { useMyBookings, useMyWaitlist } from '../../api/hooks';
+import { useMyBookings, useMyPasses, useMyWaitlist } from '../../api/hooks';
+import { PassCard } from '../passes/PassCard';
+import { passMsgs } from '../passes/messages';
 import { useNav } from '../../app/nav';
 import { CardSkeleton, EmptyState } from '../../components/EmptyState';
 import { useBookingActions } from '../../hooks/useBookingActions';
-import { count } from '../../lib/dates';
 import { listVariants } from '../../lib/motion';
+import { common } from '../../i18n/common';
+import { useT } from '../../i18n/core';
 import { haptic } from '../../lib/telegram';
 import { ClassCard } from '../schedule/ClassCard';
+import { practiceMsgs } from './messages';
+
+type PracticeKey = keyof typeof practiceMsgs.en;
 
 export function MyPracticeScreen({ me }: { me: MeDto }) {
   const q = useMyBookings();
@@ -16,6 +22,10 @@ export function MyPracticeScreen({ me }: { me: MeDto }) {
   const actions = useBookingActions(me);
   const [expanded, setExpanded] = useState<number | null>(null);
   const waitlist = useMyWaitlist().data ?? [];
+  const passes = useMyPasses().data ?? [];
+  const tp = useT(passMsgs);
+  const t = useT(practiceMsgs);
+  const tc = useT(common);
 
   const bookings = q.data ?? me.bookings;
   const upcoming = bookings.filter((b) => b.class.status === 'scheduled').length;
@@ -24,19 +34,30 @@ export function MyPracticeScreen({ me }: { me: MeDto }) {
     <div className="space-y-6">
       {/* счётчики практики */}
       <div className="grid grid-cols-3 gap-2.5">
-        <Stat value={me.stats.attended} label={me.stats.attended === 1 ? 'practice' : 'practices'} accent />
-        <Stat value={me.stats.attendedLast30} label="last 30 days" />
-        <Stat value={upcoming} label="upcoming" />
+        <Stat value={me.stats.attended} label={t('statPractices', { n: me.stats.attended })} accent />
+        <Stat value={me.stats.attendedLast30} label={t('statLast30')} />
+        <Stat value={upcoming} label={t('statUpcoming')} />
       </div>
 
       {me.stats.attended > 0 && (
-        <p className="-mt-2 text-sm text-muted">{milestone(me.stats.attended)}</p>
+        <p className="-mt-2 text-sm text-muted">{t(milestone(me.stats.attended))}</p>
+      )}
+
+      {passes.length > 0 && (
+        <section>
+          <h2 className="mb-3 font-display text-[22px] font-medium">{tp('myPasses')}</h2>
+          <div className="space-y-2.5">
+            {passes.map((p) => (
+              <PassCard key={p.id} pass={p} />
+            ))}
+          </div>
+        </section>
       )}
 
       <section>
         <div className="mb-3 flex items-baseline justify-between">
-          <h2 className="font-display text-[22px] font-medium">Upcoming</h2>
-          {bookings.length > 0 && <span className="text-xs font-semibold text-muted">{count(bookings.length, 'class', 'classes')}</span>}
+          <h2 className="font-display text-[22px] font-medium">{t('upcomingTitle')}</h2>
+          {bookings.length > 0 && <span className="text-xs font-semibold text-muted">{tc('classes', { n: bookings.length })}</span>}
         </div>
 
         {q.isPending && !me.bookings.length ? (
@@ -44,11 +65,11 @@ export function MyPracticeScreen({ me }: { me: MeDto }) {
             <CardSkeleton />
           </div>
         ) : q.isError ? (
-          <EmptyState title="Couldn't load your classes" text={q.error.message} />
+          <EmptyState title={t('loadError')} text={q.error.message} />
         ) : bookings.length === 0 ? (
           <EmptyState
-            title="Nothing booked yet"
-            text="Your next class is just a tap away. Find one that feels right for you."
+            title={t('emptyTitle')}
+            text={t('emptyText')}
             action={
               <motion.button
                 type="button"
@@ -59,7 +80,7 @@ export function MyPracticeScreen({ me }: { me: MeDto }) {
                 }}
                 className="rounded-full bg-ink px-6 py-3 text-sm font-bold text-bg shadow-soft"
               >
-                Find a Class
+                {t('findClass')}
               </motion.button>
             }
           />
@@ -90,8 +111,8 @@ export function MyPracticeScreen({ me }: { me: MeDto }) {
       {waitlist.length > 0 && (
         <section>
           <div className="mb-3">
-            <h2 className="font-display text-[22px] font-medium">On the Waitlist</h2>
-            <p className="mt-0.5 text-xs text-muted">We'll message you the moment a spot opens up.</p>
+            <h2 className="font-display text-[22px] font-medium">{t('waitlistTitle')}</h2>
+            <p className="mt-0.5 text-xs text-muted">{t('waitlistText')}</p>
           </div>
           <LayoutGroup id="practice-waitlist">
             <div className="space-y-3">
@@ -121,13 +142,13 @@ export function MyPracticeScreen({ me }: { me: MeDto }) {
   );
 }
 
-function milestone(n: number): string {
-  if (n >= 100) return '100+ practices. Truly devoted — thank you for sharing your practice with us 🙏';
-  if (n >= 50) return 'Fifty times on the mat. Your consistency is inspiring 🌿';
-  if (n >= 20) return 'Twenty practices in — this is becoming a beautiful habit.';
-  if (n >= 10) return 'Ten practices! Your body is thanking you.';
-  if (n >= 3) return 'You keep showing up. That is the practice.';
-  return 'Every journey begins with a single breath. Welcome 🤍';
+function milestone(n: number): PracticeKey {
+  if (n >= 100) return 'milestone100';
+  if (n >= 50) return 'milestone50';
+  if (n >= 20) return 'milestone20';
+  if (n >= 10) return 'milestone10';
+  if (n >= 3) return 'milestone3';
+  return 'milestone1';
 }
 
 /** Число «досчитывается» до значения при появлении экрана. */

@@ -3,6 +3,7 @@ import { and, asc, count, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { config } from '../config.js';
 import { db } from '../db/client.js';
 import { bookings, classes, users, waitlist } from '../db/schema.js';
+import { pickMembership } from './memberships.js';
 import type { Actor } from '../middleware/auth.js';
 import { AppError, notFound } from '../lib/errors.js';
 import { assertCanManage } from './classes.js';
@@ -150,7 +151,13 @@ export function fillFromWaitlist(classId: number, now = Date.now()): FillResult 
         if (!already) {
           const b = tx
             .insert(bookings)
-            .values({ userId: entry.userId, classId, fromWaitlist: true, createdAt: new Date(now) })
+            .values({
+              userId: entry.userId,
+              classId,
+              fromWaitlist: true,
+              createdAt: new Date(now),
+              membershipId: pickMembership(tx, entry.userId, cls.startsAt),
+            })
             .returning({ id: bookings.id })
             .get();
           booked.push({ userId: entry.userId, bookingId: b.id });

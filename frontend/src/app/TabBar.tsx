@@ -3,16 +3,19 @@ import type { ReactNode } from 'react';
 import { CalendarIcon, LeafIcon, LotusIcon, SlidersIcon } from '../components/ui/Icons';
 import { spring } from '../lib/motion';
 import { haptic } from '../lib/telegram';
+import { useT } from '../i18n/core';
+import { appMsgs } from './messages';
 import { useNav, type Tab } from './nav';
 
 /** Вкладка Studio появляется для ролей teacher и admin. Плавающий таб-бар со стеклом (backdrop-blur) и перетекающей подложкой активной вкладки. */
 export function TabBar({ isStaff, bookedCount }: { isStaff: boolean; bookedCount: number }) {
   const { tab, setTab } = useNav();
+  const t = useT(appMsgs);
   const items: { id: Tab; label: string; icon: ReactNode; badge?: number }[] = [
-    { id: 'schedule', label: 'Schedule', icon: <CalendarIcon /> },
-    { id: 'asanas', label: 'Asana Lab', icon: <LeafIcon /> },
-    { id: 'practice', label: 'My Practice', icon: <LotusIcon />, badge: bookedCount },
-    ...(isStaff ? [{ id: 'studio' as const, label: 'Studio', icon: <SlidersIcon /> }] : []),
+    { id: 'schedule', label: t('tabSchedule'), icon: <CalendarIcon /> },
+    { id: 'asanas', label: t('tabAsanas'), icon: <LeafIcon /> },
+    { id: 'practice', label: t('tabPractice'), icon: <LotusIcon />, badge: bookedCount },
+    ...(isStaff ? [{ id: 'studio' as const, label: t('tabStudio'), icon: <SlidersIcon /> }] : []),
   ];
 
   return (
@@ -46,7 +49,7 @@ export function TabBar({ isStaff, bookedCount }: { isStaff: boolean; bookedCount
                     initial={{ scale: 0.4 }}
                     animate={{ scale: 1 }}
                     transition={spring}
-                    className="absolute -top-1.5 -right-3 flex h-4 min-w-4 items-center justify-center rounded-full bg-clay px-1 text-[10px] text-white"
+                    className="absolute -top-1.5 -end-3 flex h-4 min-w-4 items-center justify-center rounded-full bg-clay px-1 text-[10px] text-white"
                   >
                     {it.badge}
                   </motion.span>

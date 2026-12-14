@@ -1,0 +1,121 @@
+import { plural } from './plural.js';
+import type { Messages } from './types.js';
+
+const p = (n: number, one: string, other: string) => plural('en', n, { one, other });
+
+/** «2 hours» / «1 hour» / «30 minutes» */
+function span(min: number): string {
+  if (min % 60 === 0) {
+    const h = min / 60;
+    return `${h} ${p(h, 'hour', 'hours')}`;
+  }
+  return `${min} ${p(min, 'minute', 'minutes')}`;
+}
+
+export const en: Messages = {
+  buttons: {
+    openSchedule: 'Open Schedule',
+    openScheduleWelcome: 'Open Schedule ✨',
+    viewMyBookings: 'View My Bookings',
+    manageBooking: 'Manage Booking',
+    manageBookings: 'Manage Bookings',
+    findAnotherClass: 'Find Another Class',
+    findAClass: 'Find a Class',
+    bookNow: 'Book Now',
+    openTeacherStudio: 'Open Teacher Studio',
+    openTheApp: 'Open the App',
+    imComing: "I'm coming 🙏",
+    youreComing: "✓ You're coming",
+    cantMakeIt: "Can't make it",
+    yesRelease: 'Yes, release my spot',
+    keepSpot: 'Keep my spot',
+  },
+
+  block: {
+    duration: (min) => `${min} min`,
+    withTeacher: (teacher) => `with ${teacher}`,
+  },
+
+  dm: {
+    bookingConfirmed: (block, reminderMin) =>
+      `✨ <b>You're booked in!</b>\n\n${block}\n\n` +
+      `We'll send you a gentle reminder ${span(reminderMin)} before class. See you on the mat 🌿`,
+    bookingCancelled: (block) =>
+      `🍃 <b>Your spot has been released</b>\n\n${block}\n\n` +
+      `No worries — life happens. We hope to see you at another class soon.`,
+    reminder: (block, minutes, withButtons) => {
+      const h = Math.round(minutes / 60);
+      const when = minutes >= 90 ? `in about ${h} ${p(h, 'hour', 'hours')}` : `in ${minutes} ${p(minutes, 'minute', 'minutes')}`;
+      return (
+        `🌤 <b>Gentle reminder — your class starts ${when}</b>\n\n${block}\n\n` +
+        `Bring water, arrive a few minutes early to settle in, and leave the rest to us. ` +
+        (withButtons
+          ? `Tap <b>I'm coming</b> so your teacher knows — or free up your spot if plans changed, so someone from the waitlist can join.`
+          : `Can't make it? Free up your spot so someone else can join 🙏`)
+      );
+    },
+    classCancelled: (block, reason) =>
+      `🍂 <b>Class cancelled</b>\n\n${block}${reason}\n\n` +
+      `We're truly sorry for the change. Pick another time in the schedule — your mat is waiting.`,
+    classRescheduled: (block) =>
+      `🔄 <b>Your class has a new time</b>\n\n${block}\n\n` +
+      `You're still booked in. If the new time doesn't work for you, free up your spot in the app.`,
+    waitlistBooked: (block) =>
+      `🎉 <b>A spot opened up — you're in!</b>\n\n${block}\n\n` +
+      `You were next on the waitlist, so we booked you automatically. ` +
+      `Can't make it after all? Release the spot in the app so the next person can join 🙏`,
+    spotOpen: (block) =>
+      `✨ <b>A spot just opened</b>\n\n${block}\n\n` +
+      `The class starts soon, so the spot goes to whoever books first. Want it? Tap below 🌿`,
+    teacherWelcome: (studio) =>
+      `🪷 <b>Welcome to the ${studio} teaching team!</b>\n\n` +
+      `Your <b>Teacher Studio</b> is now open in the app: add classes at your favourite beaches, parks and studios, ` +
+      `see who's coming, and share pose breakdowns with the Asana Lab.\n\nWe're so glad you're here 🤍`,
+  },
+
+  bot: {
+    welcome: (studio) =>
+      `🙏 <b>Welcome to ${studio}</b>\n\n` +
+      `Browse the week's classes, book your spot in a single tap, and we'll send you a gentle reminder ` +
+      `before class begins.\n\nYour mat is waiting 🌿`,
+    inviteAlready: (studio) => `🪷 You're already part of the ${studio} team — your Teacher Studio is waiting in the app.`,
+    inviteInvalid: "🍃 This invite link isn't valid. Please ask the studio for a fresh one.",
+    inviteExpired: '🍃 This invite link has expired. Please ask the studio for a fresh one.',
+    inviteUsed: '🍃 This invite link has already been used. Please ask the studio for a new one.',
+    schedule: "Here's what's on the mat for the next two weeks:",
+    myEmpty: "You don't have any upcoming classes yet. Find one that feels right for you 🌿",
+    myTitle: 'Your upcoming classes',
+    cancelledByStudio: 'Cancelled by the studio',
+    fallback: 'You can browse the schedule and book your class right here 👇',
+  },
+
+  reminder: {
+    notYours: "This button isn't for you 🙂",
+    askRelease: 'Release your spot? Someone from the waitlist can take it.',
+    askReleaseLate: (min) =>
+      `Class starts in less than ${span(min)}, so this counts as a late cancellation. Release your spot?`,
+    released: (block) =>
+      `🍃 <b>Your spot has been released</b>\n\n${block}\n\n` +
+      `Thank you for letting us know — it means someone else gets to practise. Hope to see you at another class soon.`,
+    releasedToast: 'Spot released 🙏',
+    toast: (code, deadlineMin) => {
+      switch (code) {
+        case 'confirmed': return 'Wonderful — see you on the mat 🌿';
+        case 'kept': return 'Your spot is safe 🌿';
+        case 'booking-missing': return 'This booking no longer exists';
+        case 'booking-inactive': return 'This booking is no longer active';
+        case 'class-cancelled': return 'This class has been cancelled';
+        case 'class-started': return 'This class has already started';
+        case 'not-booked': return "You're not booked for this class";
+        case 'cancel-deadline': return `Bookings can be cancelled up to ${span(deadlineMin)} before class`;
+        case 'error': return 'Something went wrong — please try again in the app';
+      }
+    },
+  },
+
+  commands: {
+    start: 'Welcome & open the app',
+    schedule: 'Class schedule',
+    my: 'My bookings',
+  },
+};

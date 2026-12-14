@@ -14,6 +14,7 @@ import { and, asc, eq, gte, lt } from 'drizzle-orm';
 import { schedule, type ScheduledTask } from 'node-cron';
 import { bookButton, GroupNotConfiguredError, isGroupConfigured, MESSAGE_LIMIT, plainLength, postText } from '../bot/group.js';
 import { escapeHtml, placeLine } from '../bot/notify.js';
+import { langTag } from '../i18n/index.js';
 import { config } from '../config.js';
 import { db } from '../db/client.js';
 import { classes, locations, scheduledPosts, styles, teachers } from '../db/schema.js';
@@ -146,12 +147,12 @@ export function buildWeeklyAnnouncement(weekStart: string): WeeklyAnnouncement {
     // Время · стиль (и заголовок, если есть) · преподаватель
     const style = r.c.title ? `${escapeHtml(r.c.title)} <i>(${escapeHtml(r.s.name)})</i>` : escapeHtml(r.s.name);
     const head = `<code>${formatTime(r.c.startsAt, config.STUDIO_TZ)}</code>  <b>${style}</b> with ${escapeHtml(r.t.name)}`;
-    // Локация (ссылка на карту) · места
+    // Локация (ссылка на карту) · языки (если не только английский) · места
     const place = placeLine({
       location: r.l?.name ?? r.c.location,
       mapsUrl: r.l ? mapsHref(r.l) : null,
     });
-    const tail = [place, spotsLabel(r.c.capacity - r.booked)].filter(Boolean).join(' · ');
+    const tail = [place, langTag(r.c.languages), spotsLabel(r.c.capacity - r.booked)].filter(Boolean).join(' · ');
     byDay.set(day, [...(byDay.get(day) ?? []), `${head}\n        ${tail}`]);
   }
 

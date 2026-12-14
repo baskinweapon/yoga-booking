@@ -1,16 +1,18 @@
 /**
  * Личные сообщения пользователям: подтверждения, напоминания, отмены.
- * Все тексты — на английском, в тоне премиальной студии.
+ * Тексты — в i18n/ (en — исходник, ru, he), в тоне премиальной студии.
+ * Каждое сообщение уходит на языке получателя (userLang).
  */
 import { eq } from 'drizzle-orm';
 import { GrammyError, InlineKeyboard } from 'grammy';
 import { config } from '../config.js';
 import { db } from '../db/client.js';
-import { bookings, classes, locations, styles, teachers } from '../db/schema.js';
+import { bookings, classes, locations, styles, teachers, type Lang } from '../db/schema.js';
+import { DATE_LOCALES, langLine, langTag, t, type Messages } from '../i18n/index.js';
 import { formatHuman } from '../lib/time.js';
 import { mapsHref } from '../services/locations.js';
 import { reminderCallback } from '../services/reminderActions.js';
-import { getUser, setCanMessage } from '../services/users.js';
+import { getUser, setCanMessage, userLang } from '../services/users.js';
 import { getBot } from './instance.js';
 
 /** sent — доставлено; blocked — бот не может писать этому человеку; failed — временная ошибка */
@@ -18,24 +20,30 @@ export type SendResult = 'sent' | 'blocked' | 'failed' | 'skipped';
 
 export const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-/** web_app-кнопка — только для личных чатов. */
-export const openAppKeyboard = (text = 'Open Schedule') => new InlineKeyboard().webApp(text, config.WEBAPP_URL);
+/** web_app-кнопка — только для личных чатов. text — уже переведённая подпись (по умолчанию «Open Schedule» на языке lang). */
+export const openAppKeyboard = (lang: Lang = 'en', text: string = t(lang).buttons.openSchedule) =>
+  new InlineKeyboard().webApp(text, config.WEBAPP_URL);
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export async function sendToUser(
-  userId: number,
-  html: string,
-  buttonText = 'Open Schedule',
-  keyboard?: InlineKeyboard,
-): Promise<SendResult> {
+/** Язык личных сообщений пользователю (выбранный в приложении или язык Telegram). */
+export const langOfUser = (userId: number): Lang => userLang(getUser(userId));
+
+/** Сообщение на языке получателя: текст + подпись web_app-кнопки или своя клавиатура. */
+export type Compose = (m: Messages, lang: Lang) => { html: string; button?: string; keyboard?: InlineKeyboard };
+
+export async function sendToUser(userId: number, compose: Compose): Promise<SendResult> {
   const user = getUser(userId);
   if (!user?.canMessage) return 'skipped';
 
+  const lang = userLang(user);
+  const { html, button, keyboard: custom } = compose(t(lang), lang);
+  const keyboard = custom ?? openAppKeyboard(lang, button);
+
   const bot = getBot();
   if (!bot) {
-    const buttons = (keyboard ?? openAppKeyboard(buttonText)).inline_keyboard.flat().map((b) => `[${b.text}]`).join(' ');
-    console.info(`[dm → ${userId}]\n${html}\n${buttons}\n`);
+    const buttons = keyboard.inline_keyboard.flat().map((b) => `[${b.text}]`).join(' ');
+    console.info(`[dm → ${userId} (${lang})]\n${html}\n${buttons}\n`);
     return 'sent';
   }
 
@@ -43,7 +51,7 @@ export async function sendToUser(
     await bot.api.sendMessage(userId, html, {
       parse_mode: 'HTML',
       link_preview_options: { is_disabled: true },
-      reply_markup: keyboard ?? openAppKeyboard(buttonText),
+      reply_markup: keyboard,
     });
     return 'sent';
   } catch (err) {
@@ -67,6 +75,8 @@ export interface ClassInfo {
   mapsUrl?: string | null;
   address?: string | null;
   notes?: string | null;
+  /** Языки, на которых ведётся занятие */
+  languages?: Lang[] | null;
 }
 
 export function loadClassInfo(classId: number): ClassInfo | undefined {
@@ -88,6 +98,7 @@ export function loadClassInfo(classId: number): ClassInfo | undefined {
     mapsUrl: row.l ? mapsHref(row.l) : null,
     address: row.l?.address ?? null,
     notes: row.l?.notes ?? null,
+    languages: row.c.languages,
   };
 }
 
@@ -100,22 +111,27 @@ export function placeLine(info: Pick<ClassInfo, 'location' | 'mapsUrl'>): string
   return info.mapsUrl ? `📍 <a href="${escapeAttr(info.mapsUrl)}">${name}</a>` : `📍 ${name}`;
 }
 
-export function classBlock(info: ClassInfo): string {
+/**
+ * Блок занятия на языке lang. Языки занятия (если не только английский):
+ * в личке — строка «🗣 English · Русский», в группе (compactLangs) — тег «· 🗣 EN/RU» в строке даты.
+ */
+export function classBlock(info: ClassInfo, lang: Lang = 'en', opts: { compactLangs?: boolean } = {}): string {
+  const m = t(lang);
+  const tag = opts.compactLangs ? langTag(info.languages) : null;
   const lines = [
     `<b>${escapeHtml(info.name)}</b>`,
-    `🗓 ${escapeHtml(formatHuman(info.startsAt, config.STUDIO_TZ))} · ${info.durationMin} min`,
-    `🧘 with ${escapeHtml(info.teacher)}`,
+    `🗓 ${escapeHtml(formatHuman(info.startsAt, config.STUDIO_TZ, DATE_LOCALES[lang]))} · ${m.block.duration(info.durationMin)}` +
+      (tag ? ` · ${tag}` : ''),
+    `🧘 ${m.block.withTeacher(escapeHtml(info.teacher))}`,
   ];
   const place = placeLine(info);
   if (place) lines.push(info.address ? `${place} · ${escapeHtml(info.address)}` : place);
+  if (!opts.compactLangs) {
+    const langs = langLine(info.languages);
+    if (langs) lines.push(langs);
+  }
   if (info.notes) lines.push(`<i>${escapeHtml(info.notes)}</i>`);
   return lines.join('\n');
-}
-
-function reminderLeadText(): string {
-  const m = config.REMINDER_MINUTES_BEFORE;
-  if (m % 60 === 0) return m === 60 ? '1 hour' : `${m / 60} hours`;
-  return `${m} minutes`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -126,12 +142,10 @@ export async function notifyBookingConfirmed(bookingId: number): Promise<void> {
   const info = loadClassInfo(booking.classId);
   if (!info) return;
 
-  const result = await sendToUser(
-    booking.userId,
-    `✨ <b>You're booked in!</b>\n\n${classBlock(info)}\n\n` +
-      `We'll send you a gentle reminder ${reminderLeadText()} before class. See you on the mat 🌿`,
-    'View My Bookings',
-  );
+  const result = await sendToUser(booking.userId, (m, lang) => ({
+    html: m.dm.bookingConfirmed(classBlock(info, lang), config.REMINDER_MINUTES_BEFORE),
+    button: m.buttons.viewMyBookings,
+  }));
   if (result === 'sent') {
     db.update(bookings).set({ confirmationSentAt: new Date() }).where(eq(bookings.id, bookingId)).run();
   }
@@ -140,50 +154,47 @@ export async function notifyBookingConfirmed(bookingId: number): Promise<void> {
 export async function notifyBookingCancelled(userId: number, classId: number): Promise<void> {
   const info = loadClassInfo(classId);
   if (!info) return;
-  await sendToUser(
-    userId,
-    `🍃 <b>Your spot has been released</b>\n\n${classBlock(info)}\n\n` +
-      `No worries — life happens. We hope to see you at another class soon.`,
-    'Find Another Class',
-  );
+  await sendToUser(userId, (m, lang) => ({
+    html: m.dm.bookingCancelled(classBlock(info, lang)),
+    button: m.buttons.findAnotherClass,
+  }));
 }
 
 /**
- * Кнопки напоминания. confirmed — ученик уже нажал «I'm coming»; askRelease — шаг «точно освободить место?».
- * Нажатия обрабатывает bot.ts (services/reminderActions.ts).
+ * Кнопки напоминания на языке lang. confirmed — ученик уже нажал «I'm coming»; askRelease — шаг «точно освободить место?».
+ * Нажатия обрабатывает bot.ts (services/reminderActions.ts). Формат callback data не зависит от языка.
  */
-export function reminderKeyboard(bookingId: number, state: { confirmed?: boolean; askRelease?: boolean } = {}): InlineKeyboard {
+export function reminderKeyboard(
+  bookingId: number,
+  state: { confirmed?: boolean; askRelease?: boolean } = {},
+  lang: Lang = 'en',
+): InlineKeyboard {
+  const b = t(lang).buttons;
   const kb = new InlineKeyboard();
   if (state.askRelease) {
-    kb.text('Yes, release my spot', reminderCallback('yes', bookingId)).text('Keep my spot', reminderCallback('keep', bookingId));
+    kb.text(b.yesRelease, reminderCallback('yes', bookingId)).text(b.keepSpot, reminderCallback('keep', bookingId));
   } else if (state.confirmed) {
-    kb.text("✓ You're coming", reminderCallback('ok', bookingId)).text("Can't make it", reminderCallback('no', bookingId));
+    kb.text(b.youreComing, reminderCallback('ok', bookingId)).text(b.cantMakeIt, reminderCallback('no', bookingId));
   } else {
-    kb.text("I'm coming 🙏", reminderCallback('ok', bookingId)).text("Can't make it", reminderCallback('no', bookingId));
+    kb.text(b.imComing, reminderCallback('ok', bookingId)).text(b.cantMakeIt, reminderCallback('no', bookingId));
   }
-  return kb.row().webApp('Manage Booking', config.WEBAPP_URL);
+  return kb.row().webApp(b.manageBooking, config.WEBAPP_URL);
 }
 
 export async function notifyReminder(userId: number, classId: number, bookingId?: number): Promise<SendResult> {
   const info = loadClassInfo(classId);
   if (!info) return 'skipped';
   const minutes = Math.max(1, Math.round((info.startsAt.getTime() - Date.now()) / 60_000));
-  const when = minutes >= 90 ? `in about ${Math.round(minutes / 60)} hours` : `in ${minutes} minutes`;
-  return sendToUser(
-    userId,
-    `🌤 <b>Gentle reminder — your class starts ${when}</b>\n\n${classBlock(info)}\n\n` +
-      `Bring water, arrive a few minutes early to settle in, and leave the rest to us. ` +
-      (bookingId
-        ? `Tap <b>I'm coming</b> so your teacher knows — or free up your spot if plans changed, so someone from the waitlist can join.`
-        : `Can't make it? Free up your spot so someone else can join 🙏`),
-    'Manage Booking',
-    bookingId ? reminderKeyboard(bookingId) : undefined,
-  );
+  return sendToUser(userId, (m, lang) => ({
+    html: m.dm.reminder(classBlock(info, lang), minutes, !!bookingId),
+    button: m.buttons.manageBooking,
+    ...(bookingId ? { keyboard: reminderKeyboard(bookingId, {}, lang) } : {}),
+  }));
 }
 
-async function sendMany(userIds: number[], html: string, buttonText?: string) {
+async function sendMany(userIds: number[], compose: Compose) {
   for (const id of userIds) {
-    await sendToUser(id, html, buttonText);
+    await sendToUser(id, compose);
     await sleep(40); // лимит Telegram ~30 сообщений/с
   }
 }
@@ -193,57 +204,45 @@ export async function notifyClassCancelled(classId: number, userIds: number[]): 
   if (!info) return;
   const row = db.select({ reason: classes.cancelReason }).from(classes).where(eq(classes.id, classId)).get();
   const reason = row?.reason ? `\n\n<i>${escapeHtml(row.reason)}</i>` : '';
-  await sendMany(
-    userIds,
-    `🍂 <b>Class cancelled</b>\n\n${classBlock(info)}${reason}\n\n` +
-      `We're truly sorry for the change. Pick another time in the schedule — your mat is waiting.`,
-    'Find Another Class',
-  );
+  await sendMany(userIds, (m, lang) => ({
+    html: m.dm.classCancelled(classBlock(info, lang), reason),
+    button: m.buttons.findAnotherClass,
+  }));
 }
 
 export async function notifyClassRescheduled(classId: number, userIds: number[]): Promise<void> {
   const info = loadClassInfo(classId);
   if (!info) return;
-  await sendMany(
-    userIds,
-    `🔄 <b>Your class has a new time</b>\n\n${classBlock(info)}\n\n` +
-      `You're still booked in. If the new time doesn't work for you, free up your spot in the app.`,
-    'Manage Booking',
-  );
+  await sendMany(userIds, (m, lang) => ({
+    html: m.dm.classRescheduled(classBlock(info, lang)),
+    button: m.buttons.manageBooking,
+  }));
 }
 
 /** Лист ожидания: место освободилось и человек записан автоматически. */
 export async function notifyWaitlistBooked(userId: number, classId: number): Promise<void> {
   const info = loadClassInfo(classId);
   if (!info) return;
-  await sendToUser(
-    userId,
-    `🎉 <b>A spot opened up — you're in!</b>\n\n${classBlock(info)}\n\n` +
-      `You were next on the waitlist, so we booked you automatically. ` +
-      `Can't make it after all? Release the spot in the app so the next person can join 🙏`,
-    'Manage Booking',
-  );
+  await sendToUser(userId, (m, lang) => ({
+    html: m.dm.waitlistBooked(classBlock(info, lang)),
+    button: m.buttons.manageBooking,
+  }));
 }
 
 /** Лист ожидания перед самым занятием: место свободно, записывается тот, кто успел. */
 export async function notifySpotOpen(classId: number, userIds: number[]): Promise<void> {
   const info = loadClassInfo(classId);
   if (!info) return;
-  await sendMany(
-    userIds,
-    `✨ <b>A spot just opened</b>\n\n${classBlock(info)}\n\n` +
-      `The class starts soon, so the spot goes to whoever books first. Want it? Tap below 🌿`,
-    'Book Now',
-  );
+  await sendMany(userIds, (m, lang) => ({
+    html: m.dm.spotOpen(classBlock(info, lang)),
+    button: m.buttons.bookNow,
+  }));
 }
 
 /** Приветствие нового преподавателя (после выдачи роли или инвайта). */
 export async function notifyTeacherWelcome(userId: number): Promise<void> {
-  await sendToUser(
-    userId,
-    `🪷 <b>Welcome to the ${escapeHtml(config.STUDIO_NAME)} teaching team!</b>\n\n` +
-      `Your <b>Teacher Studio</b> is now open in the app: add classes at your favourite beaches, parks and studios, ` +
-      `see who's coming, and share pose breakdowns with the Asana Lab.\n\nWe're so glad you're here 🤍`,
-    'Open Teacher Studio',
-  );
+  await sendToUser(userId, (m) => ({
+    html: m.dm.teacherWelcome(escapeHtml(config.STUDIO_NAME)),
+    button: m.buttons.openTeacherStudio,
+  }));
 }

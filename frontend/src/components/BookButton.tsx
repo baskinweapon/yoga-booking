@@ -2,6 +2,9 @@ import { AnimatePresence, motion } from 'motion/react';
 import { CheckIcon } from './ui/Icons';
 import { spring } from '../lib/motion';
 import { haptic } from '../lib/telegram';
+import { common } from '../i18n/common';
+import { isRtl, useI18n, useT } from '../i18n/core';
+import { componentMsgs } from './messages';
 
 interface Props {
   booked: boolean;
@@ -34,18 +37,21 @@ export function BookButton({
   onLeaveWaitlist,
   size = 'md',
 }: Props) {
+  const t = useT(componentMsgs);
+  const tc = useT(common);
+  const { lang } = useI18n();
   const waiting = !booked && !!waitlistPosition;
   const canWait = !booked && full && !waiting && !!onJoinWaitlist;
   const inactive = disabled || (!booked && full && !waiting && !canWait);
   const label = booked
-    ? 'Booked'
+    ? t('booked')
     : waiting
-      ? `Waitlist #${waitlistPosition}`
+      ? t('waitlistPos', { n: waitlistPosition ?? 0 })
       : canWait
-        ? 'Join Waitlist'
+        ? t('joinWaitlist')
         : full
-          ? 'Fully Booked'
-          : 'Book Spot';
+          ? tc('fullyBooked')
+          : t('bookSpot');
 
   return (
     <motion.button
@@ -105,7 +111,7 @@ export function BookButton({
       {pending && (
         <motion.span
           className="absolute inset-x-0 bottom-0 h-0.5 bg-current opacity-40"
-          initial={{ scaleX: 0, originX: 0 }}
+          initial={{ scaleX: 0, originX: isRtl(lang) ? 1 : 0 }}
           animate={{ scaleX: 1 }}
           transition={{ duration: 0.9, repeat: Infinity }}
         />

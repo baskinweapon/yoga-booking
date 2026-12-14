@@ -1,7 +1,10 @@
 import type { MeDto } from '@yoga/shared';
 import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
-import { useMe, useMyBookings } from '../api/hooks';
+import { useMe, useMyBookings, useSetLanguage } from '../api/hooks';
+import { LANG_NATIVE, LANG_SHORT, LANGS, translate, useI18n, useT, type Lang } from '../i18n/core';
+import { appMsgs } from './messages';
 import { LotusIcon } from '../components/ui/Icons';
 import { AsanaFormSheet } from '../features/studio/AsanaFormSheet';
 import { AttendeesSheet } from '../features/studio/AttendeesSheet';
@@ -13,7 +16,7 @@ import { ScheduleScreen } from '../features/schedule/ScheduleScreen';
 import { StudioScreen } from '../features/studio/StudioScreen';
 import { useBackButton } from '../hooks/telegram-buttons';
 import { screenVariants } from '../lib/motion';
-import { isTelegram } from '../lib/telegram';
+import { haptic, isTelegram } from '../lib/telegram';
 import { useNav, type Sheet, type Tab } from './nav';
 import { TabBar } from './TabBar';
 
@@ -22,6 +25,15 @@ const BOT_USERNAME = (import.meta.env.VITE_BOT_USERNAME as string | undefined) ?
 
 export function App() {
   const me = useMe();
+  const t = useT(appMsgs);
+  const { lang, setLang } = useI18n();
+  // Сервер помнит выбранный язык — после входа берём его
+  const serverLang = me.data?.lang;
+  useEffect(() => {
+    if (serverLang && serverLang !== lang) setLang(serverLang);
+    // только когда пришёл ответ /me
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverLang]);
 
   if (me.isPending) return <Splash />;
   if (me.isError) {
@@ -33,14 +45,14 @@ export function App() {
             ? me.error.message
             : isTelegram
               ? me.error.message // Telegram открыл приложение, но сервер не принял подпись — показываем причину
-              : 'This page only works inside Telegram. Open it from the menu button in our bot.'}
+              : t('onlyInTelegram')}
         </p>
         {unauthorized && !isTelegram && BOT_USERNAME && (
           <a
             href={`https://t.me/${BOT_USERNAME}`}
             className="mt-5 rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-bg"
           >
-            Open @{BOT_USERNAME}
+            {t('openBot', { bot: BOT_USERNAME })}
           </a>
         )}
       </Splash>
@@ -114,27 +126,30 @@ function SheetView({ sheet, me, depth, isTop }: { sheet: Sheet; me: MeDto; depth
 
 function greeting(tz: string): string {
   const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
-  if (h < 5) return 'Good night';
-  if (h < 12) return 'Good morning';
-  if (h < 18) return 'Good afternoon';
-  return 'Good evening';
+  if (h < 5) return translate(appMsgs, 'goodNight');
+  if (h < 12) return translate(appMsgs, 'goodMorning');
+  if (h < 18) return translate(appMsgs, 'goodAfternoon');
+  return translate(appMsgs, 'goodEvening');
 }
 
-const TITLES: Record<Tab, { title: string; sub: string } | null> = {
+const TITLES: Record<Tab, { title: keyof typeof appMsgs.en; sub: keyof typeof appMsgs.en } | null> = {
   schedule: null,
-  asanas: { title: 'Asana Lab', sub: 'Postures, broken down with care' },
-  practice: { title: 'My Practice', sub: 'Your upcoming classes & journey' },
-  studio: { title: 'Teacher Studio', sub: 'Your classes, students & Asana Lab' },
+  asanas: { title: 'asanasTitle', sub: 'asanasSub' },
+  practice: { title: 'practiceTitle', sub: 'practiceSub' },
+  studio: { title: 'studioTitle', sub: 'studioSub' },
 };
 
 function Header({ me }: { me: MeDto }) {
   const { tab } = useNav();
-  const t = TITLES[tab];
+  const tr = useT(appMsgs);
+  const titles = TITLES[tab];
+  const t = titles && { title: tr(titles.title), sub: tr(titles.sub) };
   return (
     <header className="mb-6">
       <div className="flex items-center gap-2 text-sage">
         <LotusIcon width={18} height={18} />
         <span className="text-[11.5px] font-bold tracking-[0.24em] uppercase">{STUDIO}</span>
+        <LanguageMenu />
       </div>
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
@@ -158,6 +173,87 @@ function Header({ me }: { me: MeDto }) {
         </motion.div>
       </AnimatePresence>
     </header>
+  );
+}
+
+/** Переключатель языка в шапке: EN / HE / RU. Выбор сохраняется на сервере. */
+function LanguageMenu() {
+  const { lang, setLang } = useI18n();
+  const t = useT(appMsgs);
+  const save = useSetLanguage();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [open]);
+
+  const choose = (l: Lang) => {
+    setOpen(false);
+    if (l === lang) return;
+    haptic.select();
+    setLang(l);
+    save.mutate(l);
+  };
+
+  return (
+    <div ref={ref} className="relative ms-auto">
+      <button
+        type="button"
+        aria-label={t('chooseLanguage')}
+        aria-expanded={open}
+        onClick={() => {
+          haptic.tap();
+          setOpen((v) => !v);
+        }}
+        className="flex items-center gap-1 rounded-full bg-card/70 px-2.5 py-1 text-[11px] font-bold tracking-wider text-ink/70 ring-1 ring-line"
+      >
+        <GlobeIcon />
+        {LANG_SHORT[lang]}
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.ul
+            role="menu"
+            initial={{ opacity: 0, y: -4, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.97 }}
+            transition={{ duration: 0.15 }}
+            className="absolute end-0 top-full z-40 mt-2 w-40 overflow-hidden rounded-2xl bg-card p-1 shadow-float ring-1 ring-line"
+          >
+            {LANGS.map((l) => (
+              <li key={l}>
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={l === lang}
+                  onClick={() => choose(l)}
+                  dir={l === 'he' ? 'rtl' : 'ltr'}
+                  className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-semibold ${l === lang ? 'bg-sage-soft text-sage' : 'text-ink'}`}
+                >
+                  {LANG_NATIVE[l]}
+                  {l === lang && <span aria-hidden>✓</span>}
+                </button>
+              </li>
+            ))}
+          </motion.ul>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function GlobeIcon() {
+  return (
+    <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" />
+    </svg>
   );
 }
 

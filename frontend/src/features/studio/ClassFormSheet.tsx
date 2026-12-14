@@ -1,4 +1,6 @@
-import type { ClassDto, ClassInput, ClassLevel, MeDto } from '@yoga/shared';
+import type { ClassDto, ClassInput, ClassLevel, Lang, MeDto } from '@yoga/shared';
+import { currentLocale, LANG_NATIVE, LANGS, useT } from '../../i18n/core';
+import { common } from '../../i18n/common';
 import { motion } from 'motion/react';
 import { useState } from 'react';
 import { useSaveClass, useStyles, useTeachers } from '../../api/hooks';
@@ -8,9 +10,10 @@ import { Field, inputCls, Segmented, Stepper, Toggle } from '../../components/ui
 import { PrimaryAction } from '../../components/ui/PrimaryAction';
 import { Sheet } from '../../components/ui/Sheet';
 import { useToast } from '../../components/ui/Toast';
-import { addDays, count, toLocalInput, todayKey } from '../../lib/dates';
+import { addDays, toLocalInput, todayKey } from '../../lib/dates';
 import { haptic } from '../../lib/telegram';
 import { LocationPicker } from './LocationPicker';
+import { studioMsgs } from './messages';
 
 interface Props {
   me: MeDto;
@@ -22,15 +25,19 @@ interface Props {
 }
 
 const DURATIONS = [60, 75, 90];
-/** Неделя в Израиле начинается с воскресенья; 0 = Sun … 6 = Sat */
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** Неделя в Израиле начинается с воскресенья; 0 = Sun … 6 = Sat (1 янв. 2023 — воскресенье). Названия — из Intl в текущей локали. */
+function weekdayNames(): string[] {
+  const f = new Intl.DateTimeFormat(currentLocale(), { weekday: 'short', timeZone: 'UTC' });
+  // в иврите 'יום א׳' не влезает в узкую кнопку — оставляем 'א׳'
+  return Array.from({ length: 7 }, (_, i) => f.format(new Date(Date.UTC(2023, 0, 1 + i))).replace(/^יום\s+/, ''));
+}
 /** Как на сервере (services/classes.ts) */
 const SERIES_MAX_DAYS = 120;
 const SERIES_MAX_CLASSES = 60;
 
-/** 'Tue 15 Dec' */
+/** 'Tue 15 Dec' (в текущей локали) */
 const shortDay = (d: string) =>
-  new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
+  new Date(`${d}T00:00:00Z`).toLocaleDateString(currentLocale(), { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
 
 const weekdayOf = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay();
 
@@ -43,12 +50,6 @@ function seriesDates(first: string, weekdays: number[], until: string): string[]
   }
   return out;
 }
-const LEVELS: { value: ClassLevel; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'beginner', label: 'Beginner' },
-  { value: 'intermediate', label: 'Inter.' },
-  { value: 'advanced', label: 'Advanced' },
-];
 
 /**
  * Create Class / Edit Class (Teacher Studio).
@@ -61,6 +62,15 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
   const styles = useStyles();
   const teachers = useTeachers();
   const save = useSaveClass();
+  const t = useT(studioMsgs);
+  const tc = useT(common);
+  const WEEKDAYS = weekdayNames();
+  const LEVELS: { value: ClassLevel; label: string }[] = [
+    { value: 'all', label: t('levelAll') },
+    { value: 'beginner', label: t('levelBeginner') },
+    { value: 'intermediate', label: t('levelInterShort') },
+    { value: 'advanced', label: t('levelAdvanced') },
+  ];
 
   const start = initial ? toLocalInput(initial.startsAt, tz) : { date: day ?? addDays(todayKey(tz), 1), time: '19:00' };
   const [styleId, setStyleId] = useState<number | null>(initial?.style.id ?? null);
@@ -73,6 +83,7 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
   const [title, setTitle] = useState(initial?.title ?? '');
   const [level, setLevel] = useState<ClassLevel>(initial?.level ?? 'all');
   const [matsProvided, setMats] = useState(initial?.matsProvided ?? true);
+  const [languages, setLanguages] = useState<Lang[]>(initial?.languages ?? lastClassLanguages());
   const [description, setDescription] = useState(initial?.description ?? '');
   const [announce, setAnnounce] = useState(true);
   const [repeat, setRepeat] = useState(false);
@@ -84,13 +95,13 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
   const seriesError = !isNew || !repeat
     ? null
     : repeatDays.length === 0
-      ? 'Pick at least one day'
+      ? t('pickOneDay')
       : until < date
-        ? '"Repeat until" must be after the first class'
+        ? t('untilAfterFirst')
         : until > addDays(date, SERIES_MAX_DAYS)
-          ? 'A series can run for up to 4 months at a time'
+          ? t('seriesMaxDays')
           : dates.length > SERIES_MAX_CLASSES
-            ? `Up to ${SERIES_MAX_CLASSES} classes per series`
+            ? t('seriesMaxClasses', { n: SERIES_MAX_CLASSES })
             : null;
 
   /** Сменили дату первого занятия — подставить её день недели, если дней ещё не выбирали вручную. */
@@ -109,12 +120,13 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
     (!pickTeacher || teacherId !== null) &&
     /^\d{4}-\d{2}-\d{2}$/.test(date) &&
     /^\d{2}:\d{2}$/.test(time) &&
+    languages.length > 0 &&
     !seriesError;
 
   const submit = () => {
     if (!valid) {
       haptic.error();
-      toast(seriesError ?? (pickTeacher ? 'Please choose a style and a teacher' : 'Please choose a style'), 'error');
+      toast(seriesError ?? (pickTeacher ? t('chooseStyleTeacher') : t('chooseStyle')), 'error');
       return;
     }
     const input: ClassInput = {
@@ -129,6 +141,7 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
       description: description.trim() || null,
       level,
       matsProvided,
+      languages: LANGS.filter((l) => languages.includes(l)),
       announce: !classId && announce,
       repeat: isNew && repeat ? { weekdays: [...repeatDays].sort(), until } : null,
     };
@@ -137,15 +150,16 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
       {
         onSuccess: (res) => {
           haptic.success();
-          if (classId) toast('Changes saved', 'success');
+          rememberClassLanguages(languages);
+          if (classId) toast(t('changesSaved'), 'success');
           else if (res.seriesCount) {
-            const added = `${count(res.seriesCount, 'class', 'classes')} added`;
-            if (res.announced) toast(`${added} · first one announced ✨`, 'success');
-            else if (res.announced === false) toast(res.announceError ?? `${added}, but not announced`, 'error');
-            else toast(`${added} to the schedule`, 'success');
-          } else if (res.announced) toast('Class added & announced in the group ✨', 'success');
-          else if (res.announced === false) toast(res.announceError ?? 'Class added, but not announced', 'error');
-          else toast('Class added to the schedule', 'success');
+            const added = t('seriesAdded', { n: res.seriesCount });
+            if (res.announced) toast(added + t('seriesAnnouncedSuffix'), 'success');
+            else if (res.announced === false) toast(res.announceError ?? added + t('seriesNotAnnouncedSuffix'), 'error');
+            else toast(added + t('seriesToScheduleSuffix'), 'success');
+          } else if (res.announced) toast(t('classAddedAnnounced'), 'success');
+          else if (res.announced === false) toast(res.announceError ?? t('classAddedNotAnnounced'), 'error');
+          else toast(t('classAdded'), 'success');
           back();
         },
         onError: (e) => {
@@ -162,19 +176,19 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
       depth={depth}
       header={
         <div className="pb-4">
-          <p className="text-[11px] font-bold tracking-widest text-muted uppercase">{classId ? 'Edit' : 'Teacher Studio'}</p>
-          <h2 className="mt-1 font-display text-2xl font-medium">{classId ? 'Edit class' : 'Create Class'}</h2>
+          <p className="text-[11px] font-bold tracking-widest text-muted uppercase">{classId ? t('edit') : t('teacherStudio')}</p>
+          <h2 className="mt-1 font-display text-2xl font-medium">{classId ? t('editClass') : t('createClass')}</h2>
         </div>
       }
       footer={
         isTop ? (
           <PrimaryAction
-            text={classId ? 'Save Changes' : repeat && dates.length > 1 && !seriesError ? `Create ${dates.length} Classes` : 'Create Class'} onClick={submit} loading={save.isPending} disabled={!valid} />
+            text={classId ? t('saveChanges') : repeat && dates.length > 1 && !seriesError ? t('createNClasses', { n: dates.length }) : t('createClass')} onClick={submit} loading={save.isPending} disabled={!valid} />
         ) : undefined
       }
     >
       <div className="space-y-6 pb-6">
-        <Field label="Yoga style">
+        <Field label={t('yogaStyle')}>
           <div className="flex flex-wrap gap-2">
             {styles.data?.map((s) => (
               <Chip
@@ -194,42 +208,42 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
         </Field>
 
         {pickTeacher && (
-          <Field label="Teacher">
+          <Field label={t('teacher')}>
             <div className="flex flex-wrap gap-2">
-              {teachers.data?.map((t) => (
+              {teachers.data?.map((tch) => (
                 <Chip
-                  key={t.id}
+                  key={tch.id}
                   group="form-teacher"
-                  active={teacherId === t.id}
+                  active={teacherId === tch.id}
                   onClick={() => {
                     haptic.select();
-                    setTeacherId(t.id);
+                    setTeacherId(tch.id);
                   }}
                 >
-                  {t.name}
+                  {tch.name}
                 </Chip>
               ))}
             </div>
           </Field>
         )}
 
-        <Field label="Location">
+        <Field label={t('location')}>
           <LocationPicker value={locationId} onChange={setLocationId} current={initial?.place} />
         </Field>
 
         <div className="grid grid-cols-[1.4fr_1fr] gap-3">
-          <Field label="Date">
+          <Field label={t('date')}>
             <input type="date" value={date} min={todayKey(tz)} onChange={(e) => changeDate(e.target.value)} className={inputCls} />
           </Field>
-          <Field label="Start">
+          <Field label={t('start')}>
             <input type="time" value={time} step={300} onChange={(e) => setTime(e.target.value)} className={inputCls} />
           </Field>
         </div>
-        <p className="-mt-4 text-xs text-muted">Studio time ({tz})</p>
+        <p className="-mt-4 text-xs text-muted">{t('studioTime', { tz })}</p>
 
         {isNew && (
           <div className="-mt-1 space-y-3 rounded-[24px] bg-bg p-4 ring-1 ring-line/70">
-            <Toggle checked={repeat} onChange={setRepeat} label="Repeat weekly" />
+            <Toggle checked={repeat} onChange={setRepeat} label={t('repeatWeekly')} />
             {repeat && (
               <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="space-y-3">
                 <div className="grid grid-cols-7 gap-1">
@@ -237,7 +251,7 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
                     const on = repeatDays.includes(i);
                     return (
                       <motion.button
-                        key={name}
+                        key={i}
                         type="button"
                         aria-pressed={on}
                         whileTap={{ scale: 0.9 }}
@@ -252,7 +266,7 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
                     );
                   })}
                 </div>
-                <Field label="Repeat until">
+                <Field label={t('repeatUntil')}>
                   <input
                     type="date"
                     value={until}
@@ -264,25 +278,30 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
                 </Field>
                 <p className={`text-xs ${seriesError ? 'font-semibold text-clay' : 'text-muted'}`}>
                   {seriesError ??
-                    `${count(dates.length, 'class', 'classes')} at ${time} · ${shortDay(dates[0]!)} → ${shortDay(dates[dates.length - 1]!)}. Each one can still be edited or cancelled on its own.`}
+                    t('seriesSummary', {
+                      classes: tc('classes', { n: dates.length }),
+                      time,
+                      from: shortDay(dates[0]!),
+                      to: shortDay(dates[dates.length - 1]!),
+                    })}
                 </p>
               </motion.div>
             )}
           </div>
         )}
 
-        <Field label="Duration">
+        <Field label={t('duration')}>
           <Segmented
             group="form-duration"
-            options={durations.map((d) => ({ value: String(d), label: `${d} min` }))}
+            options={durations.map((d) => ({ value: String(d), label: tc('minutes', { n: d }) }))}
             value={String(durationMin)}
             onChange={(v) => setDuration(Number(v))}
           />
         </Field>
 
-        <Field label="Spots (capacity)">
+        <Field label={t('capacity')}>
           <div className="flex items-center gap-3">
-            <Stepper label="Fewer spots" onClick={() => setCapacity((c) => Math.max(minCapacity, c - 1))}>
+            <Stepper label={t('fewerSpots')} onClick={() => setCapacity((c) => Math.max(minCapacity, c - 1))}>
               −
             </Stepper>
             <motion.span
@@ -293,30 +312,55 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
             >
               {capacity}
             </motion.span>
-            <Stepper label="More spots" onClick={() => setCapacity((c) => Math.min(500, c + 1))}>
+            <Stepper label={t('moreSpots')} onClick={() => setCapacity((c) => Math.min(500, c + 1))}>
               +
             </Stepper>
-            {initial && initial.bookedCount > 0 && <span className="text-xs text-muted">{initial.bookedCount} already booked</span>}
+            {initial && initial.bookedCount > 0 && <span className="text-xs text-muted">{t('alreadyBooked', { n: initial.bookedCount })}</span>}
           </div>
         </Field>
 
-        <Field label="Level">
+        <Field label={tc('classLanguage')}>
+          <div className="flex flex-wrap gap-2">
+            {LANGS.map((l) => {
+              const on = languages.includes(l);
+              return (
+                <motion.button
+                  key={l}
+                  type="button"
+                  aria-pressed={on}
+                  whileTap={{ scale: 0.94 }}
+                  onClick={() => {
+                    haptic.select();
+                    setLanguages((ls) => (on ? ls.filter((x) => x !== l) : [...ls, l]));
+                  }}
+                  dir={l === 'he' ? 'rtl' : 'ltr'}
+                  className={`rounded-full px-4 py-2 text-sm font-semibold ring-1 transition-colors ${on ? 'bg-ink text-bg ring-ink' : 'bg-card text-ink/70 ring-line'}`}
+                >
+                  {LANG_NATIVE[l]}
+                </motion.button>
+              );
+            })}
+          </div>
+          {languages.length === 0 && <p className="mt-1.5 text-xs font-semibold text-clay">{t('pickOneLanguage')}</p>}
+        </Field>
+
+        <Field label={t('level')}>
           <Segmented group="class-level" options={LEVELS} value={level} onChange={setLevel} />
         </Field>
 
-        <Toggle checked={matsProvided} onChange={setMats} label="Mats & props provided" />
+        <Toggle checked={matsProvided} onChange={setMats} label={t('matsProvided')} />
 
-        <Field label="Title (optional)">
-          <input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Sunrise Flow by the Sea" className={inputCls} />
+        <Field label={t('titleOptional')}>
+          <input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder={t('titlePlaceholder')} className={inputCls} />
         </Field>
 
-        <Field label="Description">
+        <Field label={t('description')}>
           <textarea
             value={description}
             maxLength={1000}
             rows={3}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="What to expect, what to bring… Leave empty to show the style description"
+            placeholder={t('descriptionPlaceholder')}
             className={`${inputCls} resize-none`}
           />
         </Field>
@@ -325,16 +369,38 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
           <Toggle
             checked={announce}
             onChange={setAnnounce}
-            label={repeat ? 'Announce the first class in the group' : 'Announce the new class in the group'}
+            label={repeat ? t('announceFirst') : t('announceNew')}
           />
         )}
 
         {classId && initial && initial.bookedCount > 0 && (
           <p className="rounded-2xl bg-sage-soft p-3 text-xs text-ink/80">
-            If you change the date or time, the {initial.bookedCount} booked students will be notified about the new time.
+            {t('rescheduleNote', { n: initial.bookedCount })}
           </p>
         )}
       </div>
     </Sheet>
   );
+}
+
+/** Языки последнего созданного занятия — обычно учитель ведёт на одних и тех же */
+const CLASS_LANGS_KEY = 'yoga.lastClassLangs';
+function lastClassLanguages(): Lang[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(CLASS_LANGS_KEY) ?? 'null') as unknown;
+    if (Array.isArray(v)) {
+      const ls = LANGS.filter((l) => v.includes(l));
+      if (ls.length) return ls;
+    }
+  } catch {
+    // нет сохранённого выбора
+  }
+  return ['en'];
+}
+function rememberClassLanguages(ls: Lang[]) {
+  try {
+    localStorage.setItem(CLASS_LANGS_KEY, JSON.stringify(ls));
+  } catch {
+    // не критично
+  }
 }

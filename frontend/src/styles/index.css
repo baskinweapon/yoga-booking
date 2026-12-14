@@ -52,8 +52,8 @@
   --color-clay: var(--app-clay);
   --color-clay-soft: var(--app-clay-soft);
   --radius-card: 24px;
-  --font-display: "Fraunces", Georgia, serif;
-  --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Fraunces", "Lora", "Frank Ruhl Libre", Georgia, serif;
+  --font-sans: "Manrope", "Heebo", ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
 @utility shadow-soft {
@@ -112,4 +112,9 @@
     font: inherit;
     color: inherit;
   }
+}
+
+/* В иврите нет курсива — браузер рисует искусственный наклон. */
+:lang(he) .italic {
+  font-style: normal;
 }

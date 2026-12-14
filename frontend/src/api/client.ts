@@ -1,7 +1,15 @@
 import type { ApiErrorBody, ApiErrorCode } from '@yoga/shared';
+import { common } from '../i18n/common';
+import { translate } from '../i18n/core';
 import { isTelegram, WebApp } from '../lib/telegram';
 
-const API_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:3000').replace(/\/$/, '');
+/** Текст ошибки на языке интерфейса, если код знаком; иначе — текст сервера. */
+function localized(code: string, fallback: string): string {
+  const key = `err_${code}`;
+  return key in common.en ? translate(common, key as keyof typeof common.en) : fallback;
+}
+
+export const API_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:3000').replace(/\/$/, '');
 
 export class ApiError extends Error {
   readonly code: ApiErrorCode | 'NETWORK';
@@ -45,13 +53,14 @@ export async function api<T>(method: Method, path: string, body?: unknown): Prom
   try {
     res = await fetch(`${API_URL}/api${path}`, { method, headers, body: payload });
   } catch {
-    throw new ApiError(0, 'NETWORK', "Can't reach the studio right now. Please check your connection.");
+    throw new ApiError(0, 'NETWORK', localized('NETWORK', "Can't reach the studio right now."));
   }
 
   const data: unknown = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
     const err = data as Partial<ApiErrorBody> | null;
-    throw new ApiError(res.status, err?.code ?? 'INTERNAL', err?.message ?? 'Something went wrong. Please try again.');
+    const code = err?.code ?? 'INTERNAL';
+    throw new ApiError(res.status, code, localized(code, err?.message ?? translate(common, 'somethingWrong')));
   }
   return data as T;
 }

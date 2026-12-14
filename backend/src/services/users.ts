@@ -2,7 +2,7 @@ import { and, eq, inArray, notInArray } from 'drizzle-orm';
 import { config } from '../config.js';
 import type { TelegramInitUser } from '../lib/init-data.js';
 import { db } from '../db/client.js';
-import { users, type User, type UserRole } from '../db/schema.js';
+import { users, type Lang, type User, type UserRole } from '../db/schema.js';
 
 /**
  * Роль admin выдаётся только через ADMIN_IDS: id из списка всегда admin,
@@ -78,3 +78,16 @@ export function setCanMessage(id: number, canMessage: boolean): void {
 }
 
 export const displayName = (u: Pick<User, 'firstName' | 'lastName'>) => [u.firstName, u.lastName].filter(Boolean).join(' ');
+
+/** Язык интерфейса и сообщений бота: выбранный в приложении, иначе по языку Telegram. */
+export function userLang(u: Pick<User, 'uiLang' | 'languageCode'> | undefined | null): Lang {
+  if (u?.uiLang) return u.uiLang;
+  const code = (u?.languageCode ?? '').toLowerCase();
+  if (code.startsWith('ru') || code.startsWith('uk') || code.startsWith('be')) return 'ru';
+  if (code.startsWith('he') || code.startsWith('iw')) return 'he';
+  return 'en';
+}
+
+export function setUiLang(userId: number, lang: Lang): void {
+  db.update(users).set({ uiLang: lang }).where(eq(users.id, userId)).run();
+}

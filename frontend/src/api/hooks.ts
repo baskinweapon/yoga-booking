@@ -7,6 +7,11 @@ import type {
   ClassInput,
   DeleteClassResult,
   InviteDto,
+  MembershipDto,
+  MembershipInput,
+  StudentDto,
+  StudioMembershipDto,
+  Lang,
   LocationDto,
   LocationInput,
   MeDto,
@@ -37,6 +42,10 @@ export const qk = {
   locations: ['locations'] as const,
   team: ['team'] as const,
   invites: ['invites'] as const,
+  /** Под ключом my-bookings: любое обновление записей обновляет и остаток абонемента */
+  myPasses: ['my-bookings', 'passes'] as const,
+  passes: (all: boolean) => ['passes', all] as const,
+  students: (q: string) => ['students', q] as const,
 };
 
 export type StudioScope = 'mine' | 'all';
@@ -45,6 +54,19 @@ export type StudioScope = 'mine' | 'all';
 
 export const useMe = () =>
   useQuery({ queryKey: qk.me, queryFn: () => api<MeDto>('GET', '/me'), staleTime: Infinity, retry: 1 });
+
+/** Язык интерфейса: меняется сразу, на сервере сохраняется для следующих входов и сообщений бота. */
+export function useSetLanguage() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (lang: Lang) => api<{ lang: Lang }>('PATCH', '/me/settings', { lang }),
+    onSuccess: ({ lang }) => {
+      qc.setQueryData<MeDto>(qk.me, (me) => (me ? { ...me, lang } : me));
+      // названия и даты в кэше не зависят от языка, но сообщения сервера — да
+      void qc.invalidateQueries({ queryKey: ['classes'] });
+    },
+  });
+}
 
 export const useStyles = () =>
   useQuery({ queryKey: qk.styles, queryFn: () => api<StyleDto[]>('GET', '/styles'), staleTime: 10 * 60_000 });
@@ -342,5 +364,45 @@ export function useRevokeInvite() {
   return useMutation({
     mutationFn: (token: string) => api<{ revoked: boolean }>('DELETE', `/admin/invites/${token}`),
     onMutate: (token) => qc.setQueryData<InviteDto[]>(qk.invites, (l) => l?.filter((i) => i.token !== token)),
+  });
+}
+
+/* ---------------- абонементы ---------------- */
+
+export const useMyPasses = () =>
+  useQuery({ queryKey: qk.myPasses, queryFn: () => api<MembershipDto[]>('GET', '/me/memberships') });
+
+export const useStudioPasses = (all: boolean) =>
+  useQuery({ queryKey: qk.passes(all), queryFn: () => api<StudioMembershipDto[]>('GET', `/admin/memberships${all ? '?all=true' : ''}`) });
+
+export const useStudents = (q: string, enabled = true) =>
+  useQuery({
+    queryKey: qk.students(q),
+    queryFn: () => api<StudentDto[]>('GET', `/admin/students?q=${encodeURIComponent(q)}`),
+    enabled,
+    staleTime: 30_000,
+  });
+
+function invalidatePasses(qc: QueryClient) {
+  void qc.invalidateQueries({ queryKey: ['passes'] });
+  void qc.invalidateQueries({ queryKey: ['attendees'] });
+  void qc.invalidateQueries({ queryKey: qk.my });
+  void qc.invalidateQueries({ queryKey: ['classes'] });
+}
+
+export function useCreatePass() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: MembershipInput) =>
+      api<{ membership: StudioMembershipDto; appliedToBookings: number }>('POST', '/admin/memberships', input),
+    onSuccess: () => invalidatePasses(qc),
+  });
+}
+
+export function useVoidPass() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api<StudioMembershipDto>('DELETE', `/admin/memberships/${id}`),
+    onSuccess: () => invalidatePasses(qc),
   });
 }

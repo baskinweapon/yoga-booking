@@ -50,6 +50,20 @@
       "when": 1797238623006,
       "tag": "0006_booking_confirmed",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797239057127,
+      "tag": "0007_languages",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797239428576,
+      "tag": "0008_memberships",
+      "breakpoints": true
     }
   ]
 }

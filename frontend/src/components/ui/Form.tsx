@@ -80,11 +80,11 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
         haptic.select();
         onChange(!checked);
       }}
-      className="flex w-full items-center justify-between gap-3 rounded-2xl bg-bg px-4 py-3.5 text-left text-[15px] ring-1 ring-line"
+      className="flex w-full items-center justify-between gap-3 rounded-2xl bg-bg px-4 py-3.5 text-start text-[15px] ring-1 ring-line"
     >
       <span>{label}</span>
       <span className={`relative flex h-7 w-12 shrink-0 items-center rounded-full p-1 transition-colors ${checked ? 'bg-sage' : 'bg-line'}`}>
-        <motion.span layout transition={spring} className={`size-5 rounded-full bg-white shadow ${checked ? 'ml-auto' : ''}`} />
+        <motion.span layout transition={spring} className={`size-5 rounded-full bg-white shadow ${checked ? 'ms-auto' : ''}`} />
       </span>
     </button>
   );

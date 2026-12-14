@@ -10,12 +10,8 @@ import { Sheet } from '../../components/ui/Sheet';
 import { useToast } from '../../components/ui/Toast';
 import { prepareImage } from '../../lib/image';
 import { haptic } from '../../lib/telegram';
-
-const LEVELS: { value: AsanaLevel; label: string }[] = [
-  { value: 'beginner', label: 'Beginner' },
-  { value: 'intermediate', label: 'Intermediate' },
-  { value: 'advanced', label: 'Advanced' },
-];
+import { useT } from '../../i18n/core';
+import { studioMsgs } from './messages';
 
 /**
  * «Publish to Asana Lab»: фото с телефона (камера или галерея) → сжатие до 1600px →
@@ -25,6 +21,12 @@ export function AsanaFormSheet({ depth, isTop }: { depth: number; isTop: boolean
   const { back } = useNav();
   const toast = useToast();
   const create = useCreateAsana();
+  const t = useT(studioMsgs);
+  const LEVELS: { value: AsanaLevel; label: string }[] = [
+    { value: 'beginner', label: t('levelBeginner') },
+    { value: 'intermediate', label: t('levelIntermediate') },
+    { value: 'advanced', label: t('levelAdvanced') },
+  ];
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [photo, setPhoto] = useState<Blob | null>(null);
@@ -44,7 +46,7 @@ export function AsanaFormSheet({ depth, isTop }: { depth: number; isTop: boolean
   const onFile = async (file: File | undefined) => {
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      toast('Please choose a photo', 'error');
+      toast(t('choosePhoto'), 'error');
       return;
     }
     setProcessing(true);
@@ -60,14 +62,14 @@ export function AsanaFormSheet({ depth, isTop }: { depth: number; isTop: boolean
 
   const tipList = tips
     .split('\n')
-    .map((t) => t.replace(/^\s*(?:[-•*]|\d+[.)])\s*/, '').trim())
+    .map((line) => line.replace(/^\s*(?:[-•*]|\d+[.)])\s*/, '').trim())
     .filter(Boolean);
   const valid = nameEn.trim().length > 0 && nameSanskrit.trim().length > 0 && description.trim().length > 0;
 
   const submit = () => {
     if (!valid) {
       haptic.error();
-      toast('Name, Sanskrit name and description are required', 'error');
+      toast(t('asanaRequired'), 'error');
       return;
     }
     create.mutate(
@@ -75,9 +77,9 @@ export function AsanaFormSheet({ depth, isTop }: { depth: number; isTop: boolean
       {
         onSuccess: (r) => {
           haptic.success();
-          if (!publish) toast('Saved to Asana Lab', 'success');
-          else if (r.posted) toast('Published to Asana Lab ✨', 'success');
-          else toast(`Saved to the catalog, but not posted: ${r.postError ?? 'group not connected'}`, 'error');
+          if (!publish) toast(t('savedToLab'), 'success');
+          else if (r.posted) toast(t('publishedToLab'), 'success');
+          else toast(t('savedNotPosted', { reason: r.postError ?? t('groupNotConnected') }), 'error');
           back();
         },
         onError: (e) => {
@@ -95,10 +97,10 @@ export function AsanaFormSheet({ depth, isTop }: { depth: number; isTop: boolean
       header={
         <div className="pb-4">
           <p className="text-[11px] font-bold tracking-widest text-muted uppercase">Asana Lab</p>
-          <h2 className="mt-1 font-display text-2xl font-medium">Publish a pose</h2>
+          <h2 className="mt-1 font-display text-2xl font-medium">{t('publishPose')}</h2>
         </div>
       }
-      footer={isTop ? <PrimaryAction text={publish ? 'Publish to Asana Lab' : 'Save to Catalog'} onClick={submit} loading={create.isPending} disabled={!valid || processing} /> : undefined}
+      footer={isTop ? <PrimaryAction text={publish ? t('publishAsana') : t('saveToCatalog')} onClick={submit} loading={create.isPending} disabled={!valid || processing} /> : undefined}
     >
       <div className="space-y-5 pb-6">
         {/* фото */}
@@ -121,14 +123,14 @@ export function AsanaFormSheet({ depth, isTop }: { depth: number; isTop: boolean
               exit={{ opacity: 0, scale: 0.96 }}
               className="relative overflow-hidden rounded-[24px] shadow-soft"
             >
-              <img src={preview} alt="Pose preview" className="aspect-[4/3] w-full object-cover" />
+              <img src={preview} alt={t('posePreview')} className="aspect-[4/3] w-full object-cover" />
               <div className="absolute inset-x-0 bottom-0 flex justify-between gap-2 bg-gradient-to-t from-black/50 to-transparent p-3 pt-10">
                 <button type="button" onClick={() => fileRef.current?.click()} className="glass rounded-full px-4 py-2 text-xs font-bold text-ink">
-                  Replace photo
+                  {t('replacePhoto')}
                 </button>
                 <button
                   type="button"
-                  aria-label="Remove photo"
+                  aria-label={t('removePhoto')}
                   onClick={() => {
                     setPhoto(null);
                     setPreview(null);
@@ -154,42 +156,42 @@ export function AsanaFormSheet({ depth, isTop }: { depth: number; isTop: boolean
               <span className="flex size-14 items-center justify-center rounded-full bg-clay-soft text-clay">
                 {processing ? <span className="size-6 animate-spin rounded-full border-2 border-clay/30 border-t-clay" /> : <CameraIcon width={26} height={26} />}
               </span>
-              <span className="text-sm font-semibold text-ink">{processing ? 'Preparing photo…' : 'Add a photo'}</span>
-              <span className="text-xs">Take one now or choose from your gallery</span>
+              <span className="text-sm font-semibold text-ink">{processing ? t('preparingPhoto') : t('addPhoto')}</span>
+              <span className="text-xs">{t('addPhotoHelp')}</span>
             </motion.button>
           )}
         </AnimatePresence>
 
-        <Field label="Pose name">
+        <Field label={t('poseName')}>
           <input value={nameEn} maxLength={80} onChange={(e) => setNameEn(e.target.value)} placeholder="Tree Pose" className={inputCls} />
         </Field>
-        <Field label="Sanskrit name">
+        <Field label={t('sanskritName')}>
           <input value={nameSanskrit} maxLength={80} onChange={(e) => setNameSanskrit(e.target.value)} placeholder="Vrksasana" className={`${inputCls} font-display italic`} />
         </Field>
-        <Field label="Level">
+        <Field label={t('level')}>
           <Segmented group="asana-level-form" options={LEVELS} value={level} onChange={setLevel} />
         </Field>
-        <Field label="Description">
+        <Field label={t('description')}>
           <textarea
             value={description}
             maxLength={1500}
             rows={4}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="What the pose does and how it feels…"
+            placeholder={t('poseDescriptionPlaceholder')}
             className={`${inputCls} resize-none`}
           />
         </Field>
-        <Field label="Alignment tips" hint={tipList.length ? `${tipList.length} tips` : 'one per line'}>
+        <Field label={t('alignmentTips')} hint={tipList.length ? t('tipsCount', { n: tipList.length }) : t('onePerLine')}>
           <textarea
             value={tips}
             rows={4}
             onChange={(e) => setTips(e.target.value)}
-            placeholder={'Root down through the standing foot\nPress foot and thigh into each other\nLengthen through the crown'}
+            placeholder={t('tipsPlaceholder')}
             className={`${inputCls} resize-none`}
           />
         </Field>
 
-        <Toggle checked={publish} onChange={setPublish} label="Post to the Asana Lab topic in the group" />
+        <Toggle checked={publish} onChange={setPublish} label={t('postToTopic')} />
       </div>
     </Sheet>
   );

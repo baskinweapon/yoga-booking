@@ -2,6 +2,8 @@ import type { ClassDto, MeDto } from '@yoga/shared';
 import { useBook, useCancelBooking, useGrantWriteAccess, useJoinWaitlist, useLeaveWaitlist } from '../api/hooks';
 import { useToast } from '../components/ui/Toast';
 import { confirmDialog, haptic, requestWriteAccess } from '../lib/telegram';
+import { translate } from '../i18n/core';
+import { bookingMsgs } from './messages';
 
 /**
  * Запись / отмена в один тап с оптимистичным обновлением, тостами и хаптиком.
@@ -27,7 +29,7 @@ export function useBookingActions(me: MeDto) {
     book.mutate(cls.id, {
       onSuccess: async () => {
         haptic.success();
-        toast("You're booked in ✨", 'success');
+        toast(translate(bookingMsgs, 'bookedToast'), 'success');
         await askWriteAccess();
       },
       onError: (e) => {
@@ -40,20 +42,20 @@ export function useBookingActions(me: MeDto) {
     const deadlineMs = new Date(cls.startsAt).getTime() - me.config.cancelDeadlineMin * 60_000;
     if (cls.status === 'scheduled' && Date.now() > deadlineMs) {
       haptic.warning();
-      toast("It's too late to cancel this one", 'error');
+      toast(translate(bookingMsgs, 'tooLateToCancel'), 'error');
       return;
     }
     haptic.warning();
     const lateMs = new Date(cls.startsAt).getTime() - me.config.lateCancelMin * 60_000;
     const late = cls.status === 'scheduled' && me.config.lateCancelMin > 0 && Date.now() > lateMs;
     const question = late
-      ? `Class starts in less than ${hoursLabel(me.config.lateCancelMin)}, so this counts as a late cancellation. Release your spot anyway?`
-      : 'Release your spot in this class?';
+      ? translate(bookingMsgs, 'lateCancelConfirm', { time: hoursLabel(me.config.lateCancelMin) })
+      : translate(bookingMsgs, 'releaseConfirm');
     if (!(await confirmDialog(question))) return;
     cancel.mutate(cls.id, {
       onSuccess: () => {
         haptic.soft();
-        toast('Your spot has been released');
+        toast(translate(bookingMsgs, 'released'));
       },
       onError: (e) => {
         haptic.error();
@@ -66,7 +68,7 @@ export function useBookingActions(me: MeDto) {
     join.mutate(cls.id, {
       onSuccess: async (dto) => {
         haptic.success();
-        toast(`You're #${dto.myWaitlistPosition ?? 1} on the waitlist — we'll message you if a spot opens`, 'success');
+        toast(translate(bookingMsgs, 'waitlistJoined', { n: dto.myWaitlistPosition ?? 1 }), 'success');
         await askWriteAccess();
       },
       onError: (e) => {
@@ -77,11 +79,11 @@ export function useBookingActions(me: MeDto) {
 
   const onLeaveWaitlist = async (cls: ClassDto) => {
     haptic.warning();
-    if (!(await confirmDialog('Leave the waitlist for this class?'))) return;
+    if (!(await confirmDialog(translate(bookingMsgs, 'leaveWaitlistConfirm')))) return;
     leave.mutate(cls.id, {
       onSuccess: () => {
         haptic.soft();
-        toast('You left the waitlist');
+        toast(translate(bookingMsgs, 'leftWaitlist'));
       },
       onError: (e) => {
         haptic.error();
@@ -101,8 +103,8 @@ export function useBookingActions(me: MeDto) {
   };
 }
 
-/** 180 → «3 hours», 90 → «90 minutes». */
+/** 180 → «3 hours», 90 → «90 minutes» (форма — для подстановки после «less than»). */
 function hoursLabel(min: number): string {
-  if (min % 60 === 0) return min === 60 ? 'an hour' : `${min / 60} hours`;
-  return `${min} minutes`;
+  if (min % 60 === 0) return min === 60 ? translate(bookingMsgs, 'anHour') : translate(bookingMsgs, 'hours', { n: min / 60 });
+  return translate(bookingMsgs, 'minutes', { n: min });
 }

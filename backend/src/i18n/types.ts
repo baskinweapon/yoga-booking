@@ -1,0 +1,87 @@
+/**
+ * Тексты бота (личные сообщения, кнопки, всплывающие подсказки).
+ * en — исходник; ru и he обязаны реализовать тот же интерфейс, иначе tsc упадёт.
+ * Все строки — HTML (parse_mode: 'HTML'); пользовательские данные экранируются ДО передачи сюда.
+ */
+
+/** Коды подсказок от services/reminderActions.ts → переводятся в bot.ts. */
+export type ReminderToast =
+  | 'confirmed'
+  | 'kept'
+  | 'booking-missing'
+  | 'booking-inactive'
+  | 'class-cancelled'
+  | 'class-started'
+  | 'not-booked'
+  | 'cancel-deadline'
+  | 'error';
+
+export interface Messages {
+  /** Кнопки (inline / web_app). */
+  buttons: {
+    openSchedule: string;
+    openScheduleWelcome: string;
+    viewMyBookings: string;
+    manageBooking: string;
+    manageBookings: string;
+    findAnotherClass: string;
+    findAClass: string;
+    bookNow: string;
+    openTeacherStudio: string;
+    openTheApp: string;
+    imComing: string;
+    youreComing: string;
+    cantMakeIt: string;
+    yesRelease: string;
+    keepSpot: string;
+  };
+
+  /** Блок занятия. */
+  block: {
+    duration: (min: number) => string;
+    withTeacher: (teacherHtml: string) => string;
+  };
+
+  /** Личные сообщения (notify.ts). block — уже готовый HTML блока занятия. */
+  dm: {
+    bookingConfirmed: (block: string, reminderMinutes: number) => string;
+    bookingCancelled: (block: string) => string;
+    reminder: (block: string, minutesLeft: number, withButtons: boolean) => string;
+    classCancelled: (block: string, reasonHtml: string) => string;
+    classRescheduled: (block: string) => string;
+    waitlistBooked: (block: string) => string;
+    spotOpen: (block: string) => string;
+    teacherWelcome: (studioHtml: string) => string;
+  };
+
+  /** Ответы бота в личке (bot.ts). */
+  bot: {
+    welcome: (studioHtml: string) => string;
+    inviteAlready: (studioHtml: string) => string;
+    inviteInvalid: string;
+    inviteExpired: string;
+    inviteUsed: string;
+    schedule: string;
+    myEmpty: string;
+    myTitle: string;
+    cancelledByStudio: string;
+    fallback: string;
+  };
+
+  /** Кнопки напоминания: всплывающие подсказки и итоговое сообщение. */
+  reminder: {
+    notYours: string;
+    askRelease: string;
+    askReleaseLate: (lateCancelMinutes: number) => string;
+    released: (block: string) => string;
+    releasedToast: string;
+    toast: (code: ReminderToast, cancelDeadlineMinutes: number) => string;
+  };
+
+  /** Меню команд (setMyCommands). */
+  commands: {
+    start: string;
+    schedule: string;
+    my: string;
+  };
+}

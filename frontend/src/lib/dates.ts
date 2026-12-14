@@ -2,7 +2,10 @@
  * Все даты показываем в часовом поясе студии (а не телефона),
  * чтобы «19:00» в приложении совпадало с расписанием на стене.
  * Строки 'YYYY-MM-DD' — календарные дни студии.
+ * Подписи (дни недели, месяцы) — на языке интерфейса (i18n/core).
  */
+import { currentLocale, translate } from '../i18n/core';
+import { common } from '../i18n/common';
 
 const cache = new Map<string, Intl.DateTimeFormat>();
 function fmt(locale: string, opts: Intl.DateTimeFormatOptions) {
@@ -34,18 +37,21 @@ export const addDays = (day: string, n: number) => {
 
 /** 'Mon' */
 export const weekdayShort = (day: string) =>
-  fmt('en-GB', { timeZone: 'UTC', weekday: 'short' }).format(dayToUtc(day));
+  fmt(currentLocale(), { timeZone: 'UTC', weekday: 'short' }).format(dayToUtc(day));
 
 /** 12 */
 export const dayNumber = (day: string) => Number(day.slice(8, 10));
 
 /** 'Friday, 12 December' */
 export const dayTitle = (day: string) =>
-  fmt('en-GB', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }).format(dayToUtc(day));
+  capitalize(fmt(currentLocale(), { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }).format(dayToUtc(day)));
+
+/** «понедельник» → «Понедельник» (в ru Intl пишет со строчной) */
+const capitalize = (s: string) => s.charAt(0).toLocaleUpperCase(currentLocale()) + s.slice(1);
 
 /** 'December' */
 export const monthName = (day: string) =>
-  fmt('en-GB', { timeZone: 'UTC', month: 'long' }).format(dayToUtc(day));
+  fmt(currentLocale(), { timeZone: 'UTC', month: 'long' }).format(dayToUtc(day));
 
 /** '19:00' */
 export const timeOf = (iso: string, tz: string) =>
@@ -58,9 +64,9 @@ export const endTimeOf = (iso: string, durationMin: number, tz: string) =>
 export function relativeDay(iso: string, tz: string): string {
   const key = dayKey(iso, tz);
   const today = todayKey(tz);
-  if (key === today) return 'Today';
-  if (key === addDays(today, 1)) return 'Tomorrow';
-  return fmt('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso)).replace(',', '');
+  if (key === today) return translate(common, 'today');
+  if (key === addDays(today, 1)) return translate(common, 'tomorrow');
+  return fmt(currentLocale(), { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso)).replace(',', '');
 }
 
 /** Для <input type="datetime-local">-подобных полей: момент → 'YYYY-MM-DDTHH:mm' в поясе студии */
@@ -78,11 +84,7 @@ export function toLocalInput(iso: string, tz: string): { date: string; time: str
   return { date: `${get('year')}-${get('month')}-${get('day')}`, time: `${get('hour')}:${get('minute')}` };
 }
 
-/** plural(3, 'class', 'classes') → 'classes' */
-export const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
-
-/** '3 classes' */
-export const count = (n: number, one: string, many: string): string => `${n} ${plural(n, one, many)}`;
-
+/** «Свободно мест» на языке интерфейса */
 export const seatsLeftLabel = (left: number) =>
-  left <= 0 ? 'Fully booked' : left === 1 ? 'Last spot' : `${left} spots left`;
+  left <= 0 ? translate(common, 'fullyBooked') : left === 1 ? translate(common, 'lastSpot') : translate(common, 'spotsLeft', { n: left });
+

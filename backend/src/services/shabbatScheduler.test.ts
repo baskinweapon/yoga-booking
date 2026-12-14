@@ -96,3 +96,24 @@ test('empty week is not posted but marked', async () => {
   assert.ok(row);
   assert.equal(row.messageId, null);
 });
+
+test('group posts stay in English and tag non-English classes compactly', async () => {
+  const add = (local: string, languages: ('en' | 'he' | 'ru')[]) =>
+    db.insert(schema.classes).values({
+      styleId: style!.id, teacherId: teacher!.id, startsAt: zonedToUtc(local, 'Asia/Jerusalem'), durationMin: 60, capacity: 10, languages,
+    }).returning().get();
+  add('2027-01-03T07:00', ['en']);
+  add('2027-01-04T07:00', ['ru']);
+  const mixed = add('2027-01-05T07:00', ['he', 'en']);
+  const a = sched.buildWeeklyAnnouncement('2027-01-03');
+  assert.equal(a.classCount, 3);
+  assert.match(a.html, /🗣 RU · 10 spots/);
+  assert.match(a.html, /🗣 EN\/HE · 10 spots/);
+  assert.equal(a.html.match(/🗣/g)?.length, 2); // английское занятие — без тега
+
+  const { newClassPostHtml } = await import('./classAnnounce.js');
+  const post = newClassPostHtml(mixed.id, 10);
+  assert.match(post, /New class on the schedule/);
+  assert.match(post, /Tue 5 Jan · 07:00 · 60 min · 🗣 EN\/HE/);
+  assert.doesNotMatch(post, /English · עברית/);
+});

@@ -7,15 +7,19 @@ import { EmptyState } from '../../components/EmptyState';
 import { inputCls } from '../../components/ui/Form';
 import { CloseIcon, SparkleIcon } from '../../components/ui/Icons';
 import { useToast } from '../../components/ui/Toast';
-import { count } from '../../lib/dates';
+import { currentLocale, useT } from '../../i18n/core';
+import { common } from '../../i18n/common';
 import { itemVariants } from '../../lib/motion';
 import { confirmDialog, haptic, openTelegramProfile, shareLink } from '../../lib/telegram';
+import { studioMsgs } from './messages';
 
 const STUDIO = import.meta.env.VITE_STUDIO_NAME ?? 'The Holy Yoga';
 
 /** Team (admin): преподаватели, выдача роли по @username и одноразовые инвайт-ссылки. */
 export function TeamPanel() {
   const toast = useToast();
+  const t = useT(studioMsgs);
+  const tc = useT(common);
   const team = useTeam(true);
   const invites = useInvites(true);
   const grant = useGrantTeacher();
@@ -30,7 +34,7 @@ export function TeamPanel() {
     grant.mutate(u, {
       onSuccess: (m) => {
         haptic.success();
-        toast(`${m.firstName} is now a teacher ✨`, 'success');
+        toast(t('nowTeacher', { name: m.firstName }), 'success');
         setUsername('');
       },
       onError: (e) => {
@@ -42,9 +46,9 @@ export function TeamPanel() {
 
   const onRevoke = async (m: TeamMemberDto) => {
     haptic.warning();
-    if (!(await confirmDialog(`Remove ${m.firstName} from the teaching team? Their scheduled classes stay in place.`))) return;
+    if (!(await confirmDialog(t('confirmRevoke', { name: m.firstName })))) return;
     revoke.mutate(m.userId, {
-      onSuccess: () => toast(`${m.firstName} is no longer a teacher`),
+      onSuccess: () => toast(t('noLongerTeacher', { name: m.firstName })),
       onError: (e) => toast(e.message, 'error'),
     });
   };
@@ -58,13 +62,13 @@ export function TeamPanel() {
       onError: (e) => toast(e.message, 'error'),
     });
 
-  const shareInvite = (inv: InviteDto) => shareLink(inv.link, `Join the ${STUDIO} teaching team 🪷`);
+  const shareInvite = (inv: InviteDto) => shareLink(inv.link, t('inviteShareText', { studio: STUDIO }));
 
   const copy = async (inv: InviteDto) => {
     try {
       await navigator.clipboard.writeText(inv.link);
       haptic.soft();
-      toast('Invite link copied', 'success');
+      toast(t('inviteCopied'), 'success');
     } catch {
       shareInvite(inv);
     }
@@ -75,8 +79,8 @@ export function TeamPanel() {
       {/* выдать роль по @username */}
       <section className="space-y-3 rounded-[24px] bg-card p-4 shadow-soft ring-1 ring-line/60">
         <div>
-          <h3 className="font-display text-lg font-medium">Add a teacher</h3>
-          <p className="mt-0.5 text-xs text-muted">They need to have opened our bot or app at least once.</p>
+          <h3 className="font-display text-lg font-medium">{t('addTeacher')}</h3>
+          <p className="mt-0.5 text-xs text-muted">{t('addTeacherHelp')}</p>
         </div>
         <form
           className="flex gap-2"
@@ -99,12 +103,12 @@ export function TeamPanel() {
             disabled={!username.trim() || grant.isPending}
             className="shrink-0 rounded-2xl bg-ink px-5 text-sm font-bold text-bg disabled:opacity-40"
           >
-            Add
+            {t('add')}
           </motion.button>
         </form>
 
         <div className="flex items-center gap-3 py-1 text-[11px] font-bold tracking-widest text-muted uppercase">
-          <span className="h-px flex-1 bg-line" /> or <span className="h-px flex-1 bg-line" />
+          <span className="h-px flex-1 bg-line" /> {t('or')} <span className="h-px flex-1 bg-line" />
         </div>
 
         <motion.button
@@ -114,9 +118,9 @@ export function TeamPanel() {
           disabled={createInvite.isPending}
           className="flex w-full items-center justify-center gap-2 rounded-2xl bg-clay py-3.5 text-sm font-bold text-white shadow-soft disabled:opacity-60"
         >
-          <SparkleIcon width={18} height={18} /> Create invite link
+          <SparkleIcon width={18} height={18} /> {t('createInvite')}
         </motion.button>
-        <p className="text-center text-[11px] text-muted">One-time link, valid for 7 days. Whoever opens it becomes a teacher.</p>
+        <p className="text-center text-[11px] text-muted">{t('inviteHelp')}</p>
 
         <AnimatePresence initial={false}>
           {(invites.data ?? []).map((inv) => (
@@ -128,20 +132,22 @@ export function TeamPanel() {
               exit={{ opacity: 0, height: 0 }}
               className="overflow-hidden"
             >
-              <div className="flex items-center gap-2 rounded-2xl bg-bg p-2.5 pl-3.5 ring-1 ring-line">
+              <div className="flex items-center gap-2 rounded-2xl bg-bg p-2.5 ps-3.5 ring-1 ring-line">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-mono text-[11.5px] text-ink/80">{inv.link.replace(/^https:\/\//, '')}</p>
-                  <p className="text-[10.5px] text-muted">expires {new Date(inv.expiresAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</p>
+                  <p dir="ltr" className="truncate text-start font-mono text-[11.5px] text-ink/80">{inv.link.replace(/^https:\/\//, '')}</p>
+                  <p className="text-[10.5px] text-muted">
+                    {t('expires', { date: new Date(inv.expiresAt).toLocaleDateString(currentLocale(), { day: 'numeric', month: 'short' }) })}
+                  </p>
                 </div>
                 <button type="button" onClick={() => void copy(inv)} className="rounded-full bg-card px-3 py-1.5 text-xs font-bold text-sage ring-1 ring-line">
-                  Copy
+                  {t('copy')}
                 </button>
                 <button type="button" onClick={() => shareInvite(inv)} className="rounded-full bg-card px-3 py-1.5 text-xs font-bold text-sage ring-1 ring-line">
-                  Share
+                  {t('share')}
                 </button>
                 <button
                   type="button"
-                  aria-label="Revoke invite"
+                  aria-label={t('revokeInvite')}
                   onClick={() => revokeInvite.mutate(inv.token)}
                   className="flex size-8 items-center justify-center rounded-full text-muted"
                 >
@@ -155,13 +161,13 @@ export function TeamPanel() {
 
       {/* команда */}
       <section>
-        <h3 className="mb-3 font-display text-[22px] font-medium">Teaching Team</h3>
+        <h3 className="mb-3 font-display text-[22px] font-medium">{t('teachingTeam')}</h3>
         {team.isPending ? (
-          <p className="py-8 text-center text-sm text-muted">Loading…</p>
+          <p className="py-8 text-center text-sm text-muted">{tc('loading')}</p>
         ) : team.isError ? (
-          <EmptyState title="Couldn't load the team" text={team.error.message} />
+          <EmptyState title={t('loadTeamError')} text={team.error.message} />
         ) : team.data.length === 0 ? (
-          <EmptyState title="No teachers yet" text="Add one by @username or send an invite link." />
+          <EmptyState title={t('noTeachers')} text={t('noTeachersText')} />
         ) : (
           <motion.ul initial="initial" animate="animate" transition={{ staggerChildren: 0.05 }} className="space-y-2.5">
             <AnimatePresence initial={false}>
@@ -180,7 +186,7 @@ export function TeamPanel() {
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase ${m.role === 'admin' ? 'bg-clay-soft text-clay' : 'bg-sage-soft text-sage'}`}
                       >
-                        {m.role}
+                        {t(`role_${m.role}`)}
                       </span>
                     </p>
                     <p className="truncate text-xs text-muted">
@@ -189,10 +195,10 @@ export function TeamPanel() {
                           @{m.username}
                         </button>
                       ) : (
-                        'no username'
+                        t('noUsername')
                       )}
                       {' · '}
-                      {count(m.upcomingClasses, 'upcoming class', 'upcoming classes')}
+                      {t('upcomingClasses', { n: m.upcomingClasses })}
                     </p>
                   </div>
                   {!m.locked && (
@@ -201,7 +207,7 @@ export function TeamPanel() {
                       onClick={() => void onRevoke(m)}
                       className="shrink-0 rounded-full bg-bg px-3 py-1.5 text-xs font-bold text-clay ring-1 ring-line"
                     >
-                      Remove
+                      {t('remove')}
                     </button>
                   )}
                 </motion.li>

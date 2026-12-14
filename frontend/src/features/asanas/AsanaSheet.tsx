@@ -3,12 +3,15 @@ import { motion } from 'motion/react';
 import { useNav } from '../../app/nav';
 import { LevelBadge } from '../../components/Avatar';
 import { Sheet } from '../../components/ui/Sheet';
+import { useT } from '../../i18n/core';
 import { ease, itemVariants } from '../../lib/motion';
 import { AsanaImage } from './AsanaImage';
+import { asanaMsgs } from './messages';
 
 /** Подробная техника асаны: фото, описание, пронумерованные alignment tips. */
 export function AsanaSheet({ asana, depth }: { asana: AsanaDto; depth: number }) {
   const { back } = useNav();
+  const t = useT(asanaMsgs);
 
   return (
     <Sheet onClose={back} depth={depth}>
@@ -32,7 +35,7 @@ export function AsanaSheet({ asana, depth }: { asana: AsanaDto; depth: number })
 
         {asana.alignmentTips.length > 0 && (
           <section className="rounded-[24px] bg-sage-soft/60 p-4">
-            <h3 className="mb-3 text-[11px] font-bold tracking-widest text-sage uppercase">Alignment tips</h3>
+            <h3 className="mb-3 text-[11px] font-bold tracking-widest text-sage uppercase">{t('alignmentTips')}</h3>
             <motion.ol initial="initial" animate="animate" transition={{ staggerChildren: 0.06, delayChildren: 0.15 }} className="space-y-3">
               {asana.alignmentTips.map((tip, i) => (
                 <motion.li key={i} variants={itemVariants} className="flex gap-3">
@@ -46,7 +49,7 @@ export function AsanaSheet({ asana, depth }: { asana: AsanaDto; depth: number })
           </section>
         )}
 
-        <p className="text-center text-xs text-muted">Practise mindfully — listen to your body and skip anything that hurts.</p>
+        <p className="text-center text-xs text-muted">{t('practiseMindfully')}</p>
       </div>
     </Sheet>
   );

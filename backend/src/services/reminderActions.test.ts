@@ -56,6 +56,14 @@ test('callback data fits the pattern and the keyboard changes with state', () =>
   assert.deepEqual(texts(reminderKeyboard(1)), ["I'm coming 🙏", "Can't make it", 'Manage Booking']);
   assert.deepEqual(texts(reminderKeyboard(1, { confirmed: true })), ["✓ You're coming", "Can't make it", 'Manage Booking']);
   assert.deepEqual(texts(reminderKeyboard(1, { askRelease: true })), ['Yes, release my spot', 'Keep my spot', 'Manage Booking']);
+  // язык кнопок — язык ученика; callback data не меняется
+  const ru = reminderKeyboard(1, {}, 'ru');
+  assert.deepEqual(texts(ru), ['Я приду 🙏', 'Не смогу', 'Моя запись']);
+  assert.deepEqual(texts(reminderKeyboard(1, { askRelease: true }, 'he')), ['כן, לשחרר את המקום', 'להשאיר את המקום', 'ניהול ההרשמה']);
+  assert.deepEqual(
+    ru.inline_keyboard.flat().map((b) => ('callback_data' in b ? b.callback_data : null)),
+    reminderKeyboard(1).inline_keyboard.flat().map((b) => ('callback_data' in b ? b.callback_data : null)),
+  );
 });
 
 test("I'm coming marks the booking confirmed; the teacher sees it", () => {
@@ -70,7 +78,7 @@ test("I'm coming marks the booking confirmed; the teacher sees it", () => {
   assert.deepEqual(handleReminderAction('keep', booking.id, student.id, NOW), {
     kind: 'buttons',
     confirmed: true,
-    toast: 'Your spot is safe 🌿',
+    toast: 'kept',
   });
 });
 
@@ -93,14 +101,14 @@ test('not late far from class; buttons stop working once class starts or is canc
   assert.deepEqual(handleReminderAction('no', far.booking.id, student.id, NOW), { kind: 'ask-release', late: false });
   assert.deepEqual(handleReminderAction('ok', far.booking.id, student.id, NOW + 6 * H), {
     kind: 'gone',
-    toast: 'This class has already started',
+    toast: 'class-started',
   });
 
   const cancelledByStudio = bookedClass(3);
   classesSvc.deleteOrCancelClass(cancelledByStudio.cls.id, 'Rain', adminActor);
   assert.deepEqual(handleReminderAction('yes', cancelledByStudio.booking.id, student.id, NOW), {
     kind: 'gone',
-    toast: 'This class has been cancelled',
+    toast: 'class-cancelled',
   });
   assert.equal(handleReminderAction('ok', 999_999, student.id, NOW).kind, 'gone');
 });

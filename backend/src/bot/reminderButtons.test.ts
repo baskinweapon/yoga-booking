@@ -52,13 +52,13 @@ bot.api.config.use(async (_prev, method, payload) => {
 });
 
 let updateId = 1;
-async function press(data: string, fromId = student.id) {
+async function press(data: string, fromId = student.id, languageCode?: string) {
   calls.length = 0;
   await bot.handleUpdate({
     update_id: updateId++,
     callback_query: {
       id: String(updateId),
-      from: { id: fromId, is_bot: false, first_name: 'X' },
+      from: { id: fromId, is_bot: false, first_name: 'X', ...(languageCode ? { language_code: languageCode } : {}) },
       chat_instance: '1',
       data,
       message: { message_id: 5, date: 0, chat: { id: fromId, type: 'private', first_name: 'X' }, text: 'reminder' },
@@ -97,4 +97,69 @@ test('reminder buttons drive the booking through Telegram calls', async () => {
   // повторное нажатие на старую кнопку — подсказка и кнопки убираются
   assert.deepEqual(await press(`rm:yes:${booking.id}`), ['editMessageReplyMarkup', 'answerCallbackQuery']);
   assert.equal(answer().show_alert, true);
+});
+
+test('a Russian-speaking student gets localized buttons, toasts and the edited message', async () => {
+  const ruStudent = upsertTelegramUser({ id: 703, first_name: 'Аня', language_code: 'ru' });
+  const ruClass = db
+    .insert(schema.classes)
+    .values({
+      styleId: style!.id, teacherId: teacher!.id, startsAt: new Date(Date.now() + 5 * 3_600_000), capacity: 5, durationMin: 60,
+      languages: ['ru', 'en'],
+    })
+    .returning()
+    .get();
+  const b = bookingsSvc.bookClass(ruStudent.id, ruClass.id);
+
+  await press(`rm:ok:${b.id}`, ruStudent.id, 'ru');
+  assert.deepEqual(buttons(), ['✓ Вы придёте', 'Не смогу', 'Моя запись']);
+  assert.match(String(answer().text), /до встречи на коврике/);
+
+  await press(`rm:no:${b.id}`, ruStudent.id, 'ru');
+  assert.deepEqual(buttons(), ['Да, освободить место', 'Оставить место', 'Моя запись']);
+  assert.match(String(answer().text), /Освободить место\?/);
+
+  // чужая кнопка — ответ на языке нажавшего (иврит)
+  await press(`rm:ok:${b.id}`, 704, 'he');
+  assert.equal(answer().text, 'הכפתור הזה לא מיועד לכם 🙂');
+
+  await press(`rm:yes:${b.id}`, ruStudent.id, 'ru');
+  const edited = calls.find((c) => c.method === 'editMessageText')!.payload;
+  assert.match(String(edited.text), /Ваше место освобождено/);
+  assert.match(String(edited.text), /🗣 English · Русский/);
+  assert.match(String(edited.text), /60 мин/);
+  assert.deepEqual(buttons(), ['Выбрать другое занятие']);
+  assert.equal(answer().text, 'Место освобождено 🙏');
+});
+
+test('reminder DM goes out in the student language with localized date and class languages', async () => {
+  const { notifyReminder } = await import('./notify.js');
+  const { setCanMessage, setUiLang } = await import('../services/users.js');
+  const heStudent = upsertTelegramUser({ id: 705, first_name: 'Noa' });
+  setCanMessage(heStudent.id, true);
+  setUiLang(heStudent.id, 'he');
+  const heClass = db
+    .insert(schema.classes)
+    .values({
+      styleId: style!.id, teacherId: teacher!.id, startsAt: new Date(Date.now() + 2 * 3_600_000), capacity: 5, durationMin: 75,
+      languages: ['he'],
+    })
+    .returning()
+    .get();
+  const b = bookingsSvc.bookClass(heStudent.id, heClass.id);
+
+  const logged: string[] = [];
+  const orig = console.info;
+  console.info = (...args: unknown[]) => void logged.push(args.map(String).join(' '));
+  try {
+    assert.equal(await notifyReminder(heStudent.id, heClass.id, b.id), 'sent');
+  } finally {
+    console.info = orig;
+  }
+  const out = logged.join('\n');
+  assert.match(out, /תזכורת עדינה/);
+  assert.match(out, /🗣 עברית/);
+  assert.match(out, /75 דק׳/);
+  assert.match(out, /יום /); // день недели на иврите
+  assert.match(out, /\[אגיע 🙏\] \[לא אוכל להגיע\] \[ניהול ההרשמה\]/);
 });
