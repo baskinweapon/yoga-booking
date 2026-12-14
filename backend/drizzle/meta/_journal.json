@@ -43,6 +43,13 @@
       "when": 1797238087303,
       "tag": "0005_class_series",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797238623006,
+      "tag": "0006_booking_confirmed",
+      "breakpoints": true
     }
   ]
 }

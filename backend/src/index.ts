@@ -25,7 +25,7 @@ if (bot) {
   // Long polling. Не await: промис завершается только при остановке бота.
   bot
     .start({
-      allowed_updates: ['message'],
+      allowed_updates: ['message', 'callback_query'],
       drop_pending_updates: false,
       onStart: (me) => app.log.info(`Bot @${me.username} started (long polling)`),
     })

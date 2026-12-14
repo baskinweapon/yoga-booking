@@ -9,6 +9,7 @@ import { db } from '../db/client.js';
 import { bookings, classes, locations, styles, teachers } from '../db/schema.js';
 import { formatHuman } from '../lib/time.js';
 import { mapsHref } from '../services/locations.js';
+import { reminderCallback } from '../services/reminderActions.js';
 import { getUser, setCanMessage } from '../services/users.js';
 import { getBot } from './instance.js';
 
@@ -22,13 +23,19 @@ export const openAppKeyboard = (text = 'Open Schedule') => new InlineKeyboard().
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export async function sendToUser(userId: number, html: string, buttonText = 'Open Schedule'): Promise<SendResult> {
+export async function sendToUser(
+  userId: number,
+  html: string,
+  buttonText = 'Open Schedule',
+  keyboard?: InlineKeyboard,
+): Promise<SendResult> {
   const user = getUser(userId);
   if (!user?.canMessage) return 'skipped';
 
   const bot = getBot();
   if (!bot) {
-    console.info(`[dm → ${userId}]\n${html}\n`);
+    const buttons = (keyboard ?? openAppKeyboard(buttonText)).inline_keyboard.flat().map((b) => `[${b.text}]`).join(' ');
+    console.info(`[dm → ${userId}]\n${html}\n${buttons}\n`);
     return 'sent';
   }
 
@@ -36,7 +43,7 @@ export async function sendToUser(userId: number, html: string, buttonText = 'Ope
     await bot.api.sendMessage(userId, html, {
       parse_mode: 'HTML',
       link_preview_options: { is_disabled: true },
-      reply_markup: openAppKeyboard(buttonText),
+      reply_markup: keyboard ?? openAppKeyboard(buttonText),
     });
     return 'sent';
   } catch (err) {
@@ -141,7 +148,23 @@ export async function notifyBookingCancelled(userId: number, classId: number): P
   );
 }
 
-export async function notifyReminder(userId: number, classId: number): Promise<SendResult> {
+/**
+ * Кнопки напоминания. confirmed — ученик уже нажал «I'm coming»; askRelease — шаг «точно освободить место?».
+ * Нажатия обрабатывает bot.ts (services/reminderActions.ts).
+ */
+export function reminderKeyboard(bookingId: number, state: { confirmed?: boolean; askRelease?: boolean } = {}): InlineKeyboard {
+  const kb = new InlineKeyboard();
+  if (state.askRelease) {
+    kb.text('Yes, release my spot', reminderCallback('yes', bookingId)).text('Keep my spot', reminderCallback('keep', bookingId));
+  } else if (state.confirmed) {
+    kb.text("✓ You're coming", reminderCallback('ok', bookingId)).text("Can't make it", reminderCallback('no', bookingId));
+  } else {
+    kb.text("I'm coming 🙏", reminderCallback('ok', bookingId)).text("Can't make it", reminderCallback('no', bookingId));
+  }
+  return kb.row().webApp('Manage Booking', config.WEBAPP_URL);
+}
+
+export async function notifyReminder(userId: number, classId: number, bookingId?: number): Promise<SendResult> {
   const info = loadClassInfo(classId);
   if (!info) return 'skipped';
   const minutes = Math.max(1, Math.round((info.startsAt.getTime() - Date.now()) / 60_000));
@@ -150,8 +173,11 @@ export async function notifyReminder(userId: number, classId: number): Promise<S
     userId,
     `🌤 <b>Gentle reminder — your class starts ${when}</b>\n\n${classBlock(info)}\n\n` +
       `Bring water, arrive a few minutes early to settle in, and leave the rest to us. ` +
-      `Can't make it? Free up your spot so someone else can join 🙏`,
+      (bookingId
+        ? `Tap <b>I'm coming</b> so your teacher knows — or free up your spot if plans changed, so someone from the waitlist can join.`
+        : `Can't make it? Free up your spot so someone else can join 🙏`),
     'Manage Booking',
+    bookingId ? reminderKeyboard(bookingId) : undefined,
   );
 }
 

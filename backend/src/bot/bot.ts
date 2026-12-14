@@ -7,7 +7,20 @@ import { nextSlot, publishWeeklyAnnouncement, upcomingWeekStart } from '../servi
 import { setCanMessage, upsertTelegramUser } from '../services/users.js';
 import { GroupNotConfiguredError, isGroupConfigured } from './group.js';
 import { redeemInvite, INVITE_PREFIX, type RedeemResult } from '../services/team.js';
-import { classBlock, escapeHtml, notifyTeacherWelcome, openAppKeyboard } from './notify.js';
+import { classBlock, escapeHtml, loadClassInfo, notifyTeacherWelcome, openAppKeyboard, reminderKeyboard } from './notify.js';
+import { fillWaitlistAndNotify, type Log } from '../routes/common.js';
+import { handleReminderAction, REMINDER_CALLBACK_RE, type ReminderAction } from '../services/reminderActions.js';
+
+/** Логгер для фоновых задач из обработчиков бота. */
+const botLog = {
+  info: (obj: unknown, msg?: string) => console.info(msg ?? '', obj),
+  error: (obj: unknown, msg?: string) => console.error(msg ?? '', obj),
+} as Log;
+
+const lateLabel = () => {
+  const m = config.LATE_CANCEL_MINUTES;
+  return m % 60 === 0 ? `${m / 60} hour${m === 60 ? '' : 's'}` : `${m} minutes`;
+};
 
 const isAdmin = (ctx: Context) => !!ctx.from && isAdminId(ctx.from.id);
 
@@ -57,6 +70,55 @@ export function createBot(): Bot {
       const msg = err instanceof GroupNotConfiguredError ? err.message : 'Could not post the announcement — check the bot logs.';
       console.error('preview_announcement failed', err);
       await ctx.reply(`❌ ${msg}`);
+    }
+  });
+
+  /* ---------------- кнопки в напоминании о занятии ---------------- */
+
+  bot.callbackQuery(REMINDER_CALLBACK_RE, async (ctx) => {
+    const [, action, idStr] = ctx.match as RegExpMatchArray;
+    const bookingId = Number(idStr);
+    const r = handleReminderAction(action as ReminderAction, bookingId, ctx.from.id);
+    // «message is not modified» и подобное — не страшно: кнопка уже в нужном состоянии
+    const quiet = (p: Promise<unknown>) => p.catch(() => undefined);
+
+    switch (r.kind) {
+      case 'not-yours':
+        await ctx.answerCallbackQuery({ text: "This button isn't for you 🙂" });
+        return;
+      case 'gone':
+        await quiet(ctx.editMessageReplyMarkup({ reply_markup: openAppKeyboard('Open Schedule') }));
+        await ctx.answerCallbackQuery({ text: r.toast, show_alert: true });
+        return;
+      case 'buttons':
+        await quiet(ctx.editMessageReplyMarkup({ reply_markup: reminderKeyboard(bookingId, { confirmed: r.confirmed }) }));
+        await ctx.answerCallbackQuery({ text: r.toast });
+        return;
+      case 'ask-release':
+        await quiet(ctx.editMessageReplyMarkup({ reply_markup: reminderKeyboard(bookingId, { askRelease: true }) }));
+        await ctx.answerCallbackQuery({
+          text: r.late
+            ? `Class starts in less than ${lateLabel()}, so this counts as a late cancellation. Release your spot?`
+            : 'Release your spot? Someone from the waitlist can take it.',
+          show_alert: r.late,
+        });
+        return;
+      case 'released': {
+        fillWaitlistAndNotify(r.classId, botLog);
+        const info = loadClassInfo(r.classId);
+        const text =
+          `🍃 <b>Your spot has been released</b>\n\n${info ? classBlock(info) : ''}\n\n` +
+          `Thank you for letting us know — it means someone else gets to practise. Hope to see you at another class soon.`;
+        await quiet(
+          ctx.editMessageText(text, {
+            parse_mode: 'HTML',
+            link_preview_options: { is_disabled: true },
+            reply_markup: openAppKeyboard('Find Another Class'),
+          }),
+        );
+        await ctx.answerCallbackQuery({ text: 'Spot released 🙏' });
+        return;
+      }
     }
   });
 

@@ -14,12 +14,15 @@ export const optionalText = (max: number) =>
     .transform((v) => (v ? v : null));
 
 /** Уведомления и посты уходят в фоне: ответ API не ждёт Telegram. */
-export function background(task: Promise<unknown>, log: FastifyBaseLogger, what = 'notification') {
+/** Хватает и логгера Fastify, и простого консольного (бот). */
+export type Log = Pick<FastifyBaseLogger, 'info' | 'error'>;
+
+export function background(task: Promise<unknown>, log: Log, what = 'notification') {
   task.catch((err: unknown) => log.error({ err }, `${what} failed`));
 }
 
 /** Место освободилось (отмена записи, рост вместимости) — отдать его очереди и уведомить. */
-export function fillWaitlistAndNotify(classId: number, log: FastifyBaseLogger): void {
+export function fillWaitlistAndNotify(classId: number, log: Log): void {
   const { booked, spotOpenUserIds } = fillFromWaitlist(classId);
   for (const b of booked) background(notifyWaitlistBooked(b.userId, classId), log);
   if (spotOpenUserIds.length) background(notifySpotOpen(classId, spotOpenUserIds), log);

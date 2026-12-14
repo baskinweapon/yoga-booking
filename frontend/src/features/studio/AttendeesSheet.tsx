@@ -329,6 +329,7 @@ const ATTENDANCE_OPENS_MIN = 30;
 /** Небольшие пометки: записан из очереди, история за 90 дней. */
 function HistoryBadges({ a }: { a: AttendeeDto }) {
   const items: { text: string; warn?: boolean }[] = [];
+  if (a.confirmed && !a.attendance) items.push({ text: '✓ confirmed' });
   if (a.fromWaitlist) items.push({ text: 'from waitlist' });
   if (a.noShows90 > 0) items.push({ text: `${count(a.noShows90, 'no-show', 'no-shows')}`, warn: true });
   if (a.lateCancels90 > 0) items.push({ text: `${count(a.lateCancels90, 'late cancel', 'late cancels')}`, warn: true });

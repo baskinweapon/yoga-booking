@@ -1,0 +1,1 @@
+ALTER TABLE `bookings` ADD `confirmed_at` integer;

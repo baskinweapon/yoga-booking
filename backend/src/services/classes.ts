@@ -335,6 +335,7 @@ export function listAttendees(classId: number, actor: Actor, now = Date.now()): 
       bookedAt: bookings.createdAt,
       attendance: bookings.attendance,
       fromWaitlist: bookings.fromWaitlist,
+      confirmedAt: bookings.confirmedAt,
       // История ученика за 90 дней по всем занятиям студии
       noShows90: sql<number>`(select count(*) from bookings h join classes hc on hc.id = h.class_id where h.user_id = ${users.id} and h.attendance = 'no_show' and hc.starts_at >= ${since})`.mapWith(Number),
       lateCancels90: sql<number>`(select count(*) from bookings h where h.user_id = ${users.id} and h.late_cancel = 1 and h.cancelled_at >= ${since})`.mapWith(Number),
@@ -344,7 +345,7 @@ export function listAttendees(classId: number, actor: Actor, now = Date.now()): 
     .where(and(eq(bookings.classId, classId), eq(bookings.status, 'active')))
     .orderBy(asc(bookings.createdAt))
     .all()
-    .map((r) => ({ ...r, bookedAt: r.bookedAt.toISOString() }));
+    .map(({ confirmedAt, ...r }) => ({ ...r, confirmed: confirmedAt !== null, bookedAt: r.bookedAt.toISOString() }));
 }
 
 /** Отмечать можно с ATTENDANCE_OPENS_MIN до начала и до 14 дней после. */

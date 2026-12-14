@@ -131,6 +131,8 @@ export interface AttendeeDto {
   attendance: Attendance | null;
   /** Записан автоматически из листа ожидания */
   fromWaitlist: boolean;
+  /** Нажал «I'm coming» в напоминании бота */
+  confirmed: boolean;
   /** История ученика за 90 дней (по всем занятиям) — чтобы учитель видел надёжность */
   noShows90: number;
   lateCancels90: number;

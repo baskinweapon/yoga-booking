@@ -163,6 +163,8 @@ export const bookings = sqliteTable(
     cancelledBy: text('cancelled_by', { enum: ['user', 'admin', 'system'] }),
     confirmationSentAt: integer('confirmation_sent_at', { mode: 'timestamp_ms' }),
     reminderSentAt: integer('reminder_sent_at', { mode: 'timestamp_ms' }),
+    /** Ученик нажал «I'm coming» в напоминании */
+    confirmedAt: integer('confirmed_at', { mode: 'timestamp_ms' }),
     /** Отмена позже LATE_CANCEL_MINUTES до начала (разрешена, но отмечается). */
     lateCancel: integer('late_cancel', { mode: 'boolean' }).notNull().default(false),
     /** Отметка преподавателя: пришёл / не пришёл (null — не отмечено). */

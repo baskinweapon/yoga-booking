@@ -34,7 +34,7 @@ export async function runReminderPass(now = Date.now()): Promise<number> {
 
   let sent = 0;
   for (const item of due) {
-    const result = await notifyReminder(item.userId, item.classId);
+    const result = await notifyReminder(item.userId, item.classId, item.bookingId);
     // failed — оставляем, повторим через 15 минут; остальное считаем обработанным.
     if (result !== 'failed') {
       db.update(bookings).set({ reminderSentAt: new Date() }).where(eq(bookings.id, item.bookingId)).run();
