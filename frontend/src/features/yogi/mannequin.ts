@@ -4,6 +4,7 @@
  */
 import type { YogiLook } from '@yoga/shared';
 import {
+  Bone,
   CapsuleGeometry,
   CylinderGeometry,
   Group,
@@ -15,6 +16,7 @@ import {
   Vector3,
   type Material,
 } from 'three';
+import { createBody, loadBodyGeometry, type Body } from './body';
 import { colorOf, DEFAULT_LOOK } from './look';
 import type { Parts } from './parts';
 import type { BoneName, Rig } from './rig';
@@ -51,7 +53,11 @@ const UP = new Vector3(0, 1, 0);
 export function createMannequin(): Rig {
   const root = new Group();
   root.name = 'mannequin';
-  const bones = new Map<BoneName, Object3D>();
+  const bones = new Map<BoneName, Bone>();
+  /** Положения суставов в T-позе (система корня) — для привязки цельного тела */
+  const rest = new Map<BoneName, Vector3>();
+  /** Капсулы-заглушки: прячутся, когда загрузится цельное тело */
+  const capsules: Mesh[] = [];
   const geos: { dispose(): void }[] = [];
   const mats: Material[] = [];
 
@@ -81,6 +87,7 @@ export function createMannequin(): Rig {
     mesh.receiveShadow = true;
     geos.push(mesh.geometry);
     parent.add(mesh);
+    capsules.push(mesh);
     return mesh;
   };
 
@@ -96,11 +103,12 @@ export function createMannequin(): Rig {
   };
 
   for (const d of SKELETON) {
-    const b = new Object3D();
+    const b = new Bone();
     b.name = d.name;
     b.position.set(...d.at);
     (d.parent ? bones.get(d.parent)! : root).add(b);
     bones.set(d.name, b);
+    rest.set(d.name, new Vector3(...d.at).add(d.parent ? rest.get(d.parent)! : new Vector3()));
   }
   const B = (n: BoneName) => bones.get(n)!;
 
@@ -122,6 +130,8 @@ export function createMannequin(): Rig {
   const bun = add(B('head'), new Mesh(new SphereGeometry(0.052, 20, 14), hair));
   bun.position.set(0, 0.22, -0.06);
   fallbackHair.push(cap, bun);
+  capsules.splice(capsules.indexOf(cap), 1);
+  capsules.splice(capsules.indexOf(bun), 1);
 
   for (const s of ['left', 'right'] as const) {
     const k = s === 'left' ? 1 : -1;
@@ -148,14 +158,19 @@ export function createMannequin(): Rig {
 
   // причёски и аксессуары из parts.glb — дочерние объекты кости головы (координаты уже в её системе)
   let worn: Object3D[] = [];
+  let body: Body | null = null;
+  let current = DEFAULT_LOOK;
+  let disposed = false;
   const setLook = (look: YogiLook, parts: Parts | null) => {
+    current = look;
+    body?.setLook(look);
     skin.color.set(colorOf('skin', look.skin));
     top.color.set(colorOf('topColor', look.topColor));
     pants.color.set(colorOf('bottomColor', look.bottomColor));
     hair.color.set(colorOf('hairColor', look.hairColor));
     for (const { mesh, pick } of styled) {
       const m = pick(look);
-      mesh.visible = m !== null;
+      mesh.visible = m !== null && !body;
       if (m) mesh.material = m;
     }
     if (!parts) return;
@@ -179,6 +194,17 @@ export function createMannequin(): Rig {
   };
   setLook(DEFAULT_LOOK, null);
 
+  // цельное гибкое тело — подменяет капсулы, когда загрузится
+  loadBodyGeometry()
+    .then((geo) => {
+      if (disposed) return;
+      body = createBody(geo, bones, rest);
+      body.setLook(current);
+      root.add(body.mesh);
+      for (const m of capsules) m.visible = false;
+    })
+    .catch((e: unknown) => console.warn('yogi body', e));
+
   return {
     root,
     setLook,
@@ -190,6 +216,8 @@ export function createMannequin(): Rig {
     lookAt: () => {},
     update: () => {},
     dispose: () => {
+      disposed = true;
+      body?.dispose();
       // геометрии и материалы частей общие (кэш parts.ts) — их не освобождаем
       for (const o of worn) o.removeFromParent();
       geos.forEach((g) => g.dispose());

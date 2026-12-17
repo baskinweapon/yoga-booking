@@ -1,0 +1,277 @@
+/**
+ * Цельное гибкое тело йога: одна гладкая поверхность (public/yogi/body.glb, собрана скриптом
+ * frontend/tools/yogi-body.py) на скелете манекена. Веса костей считаются здесь, по расстоянию
+ * от вершины до каждой кости, и сглаживаются по соседним вершинам — суставы гнутся и тянутся
+ * плавно, без изломов.
+ *
+ * Одежда — не отдельные куски, а зоны той же поверхности: шейдер красит пиксель в цвет кожи,
+ * верха или низа по его положению в исходной T-позе (рукав до локтя, шорты до середины бедра…),
+ * поэтому края ровные при любой позе.
+ */
+import type { YogiLook } from '@yoga/shared';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  Skeleton,
+  SkinnedMesh,
+  Vector3,
+  type Bone,
+} from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { colorOf } from './look';
+import type { BoneName } from './rig';
+
+const URL_BODY = `${import.meta.env.BASE_URL}yogi/body.glb`;
+let cache: Promise<BufferGeometry> | null = null;
+
+export function loadBodyGeometry(): Promise<BufferGeometry> {
+  cache ??= new GLTFLoader()
+    .loadAsync(URL_BODY)
+    .then((gltf) => {
+      gltf.scene.updateMatrixWorld(true);
+      let geo: BufferGeometry | null = null;
+      gltf.scene.traverse((o) => {
+        if (!geo && o instanceof Mesh) geo = (o.geometry as BufferGeometry).clone().applyMatrix4(o.matrixWorld);
+      });
+      if (!geo) throw new Error('body.glb: no mesh');
+      return geo;
+    })
+    .catch((err: unknown) => {
+      cache = null;
+      throw err;
+    });
+  return cache;
+}
+
+/** Кость для весов: отрезок от её сустава до конца и «толщина» тела вокруг неё */
+interface Seg {
+  bone: BoneName;
+  a: Vector3;
+  b: Vector3;
+  r: number;
+}
+
+/** Отрезки костей в T-позе (rest — положения суставов в системе корня) */
+function segments(rest: Map<BoneName, Vector3>): Seg[] {
+  const P = (n: BoneName) => rest.get(n)!;
+  const off = (n: BoneName, x: number, y: number, z: number) => P(n).clone().add(new Vector3(x, y, z));
+  const segs: Seg[] = [
+    { bone: 'hips', a: off('hips', 0, -0.07, 0), b: P('spine'), r: 0.12 },
+    { bone: 'spine', a: P('spine'), b: P('chest'), r: 0.1 },
+    { bone: 'chest', a: P('chest'), b: P('upperChest'), r: 0.11 },
+    { bone: 'upperChest', a: P('upperChest'), b: P('neck'), r: 0.115 },
+    { bone: 'neck', a: P('neck'), b: P('head'), r: 0.075 },
+    { bone: 'head', a: off('head', 0, 0.03, 0), b: off('head', 0, 0.2, 0), r: 0.1 },
+  ];
+  for (const s of ['left', 'right'] as const) {
+    const k = s === 'left' ? 1 : -1;
+    const n = (b: string) => `${s}${b}` as BoneName;
+    segs.push(
+      { bone: n('Shoulder'), a: P(n('Shoulder')), b: P(n('UpperArm')), r: 0.06 },
+      { bone: n('UpperArm'), a: P(n('UpperArm')), b: P(n('LowerArm')), r: 0.045 },
+      { bone: n('LowerArm'), a: P(n('LowerArm')), b: P(n('Hand')), r: 0.036 },
+      { bone: n('Hand'), a: P(n('Hand')), b: off(n('Hand'), 0.1 * k, 0, 0), r: 0.03 },
+      { bone: n('UpperLeg'), a: P(n('UpperLeg')), b: P(n('LowerLeg')), r: 0.07 },
+      { bone: n('LowerLeg'), a: P(n('LowerLeg')), b: P(n('Foot')), r: 0.047 },
+      { bone: n('Foot'), a: P(n('Foot')), b: off(n('Foot'), 0, -0.035, 0.14), r: 0.04 },
+    );
+  }
+  return segs;
+}
+
+function distToSeg(p: Vector3, a: Vector3, ab: Vector3, tmp: Vector3) {
+  const t = Math.min(1, Math.max(0, tmp.subVectors(p, a).dot(ab) / ab.lengthSq()));
+  return tmp.copy(a).addScaledVector(ab, t).distanceTo(p);
+}
+
+/** Веса 4 ближайших костей для каждой вершины */
+function computeSkin(geo: BufferGeometry, segs: Seg[], index: Map<BoneName, number>) {
+  const pos = geo.getAttribute('position');
+  const n = pos.count;
+  const S = segs.length;
+  const w = new Float32Array(n * S);
+  const p = new Vector3();
+  const tmp = new Vector3();
+  const abs = segs.map((s) => s.b.clone().sub(s.a));
+  const d = new Float32Array(S);
+  for (let i = 0; i < n; i++) {
+    p.fromBufferAttribute(pos, i);
+    let min = Infinity;
+    for (let j = 0; j < S; j++) {
+      d[j] = distToSeg(p, segs[j]!.a, abs[j]!, tmp) / segs[j]!.r;
+      min = Math.min(min, d[j]!);
+    }
+    let sum = 0;
+    for (let j = 0; j < S; j++) {
+      const v = Math.exp(-6 * (d[j]! - min));
+      w[i * S + j] = v;
+      sum += v;
+    }
+    for (let j = 0; j < S; j++) w[i * S + j]! /= sum;
+  }
+
+  // сгладить веса по соседям: изгиб расходится по коже мягко
+  const idx = geo.index;
+  if (idx) {
+    const nb: number[][] = Array.from({ length: n }, () => []);
+    for (let f = 0; f < idx.count; f += 3) {
+      const a = idx.getX(f);
+      const b = idx.getX(f + 1);
+      const c = idx.getX(f + 2);
+      nb[a]!.push(b, c);
+      nb[b]!.push(a, c);
+      nb[c]!.push(a, b);
+    }
+    let src = w;
+    let dst = new Float32Array(n * S);
+    for (let it = 0; it < 6; it++) {
+      for (let i = 0; i < n; i++) {
+        const list = nb[i]!;
+        for (let j = 0; j < S; j++) {
+          let acc = src[i * S + j]!;
+          for (const k of list) acc += src[k * S + j]!;
+          dst[i * S + j] = acc / (list.length + 1);
+        }
+      }
+      [src, dst] = [dst, src];
+    }
+    w.set(src);
+  }
+
+  const skinIndex = new Uint16Array(n * 4);
+  const skinWeight = new Float32Array(n * 4);
+  const order = Array.from({ length: S }, (_, j) => j);
+  for (let i = 0; i < n; i++) {
+    order.sort((x, y) => w[i * S + y]! - w[i * S + x]!);
+    let sum = 0;
+    for (let k = 0; k < 4; k++) sum += w[i * S + order[k]!]!;
+    for (let k = 0; k < 4; k++) {
+      skinIndex[i * 4 + k] = index.get(segs[order[k]!]!.bone)!;
+      skinWeight[i * 4 + k] = w[i * S + order[k]!]! / sum;
+    }
+  }
+  geo.setAttribute('skinIndex', new BufferAttribute(skinIndex, 4));
+  geo.setAttribute('skinWeight', new BufferAttribute(skinWeight, 4));
+}
+
+/** Где кончается одежда (координаты T-позы, метры) */
+function cut(look: YogiLook) {
+  const sleeve = { tank: 0.135, crop: 0.135, tee: 0.3, long: 0.64 }[look.top] ?? 0.3;
+  return {
+    sleeve,
+    topLow: look.top === 'crop' ? 1.14 : 0.995,
+    pantsLow: look.bottom === 'shorts' ? 0.64 : 0.075,
+    flare: look.bottom === 'flare' ? 1 : 0,
+  };
+}
+
+export interface Body {
+  mesh: SkinnedMesh;
+  setLook(look: YogiLook): void;
+  dispose(): void;
+}
+
+/**
+ * Собрать тело на костях манекена. bones — в T-позе с нулевыми поворотами;
+ * rest — положения их суставов в системе корня (до любых поз).
+ */
+export function createBody(src: BufferGeometry, bones: Map<BoneName, Bone>, rest: Map<BoneName, Vector3>): Body {
+  const geo = src.clone();
+  const list = [...bones.values()];
+  const index = new Map([...bones.keys()].map((name, i) => [name, i]));
+  computeSkin(geo, segments(rest), index);
+
+  const u = {
+    uSkin: { value: new Color() },
+    uTop: { value: new Color() },
+    uBottom: { value: new Color() },
+    uSleeve: { value: 0.3 },
+    uTopLow: { value: 0.995 },
+    uPantsLow: { value: 0.075 },
+    uFlare: { value: 0 },
+  };
+  const mat = new MeshStandardMaterial({ roughness: 0.7, metalness: 0 });
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBind;\nuniform float uFlare;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vBind = position;
+// клёш: штанина расширяется книзу
+if (uFlare > 0.5 && position.y < 0.48 && position.y > 0.02) {
+  vec2 axis = vec2(0.085 * sign(position.x), 0.0);
+  float k = smoothstep(0.42, 0.08, position.y);
+  transformed.xz += (position.xz - axis) * k * 1.5;
+}`,
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vBind;
+uniform vec3 uSkin;
+uniform vec3 uTop;
+uniform vec3 uBottom;
+uniform float uSleeve;
+uniform float uTopLow;
+uniform float uPantsLow;
+float edge(float v, float at) { float w = fwidth(v) * 0.8 + 1e-4; return smoothstep(at - w, at + w, v); }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+float ax = abs(vBind.x);
+float y = vBind.y;
+// верх: от низа до выреза горловины, по рукаву — до uSleeve
+float neck = 1.372 + smoothstep(0.05, 0.14, ax) * 0.06;
+float topM = edge(y, uTopLow) * (1.0 - edge(y, neck)) * (1.0 - edge(ax, uSleeve));
+// низ: от пояса до uPantsLow (руки в T-позе выше пояса)
+float botM = (1.0 - edge(y, 0.995)) * edge(y, uPantsLow);
+vec3 cloth = mix(mix(uSkin, uBottom, botM), uTop, topM);
+diffuseColor.rgb = cloth;
+float clothM = max(topM, botM);`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+roughnessFactor = mix(0.55, 0.82, clothM);`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'yogi-body-v1';
+
+  const mesh = new SkinnedMesh(geo, mat);
+  mesh.name = 'body';
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  const inverses = list.map((b) => {
+    const r = rest.get(b.name as BoneName)!;
+    return new Matrix4().makeTranslation(-r.x, -r.y, -r.z);
+  });
+  mesh.bind(new Skeleton(list, inverses), new Matrix4());
+
+  return {
+    mesh,
+    setLook(look) {
+      u.uSkin.value.set(colorOf('skin', look.skin));
+      u.uTop.value.set(colorOf('topColor', look.topColor));
+      u.uBottom.value.set(colorOf('bottomColor', look.bottomColor));
+      const c = cut(look);
+      u.uSleeve.value = c.sleeve;
+      u.uTopLow.value = c.topLow;
+      u.uPantsLow.value = c.pantsLow;
+      u.uFlare.value = c.flare;
+    },
+    dispose() {
+      geo.dispose();
+      mat.dispose();
+      mesh.skeleton.dispose();
+    },
+  };
+}
