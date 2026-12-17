@@ -15,6 +15,7 @@ import {
   ShaderMaterial,
   Vector4,
 } from 'three';
+export { sycamore } from './sycamore';
 import { basalt, randomSource } from './grove';
 import { height } from './beach';
 import type { Uniforms } from './sky';
@@ -108,36 +109,54 @@ function surface(mesh: Surface, grain: DataTexture, kind: 'rock' | 'bark' | 'san
 function duneGrass(u: Uniforms) {
   const rand = randomSource();
   const blade = new BufferGeometry();
-  blade.setAttribute(
-    'position',
-    new Float32BufferAttribute([-0.026, 0, 0, 0.026, 0, 0, -0.017, 0.52, 0.09, 0.017, 0.52, 0.09, 0, 0.9, 0.48], 3),
-  );
-  blade.setIndex([0, 1, 2, 2, 1, 3, 2, 3, 4]);
+  const vertices: number[] = [],
+    colors: number[] = [],
+    indices: number[] = [];
+  for (let row = 0; row <= 9; row++) {
+    const t = row / 9;
+    const w = 0.032 * (1 - t ** 2.4);
+    const y = Math.sin(1.91 * t) * 0.57,
+      z = t * t * 0.66;
+    vertices.push(-w, y, z, 0, y + w * 0.48, z - w * 0.43, w, y, z);
+    for (let i = 0; i < 3; i++) colors.push(0.36 + t * 0.94, 0.45 + t * 0.62, 0.32 + t * 0.48);
+    if (row === 9) break;
+    for (let i = 0; i < 2; i++) {
+      const k = row * 3 + i;
+      indices.push(k, k + 3, k + 1, k + 1, k + 3, k + 4);
+    }
+  }
+  blade.setAttribute('position', new Float32BufferAttribute(vertices, 3));
+  blade.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  blade.setIndex(indices);
   blade.computeVertexNormals();
   const centers = [
-    [-1.27, -2.65],
-    [1.26, -2.96],
-    [1.67, -1.94],
+    [-1.03, -2.84],
+    [1.04, -2.23],
+    [1.68, -1.69],
     [-3.65, -1.7],
-    [3.2, -1.19],
-    [5.5, -2.85],
+    [3.23, -0.83],
+    [5.17, -2.45],
     [-6.3, -2.5],
   ] as const;
-  const grass = new InstancedMesh(blade, new MeshStandardMaterial({ side: DoubleSide }), centers.length * 168);
+  const grass = new InstancedMesh(
+    blade,
+    new MeshStandardMaterial({ side: DoubleSide, vertexColors: true }),
+    centers.length * 168,
+  );
   const tmp = new Object3D();
   let i = 0;
   for (const [cx, cz] of centers) {
     for (let j = 0; j < 7; j++) {
-      const x = cx + rand() * 0.7 - 0.35,
+      const x = cx + rand() * 0.45 - 0.225,
         z = cz + rand() * 0.38 - 0.19;
-      const size = 0.11 + rand() * 0.3;
+      const size = 0.15 + rand() * 0.28;
       for (let k = 0; k < 24; k++) {
-        tmp.position.set(x + 0.115 * rand(), height(x, z) - 0.008, z + 0.115 * rand());
-        tmp.rotation.set(rand() * 0.75, rand() * 6.28, 0, 'YXZ');
+        tmp.position.set(x + 0.115 * rand(), height(x, z) - 0.024, z + 0.115 * rand());
+        tmp.rotation.set(rand() * 0.55 - 0.43, rand() * 6.28, 0, 'YXZ');
         tmp.scale.setScalar(size * (0.55 + rand() * 0.68));
         tmp.updateMatrix();
         grass.setMatrixAt(i, tmp.matrix);
-        grass.setColorAt(i++, new Color('#606332').lerp(new Color('#d1bb65'), rand()));
+        grass.setColorAt(i++, new Color('#486128').lerp(new Color('#c2ae53'), rand()));
       }
     }
   }
@@ -150,7 +169,7 @@ function duneGrass(u: Uniforms) {
         '#include <begin_vertex>',
         `
       #include <begin_vertex>
-      transformed.z+=position.y*position.y*.19*motion*sin(clock*2.+instanceMatrix[3].x*6.);
+      transformed.z+=position.z*.21*motion*sin(clock*2.+instanceMatrix[3].x*6.);
     `,
       );
   };

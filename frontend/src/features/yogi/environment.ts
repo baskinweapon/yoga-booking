@@ -181,7 +181,7 @@ function build(scene: Scene, detail?: Detail, time = 0): Environment & { readonl
   mat.position.y = 0.007;
   const { map, shade } = contacts();
   const [sand, water] = beach(u, map, !!detail);
-  const { group: grove, trunk } = tree(u, !!detail);
+  const { group: grove, trunk } = detail ? detail.sycamore(u) : tree(u);
   const stones = rocks(shade, u, !!detail);
   root.add(hemi, key, key.target, fill, sky, sand, water, grove, stones, mat, dust(u));
   const release = detail?.enhance({ root, u, sky, sand, water, trunk, stones, mat });

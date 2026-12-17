@@ -52,7 +52,7 @@ export function rocks(shade: (x: number, z: number, r: number) => void, u: Unifo
     wet: BufferGeometry[] = [];
   function stone(x: number, z: number, r: number, dark = false) {
     shade(x, z, r);
-    const raw = new IcosahedronGeometry(1, high ? (r > 0.23 ? 8 : 3) : r > 0.23 ? 2 : 1);
+    const raw = new IcosahedronGeometry(1, high ? (r > 0.23 ? 14 : 4) : r > 0.23 ? 2 : 1);
     raw.deleteAttribute('uv');
     raw.deleteAttribute('normal');
     const g = mergeVertices(raw);
@@ -64,7 +64,18 @@ export function rocks(shade: (x: number, z: number, r: number) => void, u: Unifo
         b = p.getY(i),
         c = p.getZ(i);
       const k = 1 + 0.09 * Math.sin(4 * a + phase) * Math.cos(3 * c + 2 * b) + 0.04 * Math.sin(6 * b + 3 * a);
-      p.setXYZ(i, a * k, (b + 0.15 * a) * k, c * k);
+      if (!high) {
+        p.setXYZ(i, a * k, (b + 0.15 * a) * k, c * k);
+        continue;
+      }
+      // Слоистый куркар с обломанными гранями. Базальт сильнее обкатан морем.
+      const exponent = dark ? 2.45 : 3.65;
+      const norm = (Math.abs(a) ** exponent + Math.abs(b) ** exponent + Math.abs(c) ** exponent) ** (1 / exponent);
+      const facets = Math.max(norm, 0.64 * a + 0.77 * b - 0.41 * c, -0.76 * a + 0.73 * b + 0.44 * c);
+      const erosion = 0.025 * Math.sin(12 * a + phase) * Math.cos(9 * c - 5 * b) + 0.012 * Math.sin(24 * b + 5 * c);
+      const scale = (k + erosion) / facets;
+      const top = b + 0.14 * a - 0.08 * c;
+      p.setXYZ(i, (a + 0.09 * b) * scale, top * scale * (dark ? 0.88 : 0.84), c * scale);
     }
     g.scale(r, r * (0.46 + rand() * 0.42), r * 0.74)
       .rotateY(phase)
@@ -144,7 +155,7 @@ export function rocks(shade: (x: number, z: number, r: number) => void, u: Unifo
   return group;
 }
 
-function wind(mesh: Mesh<BufferGeometry, MeshStandardMaterial>, u: Uniforms, leaves: boolean) {
+export function wind(mesh: Mesh<BufferGeometry, MeshStandardMaterial>, u: Uniforms, leaves: boolean, attached = false) {
   // Тот же ветер в проходе теней.
   mesh.customDepthMaterial = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
   for (const mat of [mesh.material, mesh.customDepthMaterial]) {
@@ -165,7 +176,7 @@ function wind(mesh: Mesh<BufferGeometry, MeshStandardMaterial>, u: Uniforms, lea
           float sway = smoothstep(.6,3.2,p.y)*sin(clock*1.35+p.x*.9+p.z)*gust;
           mvPosition.xz += motion*sway*vec2(.085,.046);
           #ifdef USE_INSTANCING
-            mvPosition.y += motion*gust*.042*sin(clock*3.8+7.*p.x+5.*p.z);
+            mvPosition.y += motion*gust*${attached ? 'position.z*.029' : '.042'}*sin(clock*3.8+7.*p.x+5.*p.z);
           #endif
           mvPosition = modelViewMatrix * mvPosition;
           gl_Position = projectionMatrix * mvPosition;
@@ -176,9 +187,9 @@ function wind(mesh: Mesh<BufferGeometry, MeshStandardMaterial>, u: Uniforms, lea
   mesh.castShadow = true;
 }
 
-export function tree(u: Uniforms, high = false) {
-  const sides = high ? 16 : 5,
-    segments = high ? 15 : 6;
+export function tree(u: Uniforms) {
+  const sides = 5,
+    segments = 6;
   const rand = randomSource();
   const limbs: BufferGeometry[] = [];
   function limb(points: Vector3[], start: number, end: number) {
@@ -221,23 +232,7 @@ export function tree(u: Uniforms, high = false) {
     new Float32BufferAttribute([0, 0, 0, -0.48, 0.1, 0.4, 0, 0.29, 0.5, 0.48, 0.1, 0.4, 0, 0.1, 1], 3),
   );
   leaf.setIndex([0, 1, 2, 2, 1, 4, 0, 2, 3, 3, 2, 4]);
-  const count = high ? 155 : 57;
-  if (high) {
-    const points: number[] = [],
-      indices: number[] = [];
-    for (let row = 0; row <= 5; row++) {
-      const z = row / 5,
-        width = 0.345 * Math.sin(Math.PI * z) ** 0.76;
-      const y = 0.18 * Math.sin(Math.PI * z) - 0.19 * z * z;
-      points.push(-width, y, z, 0, y + 0.24 * width, z, width, y, z);
-      for (let j = 0; j < 2 && row < 5; j++) {
-        const i = row * 3 + j;
-        indices.push(i, i + 3, i + 1, i + 1, i + 3, i + 4);
-      }
-    }
-    leaf.setAttribute('position', new Float32BufferAttribute(points, 3));
-    leaf.setIndex(indices);
-  }
+  const count = 57;
   leaf.computeVertexNormals();
   const foliage = new InstancedMesh(leaf, new MeshStandardMaterial({ side: DoubleSide }), 14 * 4 * count);
   const dummy = new Object3D();
@@ -268,7 +263,7 @@ export function tree(u: Uniforms, high = false) {
           center.z + 0.63 * r * Math.sin(angle),
         );
         dummy.rotation.set(0.55 - y + rand() * 0.55, angle + rand(), rand() - 0.5, 'YXZ');
-        dummy.scale.setScalar(high ? 0.075 + rand() * 0.16 : 0.13 + rand() * 0.21);
+        dummy.scale.setScalar(0.13 + rand() * 0.21);
         dummy.updateMatrix();
         foliage.setMatrixAt(index, dummy.matrix);
         foliage.setColorAt(
@@ -279,7 +274,7 @@ export function tree(u: Uniforms, high = false) {
     }
   }
   const trunk = batch(limbs);
-  trunk.receiveShadow = foliage.receiveShadow = high;
+
   trunk.material.color.set('#765141');
   wind(trunk, u, false);
   wind(foliage, u, true);
