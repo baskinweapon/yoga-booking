@@ -1,6 +1,6 @@
 import type { MeDto } from '@yoga/shared';
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import { useMe, useMyBookings, useSetLanguage } from '../api/hooks';
 import { LANG_NATIVE, LANG_SHORT, LANGS, translate, useI18n, useT, type Lang } from '../i18n/core';
@@ -19,6 +19,9 @@ import { screenVariants } from '../lib/motion';
 import { haptic, isTelegram } from '../lib/telegram';
 import { useNav, type Sheet, type Tab } from './nav';
 import { TabBar } from './TabBar';
+
+/** three.js — отдельный чанк, грузится только при открытии вкладки */
+const YogiScreen = lazy(() => import('../features/yogi/YogiScreen'));
 
 const STUDIO = import.meta.env.VITE_STUDIO_NAME ?? 'The Holy Yoga';
 const BOT_USERNAME = (import.meta.env.VITE_BOT_USERNAME as string | undefined) ?? 'TheHolyYogaBot';
@@ -83,6 +86,11 @@ function Shell({ me }: { me: MeDto }) {
           {tab === 'schedule' && <ScheduleScreen me={me} />}
           {tab === 'asanas' && <AsanaLabScreen />}
           {tab === 'practice' && <MyPracticeScreen me={me} />}
+          {tab === 'yogi' && (
+            <Suspense fallback={<div className="yogi-sky h-[min(60vh,500px)] animate-pulse rounded-[30px]" />}>
+              <YogiScreen me={me} />
+            </Suspense>
+          )}
           {tab === 'studio' && me.isStaff && <StudioScreen me={me} />}
         </motion.main>
       </AnimatePresence>
@@ -136,6 +144,7 @@ const TITLES: Record<Tab, { title: keyof typeof appMsgs.en; sub: keyof typeof ap
   schedule: null,
   asanas: { title: 'asanasTitle', sub: 'asanasSub' },
   practice: { title: 'practiceTitle', sub: 'practiceSub' },
+  yogi: { title: 'yogiTitle', sub: 'yogiSub' },
   studio: { title: 'studioTitle', sub: 'studioSub' },
 };
 

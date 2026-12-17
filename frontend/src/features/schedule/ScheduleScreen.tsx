@@ -13,6 +13,7 @@ import { isRtl, LANG_NATIVE, LANGS, useI18n, useT } from '../../i18n/core';
 import { scheduleMsgs } from './messages';
 import { ClassCard } from './ClassCard';
 import { WeekStrip } from './WeekStrip';
+import { YogiPreviewCard } from '../yogi/YogiPreviewCard';
 
 export function ScheduleScreen({ me }: { me: MeDto }) {
   const tz = me.config.studioTz;
@@ -98,6 +99,8 @@ export function ScheduleScreen({ me }: { me: MeDto }) {
 
   return (
     <div className="space-y-5">
+      <YogiPreviewCard me={me} />
+
       <WeekStrip days={days} selected={day} onSelect={selectDay} busy={busy} booked={booked} today={today} />
 
       {styles.data && styles.data.length > 0 && (

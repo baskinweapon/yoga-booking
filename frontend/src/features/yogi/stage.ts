@@ -1,0 +1,431 @@
+/**
+ * 3D-сцена йога (three.js, без React). Окружение (небо, свет, пляж, коврик) — в environment.ts.
+ * Здесь: плавные переходы между асанами, дыхание, моргание, лёгкое покачивание камеры
+ * и поворот свайпом. Пауза, когда сцену не видно.
+ */
+import {
+  ACESFilmicToneMapping,
+  Clock,
+  Euler,
+  Mesh,
+  PCFSoftShadowMap,
+  PerspectiveCamera,
+  Quaternion,
+  Scene,
+  SRGBColorSpace,
+  Vector3,
+  WebGLRenderer,
+  type Object3D,
+} from 'three';
+import { poseById, POSES, type Pose, type Steps } from './poses';
+import { BONES, type BoneName, type Rig } from './rig';
+import { createEnvironment, type Environment } from './environment';
+
+const TRANSITION_S = 2.0;
+const HOLD_S = 5.5;
+const AXES = { x: new Vector3(1, 0, 0), y: new Vector3(0, 1, 0), z: new Vector3(0, 0, 1) } as const;
+
+const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+/** Цепочка поворотов вокруг осей родителя → кватернион */
+function stepsToQuat(steps: Steps, mirrored: boolean): Quaternion {
+  const q = new Quaternion();
+  const tmp = new Quaternion();
+  for (const [axis, angle] of steps) q.premultiply(tmp.setFromAxisAngle(AXES[axis], angle));
+  // VRM 0.x: нормализованные кости зеркальны по X и Z
+  if (mirrored) q.set(-q.x, q.y, -q.z, q.w);
+  return q;
+}
+
+export interface StageEvents {
+  onPose?: (id: string) => void;
+}
+
+export class YogiStage {
+  private renderer: WebGLRenderer;
+  private scene = new Scene();
+  private camera = new PerspectiveCamera(30, 1, 0.1, 50);
+  private clock = new Clock();
+  private raf = 0;
+  private visible = true;
+  private disposed = false;
+  private rig: Rig | null = null;
+  private hipsRest = new Vector3();
+  /** Высота щиколотки над полом в покое — ниже неё стопы не опускаем */
+  private ankleRest = 0.05;
+  private tmpV = new Vector3();
+
+  // позы
+  private pose: Pose = POSES[0]!;
+  private from = new Map<BoneName, Quaternion>();
+  private to = new Map<BoneName, Quaternion>();
+  private base = new Map<BoneName, Quaternion>();
+  private hipsFrom = new Vector3();
+  private hipsTo = new Vector3();
+  private tPose = 1; // 0..1 прогресс перехода
+  private holdLeft = HOLD_S;
+  private auto = true;
+  private autoResumeAt = 0;
+
+  // мимика
+  private blinkIn = 2.5;
+  private blinkT = -1;
+  private eyes = 0;
+
+  // камера
+  private azimuth = 0;
+  /** Пальцы на сцене (pointerId → x, y) */
+  private pointers = new Map<number, { x: number; y: number }>();
+  private drag: { x: number; az: number } | null = null;
+  private pinch: { dist: number; zoom: number } | null = null;
+  private userAz = 0;
+  /** Приближение пользователя: <1 — ближе, >1 — дальше */
+  private userZoom = 1;
+  /** Секунд с последнего касания — после паузы камера мягко возвращается к началу */
+  private idle = 99;
+  private time = 0;
+
+  private env: Environment;
+  /** Отладка: подменённое время суток (часы в поясе студии) */
+  private hourOverride: number | null = null;
+  private ro: ResizeObserver;
+  private io: IntersectionObserver;
+  private cleanup: (() => void)[] = [];
+
+  constructor(
+    private container: HTMLElement,
+    private events: StageEvents = {},
+    private options: { timeZone: string } = { timeZone: 'Asia/Jerusalem' },
+  ) {
+    this.renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+    this.renderer.outputColorSpace = SRGBColorSpace;
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFSoftShadowMap;
+    this.renderer.domElement.style.touchAction = 'pan-y';
+    container.appendChild(this.renderer.domElement);
+
+    this.env = createEnvironment(this.scene, { renderer: this.renderer, timeZone: options.timeZone });
+
+    this.ro = new ResizeObserver(() => this.resize());
+    this.ro.observe(container);
+    this.io = new IntersectionObserver(([e]) => {
+      this.visible = !!e?.isIntersecting;
+      if (this.visible) this.start();
+    });
+    this.io.observe(container);
+    const onVis = () => (document.hidden ? cancelAnimationFrame(this.raf) : this.start());
+    document.addEventListener('visibilitychange', onVis);
+    this.cleanup.push(() => document.removeEventListener('visibilitychange', onVis));
+    this.bindDrag();
+    this.resize();
+    this.start();
+  }
+
+  /** Отладка: зафиксировать поворот камеры (как свайп), рад; null — вернуть покачивание */
+  debugAzimuth(az: number | null) {
+    this.pinnedAz = az;
+  }
+  private pinnedAz: number | null = null;
+
+  /* ---------------- время суток ---------------- */
+
+  /** Отладка/превью: показать сцену в заданный час (0–24, пояс студии); null — реальное время */
+  setHour(hour: number | null) {
+    this.hourOverride = hour;
+  }
+
+  private now(): Date {
+    const real = new Date();
+    if (this.hourOverride === null) return real;
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: this.options.timeZone, hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(real);
+    const h = Number(parts.find((p) => p.type === 'hour')?.value) + Number(parts.find((p) => p.type === 'minute')?.value) / 60;
+    return new Date(real.getTime() + (this.hourOverride - h) * 3_600_000);
+  }
+
+  /* ---------------- аватар ---------------- */
+
+  setRig(rig: Rig) {
+    if (this.rig) {
+      this.scene.remove(this.rig.root);
+      this.rig.dispose();
+    }
+    this.rig = rig;
+    this.scene.add(rig.root);
+    this.hipsRest.copy(rig.bone('hips')!.position);
+    rig.root.updateMatrixWorld(true);
+    this.ankleRest = Math.max(0.02, rig.bone('leftFoot')?.getWorldPosition(this.tmpV).y ?? 0.05);
+    rig.lookAt(this.camera);
+    // сразу в текущую позу, без перехода
+    this.computeTargets(this.pose);
+    for (const b of BONES) this.base.set(b, this.to.get(b)!.clone());
+    this.hipsFrom.copy(this.hipsTo);
+    this.tPose = 1;
+    this.apply();
+    this.resize();
+  }
+
+  /* ---------------- позы ---------------- */
+
+  get poseId() {
+    return this.pose.id;
+  }
+
+  /** manual — выбрано пользователем: автосмена встаёт на паузу на 20 с */
+  setPose(id: string, manual = false) {
+    if (manual) this.autoResumeAt = this.time + 20;
+    if (id === this.pose.id && this.tPose >= 1) return;
+    this.pose = poseById(id);
+    for (const b of BONES) this.from.set(b, (this.base.get(b) ?? new Quaternion()).clone());
+    this.hipsFrom.copy(this.rig?.bone('hips')?.position ?? this.hipsRest);
+    this.computeTargets(this.pose);
+    this.tPose = 0;
+    this.holdLeft = HOLD_S;
+    this.events.onPose?.(id);
+  }
+
+  setAuto(on: boolean) {
+    this.auto = on;
+  }
+
+  private computeTargets(p: Pose) {
+    const mirrored = this.rig?.mirrored ?? false;
+    for (const b of BONES) this.to.set(b, p.bones[b] ? stepsToQuat(p.bones[b]!, mirrored) : new Quaternion());
+    const leg = this.rig?.legLength ?? 0.82;
+    const dz = (p.hips?.z ?? 0) * leg * (mirrored ? -1 : 1);
+    this.hipsTo.copy(this.hipsRest).add(new Vector3(0, (p.hips?.y ?? 0) * leg, dz));
+  }
+
+  private nextPose() {
+    const i = POSES.findIndex((p) => p.id === this.pose.id);
+    this.setPose(POSES[(i + 1) % POSES.length]!.id);
+  }
+
+  /* ---------------- кадр ---------------- */
+
+  private breathQ = new Quaternion();
+  private tmpE = new Euler();
+
+  private apply() {
+    const rig = this.rig;
+    if (!rig) return;
+    const e = ease(Math.min(1, this.tPose));
+    for (const b of BONES) {
+      const node = rig.bone(b);
+      const base = this.base.get(b) ?? new Quaternion();
+      if (this.tPose < 1) base.slerpQuaternions(this.from.get(b)!, this.to.get(b)!, e);
+      this.base.set(b, base);
+      if (node) node.quaternion.copy(base);
+    }
+    // дыхание: грудь чуть раскрывается, плечи поднимаются
+    const breath = Math.sin((this.time / 5.2) * Math.PI * 2);
+    const sign = rig.mirrored ? -1 : 1;
+    const chest = rig.bone('upperChest') ?? rig.bone('chest');
+    if (chest) chest.quaternion.multiply(this.breathQ.setFromEuler(this.tmpE.set(-0.025 * breath * sign, 0, 0)));
+    for (const [s, k] of [['leftShoulder', 1], ['rightShoulder', -1]] as const) {
+      rig.bone(s)?.quaternion.multiply(this.breathQ.setFromEuler(this.tmpE.set(0, 0, 0.03 * breath * k * sign)));
+    }
+    const hips = rig.bone('hips');
+    if (hips) {
+      hips.position.lerpVectors(this.hipsFrom, this.hipsTo, e);
+      this.keepAboveFloor(hips);
+    }
+  }
+
+  /** Стопы и колени не проваливаются в пол (например, в середине перехода «стоя → сидя») */
+  private keepAboveFloor(hips: Object3D) {
+    const rig = this.rig!;
+    rig.root.updateMatrixWorld(true);
+    let lack = 0;
+    const check = (b: BoneName, min: number) => {
+      const n = rig.bone(b);
+      if (n) lack = Math.max(lack, min - n.getWorldPosition(this.tmpV).y);
+    };
+    check('leftFoot', this.ankleRest * 0.8);
+    check('rightFoot', this.ankleRest * 0.8);
+    check('leftLowerLeg', this.ankleRest * 1.2);
+    check('rightLowerLeg', this.ankleRest * 1.2);
+    if (lack > 0) hips.position.y += lack;
+  }
+
+  private tick = () => {
+    if (this.disposed) return;
+    const dt = Math.min(this.clock.getDelta(), 1 / 20);
+    this.time += dt;
+
+    // позы
+    if (this.tPose < 1) this.tPose = Math.min(1, this.tPose + dt / TRANSITION_S);
+    else if (this.auto && this.time >= this.autoResumeAt) {
+      this.holdLeft -= dt;
+      if (this.holdLeft <= 0) this.nextPose();
+    }
+    this.apply();
+
+    // моргание / закрытые глаза / улыбка
+    const rig = this.rig;
+    if (rig) {
+      const wantClosed = this.pose.eyesClosed && this.tPose > 0.6;
+      this.blinkIn -= dt;
+      if (this.blinkIn <= 0 && this.blinkT < 0) {
+        this.blinkT = 0;
+        this.blinkIn = 2 + Math.random() * 3.5;
+      }
+      let blink = 0;
+      if (this.blinkT >= 0) {
+        this.blinkT += dt;
+        blink = Math.sin(Math.min(1, this.blinkT / 0.16) * Math.PI);
+        if (this.blinkT > 0.16) this.blinkT = -1;
+      }
+      this.eyes += ((wantClosed ? 1 : 0) - this.eyes) * Math.min(1, dt * 4);
+      rig.setExpression('blink', Math.max(blink, this.eyes));
+      rig.setExpression('relaxed', this.pose.eyesClosed ? 0.6 * this.eyes : 0);
+      rig.setExpression('happy', this.pose.smile ? 0.35 : 0);
+      rig.update(dt);
+    }
+
+    this.env.update(dt, this.now());
+
+    // камера: покачивание + жесты; через 8 с без касаний — мягко к ближайшему «лицом к нам» и обычному масштабу
+    if (this.pointers.size === 0) this.idle += dt;
+    if (this.idle > 8) {
+      const r = Math.min(1, dt * 0.6);
+      const home = Math.round(this.userAz / (Math.PI * 2)) * Math.PI * 2;
+      this.userAz += (home - this.userAz) * r;
+      this.userZoom += (1 - this.userZoom) * r;
+    }
+    this.azimuth = this.pinnedAz ?? Math.sin(this.time * 0.18) * 0.22 + this.userAz;
+    // кадр под позу: сидя — ниже и ближе
+    const k = Math.min(1, dt * 1.6);
+    const wantY = this.pose.frame ? this.pose.frame.y * this.rigHeight : this.baseTargetY;
+    this.targetY += (wantY - this.targetY) * k;
+    this.zoom += ((this.pose.frame?.zoom ?? 1) - this.zoom) * k;
+    this.placeCamera();
+
+    this.renderer.render(this.scene, this.camera);
+    if (this.visible && !document.hidden) this.raf = requestAnimationFrame(this.tick);
+  };
+
+  private start() {
+    cancelAnimationFrame(this.raf);
+    this.clock.getDelta();
+    this.raf = requestAnimationFrame(this.tick);
+  }
+
+  /* ---------------- камера ---------------- */
+
+  private dist = 4.2;
+  private targetY = 0.85;
+  private baseTargetY = 0.85;
+  private rigHeight = 1.7;
+  private zoom = 1;
+
+  private resize() {
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    if (!w || !h) return;
+    this.renderer.setSize(w, h, false);
+    this.renderer.domElement.style.width = '100%';
+    this.renderer.domElement.style.height = '100%';
+    const aspect = w / h;
+    this.camera.aspect = aspect;
+    const height = this.rig?.height ?? 1.7;
+    const tanV = Math.tan(((this.camera.fov / 2) * Math.PI) / 180);
+    const needV = (height * 1.22) / 2 / tanV;
+    const needH = 1.95 / 2 / (tanV * aspect); // ширина: воин с раскинутыми руками
+    this.dist = Math.max(needV, needH) + 0.4;
+    this.baseTargetY = height * 0.5;
+    this.rigHeight = height;
+    this.camera.updateProjectionMatrix();
+    this.placeCamera();
+  }
+
+  private placeCamera() {
+    const el = 0.1;
+    this.camera.position.set(
+      Math.sin(this.azimuth) * Math.cos(el) * this.dist * this.zoom * this.userZoom,
+      this.targetY + Math.sin(el) * this.dist * this.zoom * this.userZoom,
+      Math.cos(this.azimuth) * Math.cos(el) * this.dist * this.zoom * this.userZoom,
+    );
+    this.camera.lookAt(0, this.targetY, 0);
+  }
+
+  /** Один палец по горизонтали — вращение по кругу (360°), два пальца — приближение. Вертикальный свайп листает страницу. */
+  private bindDrag() {
+    const el = this.renderer.domElement;
+    const ZOOM_MIN = 0.45;
+    const ZOOM_MAX = 1.35;
+    const spread = () => {
+      const [a, b] = [...this.pointers.values()];
+      return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+    };
+    const regrip = () => {
+      // смена числа пальцев — начинаем жест заново от текущего положения, без скачка
+      const first = this.pointers.values().next().value;
+      this.drag = this.pointers.size === 1 && first ? { x: first.x, az: this.userAz } : null;
+      this.pinch = this.pointers.size >= 2 ? { dist: Math.max(1, spread()), zoom: this.userZoom } : null;
+    };
+    const down = (e: PointerEvent) => {
+      this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      this.idle = 0;
+      regrip();
+    };
+    const move = (e: PointerEvent) => {
+      const p = this.pointers.get(e.pointerId);
+      if (!p) return;
+      p.x = e.clientX;
+      p.y = e.clientY;
+      this.idle = 0;
+      if (this.pinch) {
+        this.userZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, (this.pinch.zoom * this.pinch.dist) / Math.max(1, spread())));
+      } else if (this.drag) {
+        const dx = (e.clientX - this.drag.x) / Math.max(1, this.container.clientWidth);
+        this.userAz = this.drag.az - dx * Math.PI * 1.6;
+      }
+    };
+    const up = (e: PointerEvent) => {
+      if (!this.pointers.delete(e.pointerId)) return;
+      regrip();
+    };
+    // трекпад на компьютере: щипок приходит как wheel с ctrlKey
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      this.idle = 0;
+      this.userZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, this.userZoom * Math.exp(e.deltaY * 0.01)));
+    };
+    el.addEventListener('pointerdown', down);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    el.addEventListener('wheel', wheel, { passive: false });
+    this.cleanup.push(() => {
+      el.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      el.removeEventListener('wheel', wheel);
+    });
+  }
+
+
+  dispose() {
+    this.disposed = true;
+    cancelAnimationFrame(this.raf);
+    this.ro.disconnect();
+    this.io.disconnect();
+    this.cleanup.forEach((f) => f());
+    this.rig?.dispose();
+    this.env.dispose();
+    this.scene.traverse((o) => {
+      const m = o as Mesh;
+      m.geometry?.dispose?.();
+      const mat = m.material as { dispose?: () => void; map?: { dispose(): void } } | undefined;
+      mat?.map?.dispose();
+      mat?.dispose?.();
+    });
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+}
