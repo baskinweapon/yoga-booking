@@ -18,6 +18,7 @@ import {
 } from 'three';
 import { createBody, loadBodyGeometry, type Body } from './body';
 import { colorOf, DEFAULT_LOOK } from './look';
+import { muscleInstances } from './muscles';
 import type { Parts } from './parts';
 import type { BoneName, Rig } from './rig';
 
@@ -159,6 +160,7 @@ export function createMannequin(): Rig {
   // причёски и аксессуары из parts.glb — дочерние объекты кости головы (координаты уже в её системе)
   let worn: Object3D[] = [];
   let body: Body | null = null;
+  const muscles = muscleInstances(bones, rest);
   let current = DEFAULT_LOOK;
   let disposed = false;
   const setLook = (look: YogiLook, parts: Parts | null) => {
@@ -198,7 +200,7 @@ export function createMannequin(): Rig {
   loadBodyGeometry()
     .then((geo) => {
       if (disposed) return;
-      body = createBody(geo, bones, rest);
+      body = createBody(geo, bones, rest, muscles);
       body.setLook(current);
       root.add(body.mesh);
       for (const m of capsules) m.visible = false;
@@ -208,6 +210,10 @@ export function createMannequin(): Rig {
   return {
     root,
     setLook,
+    muscles: {
+      list: muscles,
+      setHeat: (heat, on, time) => body?.setHeat(heat, on, time),
+    },
     bone: (n) => bones.get(n) ?? null,
     legLength: 0.82,
     height: 1.72,

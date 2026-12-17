@@ -19,10 +19,12 @@ import {
   Skeleton,
   SkinnedMesh,
   Vector3,
+  Vector4,
   type Bone,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { colorOf } from './look';
+import type { MuscleInst } from './muscles';
 import type { BoneName } from './rig';
 
 const URL_BODY = `${import.meta.env.BASE_URL}yogi/body.glb`;
@@ -172,6 +174,8 @@ function cut(look: YogiLook) {
 export interface Body {
   mesh: SkinnedMesh;
   setLook(look: YogiLook): void;
+  /** Подсветка мышц: сила для каждой (порядок muscles), on — общий показ 0..1 */
+  setHeat(heat: ArrayLike<number>, on: number, time: number): void;
   dispose(): void;
 }
 
@@ -179,7 +183,13 @@ export interface Body {
  * Собрать тело на костях манекена. bones — в T-позе с нулевыми поворотами;
  * rest — положения их суставов в системе корня (до любых поз).
  */
-export function createBody(src: BufferGeometry, bones: Map<BoneName, Bone>, rest: Map<BoneName, Vector3>): Body {
+export function createBody(
+  src: BufferGeometry,
+  bones: Map<BoneName, Bone>,
+  rest: Map<BoneName, Vector3>,
+  muscles: MuscleInst[],
+): Body {
+  const NM = muscles.length;
   const geo = src.clone();
   const list = [...bones.values()];
   const index = new Map([...bones.keys()].map((name, i) => [name, i]));
@@ -193,6 +203,11 @@ export function createBody(src: BufferGeometry, bones: Map<BoneName, Bone>, rest
     uTopLow: { value: 0.995 },
     uPantsLow: { value: 0.075 },
     uFlare: { value: 0 },
+    uMA: { value: muscles.map((m) => new Vector4(m.zoneA.x, m.zoneA.y, m.zoneA.z, m.zoneR)) },
+    uMB: { value: muscles.map((m) => new Vector4(m.zoneB.x, m.zoneB.y, m.zoneB.z, 0)) },
+    uMH: { value: new Float32Array(NM) },
+    uMOn: { value: 0 },
+    uTime: { value: 0 },
   };
   const mat = new MeshStandardMaterial({ roughness: 0.7, metalness: 0 });
   mat.onBeforeCompile = (sh) => {
@@ -221,6 +236,11 @@ uniform vec3 uBottom;
 uniform float uSleeve;
 uniform float uTopLow;
 uniform float uPantsLow;
+uniform vec4 uMA[${NM}];
+uniform vec4 uMB[${NM}];
+uniform float uMH[${NM}];
+uniform float uMOn;
+uniform float uTime;
 float edge(float v, float at) { float w = fwidth(v) * 0.8 + 1e-4; return smoothstep(at - w, at + w, v); }`,
       )
       .replace(
@@ -235,15 +255,45 @@ float topM = edge(y, uTopLow) * (1.0 - edge(y, neck)) * (1.0 - edge(ax, uSleeve)
 float botM = (1.0 - edge(y, 0.995)) * edge(y, uPantsLow);
 vec3 cloth = mix(mix(uSkin, uBottom, botM), uTop, topM);
 diffuseColor.rgb = cloth;
-float clothM = max(topM, botM);`,
+float clothM = max(topM, botM);
+// мышцы: тело светлеет, растянутые мышцы наливаются красным
+float heat = 0.0;
+float flow = 0.0;
+if (uMOn > 0.001) {
+  for (int i = 0; i < ${NM}; i++) {
+    float h = uMH[i];
+    if (h < 0.004) continue;
+    vec3 a = uMA[i].xyz;
+    vec3 ab = uMB[i].xyz - a;
+    float t = clamp(dot(vBind - a, ab) / dot(ab, ab), 0.0, 1.0);
+    float r = uMA[i].w;
+    float d = length(vBind - a - ab * t);
+    // мягкий край, к сухожилиям сужается
+    float m = (1.0 - smoothstep(r * 0.35, r, d)) * (0.45 + 0.55 * sin(t * 3.14159));
+    float v = m * h;
+    if (v > heat) {
+      heat = v;
+      // волна вдоль мышцы — «тянется» от середины к концам
+      flow = 0.5 + 0.5 * sin(abs(t - 0.5) * 22.0 - uTime * 3.2);
+    }
+  }
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.9, 0.87), 0.45 * uMOn);
+  vec3 red = mix(vec3(0.98, 0.52, 0.38), vec3(0.82, 0.07, 0.09), smoothstep(0.2, 0.9, heat));
+  diffuseColor.rgb = mix(diffuseColor.rgb, red, smoothstep(0.02, 0.55, heat) * uMOn);
+}`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
 roughnessFactor = mix(0.55, 0.82, clothM);`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+totalEmissiveRadiance += vec3(0.85, 0.08, 0.06) * heat * uMOn * (0.28 + 0.2 * flow);`,
       );
   };
-  mat.customProgramCacheKey = () => 'yogi-body-v1';
+  mat.customProgramCacheKey = () => `yogi-body-v2-${NM}`;
 
   const mesh = new SkinnedMesh(geo, mat);
   mesh.name = 'body';
@@ -267,6 +317,11 @@ roughnessFactor = mix(0.55, 0.82, clothM);`,
       u.uTopLow.value = c.topLow;
       u.uPantsLow.value = c.pantsLow;
       u.uFlare.value = c.flare;
+    },
+    setHeat(heat, on, time) {
+      for (let j = 0; j < NM; j++) u.uMH.value[j] = heat[j] ?? 0;
+      u.uMOn.value = on;
+      u.uTime.value = time;
     },
     dispose() {
       geo.dispose();

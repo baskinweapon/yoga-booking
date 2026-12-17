@@ -23,6 +23,7 @@ import { createEnvironment, type Environment } from './environment';
 import type { YogiLook } from '@yoga/shared';
 import { colorOf, DEFAULT_LOOK } from './look';
 import { loadParts, type Parts } from './parts';
+import { heatOf, muscleLengths, type MuscleId } from './muscles';
 
 const TRANSITION_S = 2.0;
 const HOLD_S = 5.5;
@@ -245,7 +246,78 @@ export class YogiStage {
 
   /* ---------------- аватар ---------------- */
 
+  /* ---------------- мышцы ---------------- */
+
+  private musclesWant = false;
+  private musclesOn = 0;
+  private neutral: Float32Array | null = null;
+  private lens: Float32Array | null = null;
+  private heat: Float32Array | null = null;
+
+  /** Показать, какие мышцы растягиваются (плавно) */
+  setMuscles(on: boolean, instant = false) {
+    this.musclesWant = on;
+    if (instant && !on && this.musclesOn > 0) {
+      this.musclesOn = 0;
+      this.rig?.muscles?.setHeat([], 0, this.time);
+    }
+  }
+
+  /** Длины мышц в позе (без дыхания и переходов); null — у модели нет мышц */
+  private lengthsIn(p: Pose): Float32Array | null {
+    const rig = this.rig;
+    const list = rig?.muscles?.list;
+    if (!rig || !list) return null;
+    const saved = BONES.map((b) => rig.bone(b)?.quaternion.clone());
+    const mirrored = rig.mirrored;
+    for (const b of BONES) rig.bone(b)?.quaternion.copy(p.bones[b] ? stepsToQuat(p.bones[b]!, mirrored) : new Quaternion());
+    rig.root.updateMatrixWorld(true);
+    const out = muscleLengths(list);
+    BONES.forEach((b, j) => saved[j] && rig.bone(b)?.quaternion.copy(saved[j]!));
+    rig.root.updateMatrixWorld(true);
+    return out;
+  }
+
+  private neutralLengths() {
+    this.neutral ??= this.lengthsIn(poseById('tadasana'));
+    return this.neutral;
+  }
+
+  /** Какие мышцы растягиваются в позе: по убыванию, сила 0..1 (максимум из двух сторон) */
+  stretchOf(poseId: string): { id: MuscleId; heat: number }[] {
+    const list = this.rig?.muscles?.list;
+    const neutral = this.neutralLengths();
+    const lens = list && neutral ? this.lengthsIn(poseById(poseId)) : null;
+    if (!list || !neutral || !lens) return [];
+    const best = new Map<MuscleId, number>();
+    list.forEach((m, j) => best.set(m.id, Math.max(best.get(m.id) ?? 0, heatOf(m, lens[j]!, neutral[j]!))));
+    return [...best].map(([id, heat]) => ({ id, heat })).filter((m) => m.heat > 0.25).sort((a, b) => b.heat - a.heat);
+  }
+
+  private updateMuscles(dt: number) {
+    const rig = this.rig;
+    const ms = rig?.muscles;
+    if (!rig || !ms) return;
+    const was = this.musclesOn;
+    this.musclesOn += ((this.musclesWant ? 1 : 0) - this.musclesOn) * Math.min(1, dt * 3);
+    if (this.musclesOn < 0.002) {
+      this.musclesOn = 0;
+      if (was > 0) ms.setHeat([], 0, this.time);
+      return;
+    }
+    const neutral = this.neutralLengths();
+    if (!neutral) return;
+    rig.root.updateMatrixWorld(true);
+    this.lens = muscleLengths(ms.list, this.lens ?? undefined);
+    this.heat ??= new Float32Array(ms.list.length);
+    ms.list.forEach((m, j) => (this.heat![j] = heatOf(m, this.lens![j]!, neutral[j]!)));
+    ms.setHeat(this.heat, this.musclesOn, this.time);
+  }
+
   setRig(rig: Rig) {
+    this.neutral = null;
+    this.lens = null;
+    this.heat = null;
     if (this.rig) {
       this.scene.remove(this.rig.root);
       this.rig.dispose();
@@ -405,6 +477,7 @@ export class YogiStage {
       if (this.holdLeft <= 0) this.nextPose();
     }
     this.apply();
+    this.updateMuscles(dt);
 
     // моргание / закрытые глаза / улыбка
     const rig = this.rig;
@@ -438,7 +511,10 @@ export class YogiStage {
       this.userAz += (home - this.userAz) * r;
       this.userZoom += (1 - this.userZoom) * r;
     }
-    this.azimuth = this.pinnedAz ?? Math.sin(this.time * 0.18) * 0.22 + this.userAz;
+    // ракурс позы: плавно поворачиваемся к нему (в медитации и редакторе — фокус, ракурс спереди)
+    const wantView = this.focus ? 0 : (this.pose.view ?? 0);
+    this.viewAz += (wantView - this.viewAz) * Math.min(1, dt * 1.4);
+    this.azimuth = this.pinnedAz ?? Math.sin(this.time * 0.18) * 0.22 + this.userAz + this.viewAz;
     // кадр под позу: сидя — ниже и ближе
     const k = Math.min(1, dt * 1.6);
     this.targetY += (this.wantY() - this.targetY) * k;
@@ -464,6 +540,7 @@ export class YogiStage {
 
   /* ---------------- камера ---------------- */
 
+  private viewAz = 0;
   private dist = 4.2;
   private targetY = 0.85;
   private baseTargetY = 0.85;

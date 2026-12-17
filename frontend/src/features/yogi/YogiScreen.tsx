@@ -57,6 +57,11 @@ export default function YogiScreen({ me }: { me: MeDto }) {
   const tm = useT(medMsgs);
   const [medOpen, setMedOpen] = useState(false);
   const [run, setRun] = useState<MeditationRun | null>(null);
+  // мышцы: какие растягиваются в текущей позе
+  const [muscles, setMuscles] = useState(
+    () => localStorage.getItem("yogi.muscles") === "1",
+  );
+  const [stretch, setStretch] = useState<{ id: string; heat: number }[]>([]);
   const [music, setMusic] = useState(musicOn);
 
   // фоновая музыка вкладки (океан); во время медитации музыкой управляет она
@@ -107,6 +112,8 @@ export default function YogiScreen({ me }: { me: MeDto }) {
       { el: st.canvas, frame: st.capture(true) },
     ]);
     setMedOpen(false);
+    // переход снимает кадры сцены сразу — подсветка мышц должна уже погаснуть
+    st.setMuscles(false, true);
     setRun({
       settings: s,
       origin,
@@ -143,6 +150,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
     stage.current = s;
     if (import.meta.env.DEV)
       (window as unknown as { __yogi?: YogiStage }).__yogi = s;
+      if (import.meta.env.DEV) (window as unknown as { __poses?: unknown }).__poses = POSES;
     // отладка: ?yogiHour=18.5 — сцена в заданный час
     const forced = import.meta.env.DEV
       ? new URLSearchParams(location.search).get("yogiHour")
@@ -183,6 +191,20 @@ export default function YogiScreen({ me }: { me: MeDto }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    stage.current?.setMuscles(muscles && !editing && !run);
+  }, [muscles, editing, run, loading]);
+  useEffect(() => {
+    setStretch(stage.current?.stretchOf(poseId) ?? []);
+  }, [poseId, loading]);
+  const toggleMuscles = () => {
+    haptic.tap();
+    setMuscles((on) => {
+      localStorage.setItem("yogi.muscles", on ? "0" : "1");
+      return !on;
+    });
+  };
+
   const pick = (id: string) => {
     haptic.select();
     stage.current?.setPose(id, true);
@@ -220,6 +242,20 @@ export default function YogiScreen({ me }: { me: MeDto }) {
             className="absolute top-[52px] end-3 z-10 grid size-9 place-items-center rounded-full bg-card/80 text-[15px] text-ink shadow-soft backdrop-blur"
           >
             {music ? "🔊" : "🔇"}
+          </button>
+        )}
+        {!editing && loading === null && (
+          <button
+            type="button"
+            onClick={toggleMuscles}
+            aria-pressed={muscles}
+            className={`absolute top-[52px] start-3.5 z-10 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold shadow-soft backdrop-blur transition-colors ${muscles ? "bg-[#c8372d] text-white" : "bg-card/80 text-ink"}`}
+          >
+            <span
+              aria-hidden
+              className={`size-2 rounded-full ${muscles ? "animate-pulse bg-white" : "bg-[#c8372d]"}`}
+            />
+            {t("muscles")}
           </button>
         )}
         <span className="absolute top-3.5 start-3.5 rounded-full bg-card/80 px-3 py-1 text-xs font-extrabold text-ink shadow-soft backdrop-blur">
@@ -265,7 +301,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.35 }}
-              className="shrink-0 rounded-2xl bg-card/80 px-3.5 py-2 text-ink shadow-soft backdrop-blur"
+              className="max-w-[68%] min-w-0 rounded-2xl bg-card/85 px-3.5 py-2 text-ink shadow-soft backdrop-blur"
             >
               <p className="font-display text-[19px] leading-tight font-medium italic">
                 {pose.sanskrit}
@@ -273,6 +309,45 @@ export default function YogiScreen({ me }: { me: MeDto }) {
               <p className="text-xs font-semibold text-ink/65">
                 {t(`pose_${pose.id}` as YogiKey)}
               </p>
+              <AnimatePresence initial={false}>
+                {muscles && !editing && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="mt-1.5 border-t border-line/60 pt-1.5">
+                      {stretch.length ? (
+                        <>
+                          <p className="text-[10px] font-extrabold tracking-wider text-[#c8372d] uppercase">
+                            {t("stretches")}
+                          </p>
+                          <ul className="mt-0.5 space-y-0.5">
+                            {stretch.slice(0, 3).map((m) => (
+                              <li
+                                key={m.id}
+                                className="flex items-center gap-1.5 text-xs leading-snug font-semibold text-ink/80"
+                              >
+                                <span
+                                  aria-hidden
+                                  className="size-1.5 shrink-0 rounded-full bg-[#c8372d]"
+                                  style={{ opacity: 0.45 + 0.55 * m.heat }}
+                                />
+                                {t(`muscle_${m.id}` as YogiKey)}
+                              </li>
+                            ))}
+                          </ul>
+                        </>
+                      ) : (
+                        <p className="text-[11px] leading-snug font-semibold text-ink/60">
+                          {t("stretchNone")}
+                        </p>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </motion.div>
           </AnimatePresence>
           <AnimatePresence>
