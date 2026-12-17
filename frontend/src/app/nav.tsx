@@ -19,10 +19,18 @@ interface Nav {
   closeAll: () => void;
 }
 
+const TABS: Tab[] = ['schedule', 'asanas', 'practice', 'yogi', 'studio'];
+
+/** Вкладка из ссылки бота: ?tab=yogi (например, из сообщения о новом уровне) */
+function initialTab(): Tab {
+  const q = new URLSearchParams(location.search).get('tab') as Tab | null;
+  return q && TABS.includes(q) ? q : 'schedule';
+}
+
 const NavContext = createContext<Nav | null>(null);
 
 export function NavProvider({ children }: { children: ReactNode }) {
-  const [tab, setTabState] = useState<Tab>('schedule');
+  const [tab, setTabState] = useState<Tab>(initialTab);
   const [sheets, setSheets] = useState<Sheet[]>([]);
 
   const open = useCallback((s: Sheet) => setSheets((st) => [...st, s]), []);

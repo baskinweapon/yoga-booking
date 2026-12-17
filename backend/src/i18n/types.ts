@@ -28,6 +28,7 @@ export interface Messages {
     findAClass: string;
     bookNow: string;
     openTeacherStudio: string;
+    openMyYogi: string;
     openTheApp: string;
     imComing: string;
     youreComing: string;
@@ -54,6 +55,10 @@ export interface Messages {
     waitlistBooked: (block: string) => string;
     spotOpen: (block: string) => string;
     teacherWelcome: (studioHtml: string) => string;
+    /** Новый уровень йога; unlocked — что открылось (уже на языке получателя) */
+    yogiLevelUp: (level: number, unlocked: string[], practices: number) => string;
+    /** Награды по уровням (2–6) */
+    yogiRewards: Record<number, string>;
   };
 
   /** Ответы бота в личке (bot.ts). */

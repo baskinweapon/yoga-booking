@@ -10,6 +10,7 @@ import { LANGS } from '../db/schema.js';
 import { z } from 'zod';
 import { setUiLang, setYogiLook, userLang } from '../services/users.js';
 import { finishMeditation, meditationStats, startMeditation } from '../services/meditations.js';
+import { checkYogiLevel } from '../services/yogiLevel.js';
 
 const MeditationBody = z.object({
   track: z.string().regex(/^[a-z0-9-]{1,24}$/),
@@ -84,6 +85,8 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
   app.post('/me/meditations/:id/finish', async (req): Promise<MeditationFinishDto> => {
     const { id } = z.object({ id: z.coerce.number().int().positive() }).parse(req.params);
     const { counted } = finishMeditation(req.user.id, id);
+    // новый уровень — бот поздравит (не задерживая ответ)
+    if (counted) void checkYogiLevel(req.user.id).catch((err) => req.log.error({ err }, 'yogi level check failed'));
     return { counted, stats: { ...practiceStats(req.user.id), ...meditationsDto(req.user.id) } };
   });
 

@@ -23,6 +23,7 @@ export const en: Messages = {
     findAClass: 'Find a Class',
     bookNow: 'Book Now',
     openTeacherStudio: 'Open Teacher Studio',
+    openMyYogi: 'Open my yogi',
     openTheApp: 'Open the App',
     imComing: "I'm coming 🙏",
     youreComing: "✓ You're coming",
@@ -72,6 +73,17 @@ export const en: Messages = {
       `🪷 <b>Welcome to the ${studio} teaching team!</b>\n\n` +
       `Your <b>Teacher Studio</b> is now open in the app: add classes at your favourite beaches, parks and studios, ` +
       `see who's coming, and share pose breakdowns with the Asana Lab.\n\nWe're so glad you're here 🤍`,
+    yogiLevelUp: (level, unlocked, practices) =>
+      `✨ <b>Your yogi reached level ${level}!</b>\n\n` +
+      `${practices} ${practices === 1 ? 'practice' : 'practices'} at the studio and in meditation — every one of them counts.` +
+      (unlocked.length ? `\n\n<b>New in the wardrobe:</b>\n` + unlocked.map((x) => `• ${x}`).join('\n') + `\n\nOpen the Yogi tab to try them on 🌿` : `\n\nKeep going 🌿`),
+    yogiRewards: {
+      2: 'Sunset and lavender mats, a headband',
+      3: 'Crop top, flared pants and new outfit colors',
+      4: 'A braid, curls, twin buns and new hair colors',
+      5: 'Hoop earrings and a lotus flower',
+      6: 'The gold set',
+    },
   },
 
   bot: {

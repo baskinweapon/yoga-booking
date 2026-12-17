@@ -9,11 +9,14 @@ import { runMigrations, sqlite } from './db/client.js';
 import { syncAdminRoles } from './services/users.js';
 import { buildServer } from './server.js';
 import { startReminderCron } from './services/reminderCron.js';
+import { initYogiLevels } from './services/yogiLevel.js';
 import { startShabbatScheduler } from './services/shabbatScheduler.js';
 import { installCrashHandlers, markCleanExit, noteCrash, reportStartup } from './lib/alerts.js';
 import { markPoll, setBotRunning } from './lib/health.js';
 
 runMigrations();
+// уровни йога у старых пользователей — запомнить без сообщений (после выкатки уведомлений)
+initYogiLevels();
 syncAdminRoles();
 
 const app = await buildServer();

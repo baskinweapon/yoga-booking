@@ -188,23 +188,6 @@ export default function YogiScreen({ me }: { me: MeDto }) {
     stage.current?.setPose(id, true);
   };
 
-  const tryVrm = async (file: File) => {
-    const url = URL.createObjectURL(file);
-    setError(null);
-    setLoading(0);
-    try {
-      const rig = await loadVrmRig(url, setLoading);
-      stage.current?.setRig(rig);
-      haptic.success();
-    } catch {
-      haptic.error();
-      setError(t("vrmError"));
-    } finally {
-      setLoading(null);
-      URL.revokeObjectURL(url);
-    }
-  };
-
   const pose = POSES.find((p) => p.id === poseId)!;
 
   return (
@@ -455,30 +438,6 @@ export default function YogiScreen({ me }: { me: MeDto }) {
         </>
       )}
 
-      {/* свой VRM — для студии, проверить аватар из VRoid до публикации */}
-      {me.isAdmin && (
-        <label className="flex cursor-pointer items-center gap-3 rounded-[22px] bg-bg p-3.5 ring-1 ring-dashed ring-line">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-card text-lg ring-1 ring-line">
-            🧍
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-bold">{t("customVrm")}</span>
-            <span className="block text-xs text-muted">
-              {t("customVrmHint")}
-            </span>
-          </span>
-          <input
-            type="file"
-            accept=".vrm"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void tryVrm(f);
-              e.target.value = "";
-            }}
-          />
-        </label>
-      )}
     </div>
   );
 }

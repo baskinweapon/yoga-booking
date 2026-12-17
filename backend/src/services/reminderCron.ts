@@ -4,6 +4,7 @@ import { notifyReminder } from '../bot/notify.js';
 import { config } from '../config.js';
 import { db } from '../db/client.js';
 import { bookings, classes } from '../db/schema.js';
+import { runYogiLevelPass } from './yogiLevel.js';
 
 /**
  * Напоминания за REMINDER_MINUTES_BEFORE (по умолчанию 120) минут до занятия.
@@ -53,6 +54,8 @@ export function startReminderCron(log: { info: (m: string) => void; error: (o: o
     try {
       const sent = await runReminderPass();
       if (sent) log.info(`Reminders sent: ${sent}`);
+      const levels = await runYogiLevelPass();
+      if (levels) log.info(`Yogi level-ups sent: ${levels}`);
     } catch (err) {
       log.error({ err }, 'reminder pass failed');
     } finally {

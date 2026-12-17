@@ -61,9 +61,6 @@ export const yogiMsgs = defineMessages({
     previewTitle: 'Your yogi',
     previewText: 'Grows with every class you attend',
     previewCta: 'Open',
-    customVrm: 'Try a VRM avatar',
-    customVrmHint: 'VRoid Studio → Export → VRM. The file stays on this device.',
-    vrmError: "Couldn't open this VRM file",
     noWebgl: '3D is not available on this device',
   },
   ru: {
@@ -130,9 +127,6 @@ export const yogiMsgs = defineMessages({
     previewTitle: 'Твой йог',
     previewText: 'Растёт с каждым занятием в студии',
     previewCta: 'Открыть',
-    customVrm: 'Попробовать VRM-аватар',
-    customVrmHint: 'VRoid Studio → Экспорт → VRM. Файл остаётся на этом устройстве.',
-    vrmError: 'Не получилось открыть этот VRM-файл',
     noWebgl: '3D недоступно на этом устройстве',
   },
   he: {
@@ -194,9 +188,6 @@ export const yogiMsgs = defineMessages({
     previewTitle: 'היוגי שלך',
     previewText: 'גדל עם כל שיעור בסטודיו',
     previewCta: 'פתיחה',
-    customVrm: 'לנסות אווטאר VRM',
-    customVrmHint: 'VRoid Studio ← ייצוא ← VRM. הקובץ נשאר במכשיר.',
-    vrmError: 'לא הצלחנו לפתוח את קובץ ה־VRM',
     noWebgl: 'תלת־ממד לא זמין במכשיר הזה',
   },
 });

@@ -85,6 +85,13 @@
       "when": 1797505660931,
       "tag": "0011_meditations",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797506848649,
+      "tag": "0012_yogi_level",
+      "breakpoints": true
     }
   ]
 }
