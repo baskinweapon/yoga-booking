@@ -15,7 +15,9 @@ import {
   Color,
   Matrix4,
   Mesh,
+  MeshDepthMaterial,
   MeshStandardMaterial,
+  RGBADepthPacking,
   Skeleton,
   SkinnedMesh,
   Vector3,
@@ -183,6 +185,62 @@ export interface Body {
  * Собрать тело на костях манекена. bones — в T-позе с нулевыми поворотами;
  * rest — положения их суставов в системе корня (до любых поз).
  */
+/** Матрица кости (поворот + перенос) → кватернион поворота */
+const DQ_FUNCS = /* glsl */ `
+vec4 dqRot(mat4 m) {
+  float t = m[0][0] + m[1][1] + m[2][2];
+  vec4 q;
+  if (t > 0.0) {
+    float s = sqrt(t + 1.0) * 2.0;
+    q = vec4((m[1][2] - m[2][1]) / s, (m[2][0] - m[0][2]) / s, (m[0][1] - m[1][0]) / s, 0.25 * s);
+  } else if (m[0][0] > m[1][1] && m[0][0] > m[2][2]) {
+    float s = sqrt(1.0 + m[0][0] - m[1][1] - m[2][2]) * 2.0;
+    q = vec4(0.25 * s, (m[1][0] + m[0][1]) / s, (m[2][0] + m[0][2]) / s, (m[1][2] - m[2][1]) / s);
+  } else if (m[1][1] > m[2][2]) {
+    float s = sqrt(1.0 + m[1][1] - m[0][0] - m[2][2]) * 2.0;
+    q = vec4((m[1][0] + m[0][1]) / s, 0.25 * s, (m[2][1] + m[1][2]) / s, (m[2][0] - m[0][2]) / s);
+  } else {
+    float s = sqrt(1.0 + m[2][2] - m[0][0] - m[1][1]) * 2.0;
+    q = vec4((m[2][0] + m[0][2]) / s, (m[2][1] + m[1][2]) / s, 0.25 * s, (m[0][1] - m[1][0]) / s);
+  }
+  return q;
+}
+vec4 qMul(vec4 a, vec4 b) {
+  return vec4(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz));
+}
+void dqAdd(mat4 m, float w, vec4 ref, inout vec4 r, inout vec4 d) {
+  vec4 q = dqRot(m);
+  if (dot(q, ref) < 0.0) w = -w;
+  vec4 dd = 0.5 * qMul(vec4(m[3].xyz, 0.0), q);
+  r += q * w;
+  d += dd * w;
+}
+`;
+const DQ_BLEND = /* glsl */ `
+  vec4 dqR = vec4(0.0);
+  vec4 dqD = vec4(0.0);
+  vec4 dqRef = dqRot(boneMatX);
+  dqAdd(boneMatX, skinWeight.x, dqRef, dqR, dqD);
+  dqAdd(boneMatY, skinWeight.y, dqRef, dqR, dqD);
+  dqAdd(boneMatZ, skinWeight.z, dqRef, dqR, dqD);
+  dqAdd(boneMatW, skinWeight.w, dqRef, dqR, dqD);
+  float dqLen = length(dqR);
+  dqR /= dqLen;
+  dqD /= dqLen;
+`;
+const DQ_NORMAL = `
+#ifdef USE_SKINNING
+${DQ_BLEND}
+  objectNormal += 2.0 * cross(dqR.xyz, cross(dqR.xyz, objectNormal) + dqR.w * objectNormal);
+#endif
+`;
+const DQ_VERTEX = /* glsl */ `
+#ifdef USE_SKINNING
+  transformed += 2.0 * cross(dqR.xyz, cross(dqR.xyz, transformed) + dqR.w * transformed);
+  transformed += 2.0 * (dqR.w * dqD.xyz - dqD.w * dqR.xyz + cross(dqR.xyz, dqD.xyz));
+#endif
+`;
+
 export function createBody(
   src: BufferGeometry,
   bones: Map<BoneName, Bone>,
@@ -213,7 +271,10 @@ export function createBody(
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vBind;\nuniform float uFlare;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBind;\nuniform float uFlare;\n' + DQ_FUNCS)
+      // скиннинг дуальными кватернионами: на сгибах (бёдра сидя, плечи) кожа не схлопывается
+      .replace('#include <skinnormal_vertex>', DQ_NORMAL)
+      .replace('#include <skinning_vertex>', DQ_VERTEX)
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
@@ -293,11 +354,20 @@ roughnessFactor = mix(0.55, 0.82, clothM);`,
 totalEmissiveRadiance += vec3(0.85, 0.08, 0.06) * heat * uMOn * (0.28 + 0.2 * flow);`,
       );
   };
-  mat.customProgramCacheKey = () => `yogi-body-v2-${NM}`;
+  mat.customProgramCacheKey = () => `yogi-body-v3-${NM}`;
 
   const mesh = new SkinnedMesh(geo, mat);
   mesh.name = 'body';
   mesh.castShadow = true;
+  // тень считается тем же скиннингом, что и тело
+  const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
+  depth.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\n' + DQ_FUNCS)
+      .replace('#include <skinning_vertex>', '#ifdef USE_SKINNING\n' + DQ_BLEND + '\n#endif\n' + DQ_VERTEX);
+  };
+  depth.customProgramCacheKey = () => 'yogi-body-depth-v1';
+  mesh.customDepthMaterial = depth;
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;
   const inverses = list.map((b) => {
@@ -326,6 +396,7 @@ totalEmissiveRadiance += vec3(0.85, 0.08, 0.06) * heat * uMOn * (0.28 + 0.2 * fl
     dispose() {
       geo.dispose();
       mat.dispose();
+      depth.dispose();
       mesh.skeleton.dispose();
     },
   };

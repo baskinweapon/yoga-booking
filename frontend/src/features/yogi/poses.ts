@@ -42,6 +42,7 @@ export const POSES: Pose[] = [
     id: 'tadasana',
     sanskrit: 'Tadasana',
     smile: true,
+    hips: { y: 0.028 },
     bones: {
       ...sym({ UpperArm: [['z', -1.28]], LowerArm: [['y', -0.18]], Hand: [['z', -0.15]] }),
     },
@@ -49,6 +50,7 @@ export const POSES: Pose[] = [
   {
     id: 'urdhva-hastasana',
     sanskrit: 'Urdhva Hastasana',
+    hips: { y: 0.028 },
     bones: {
       ...sym({ UpperArm: [['z', 1.38], ['y', -0.12]], LowerArm: [['z', 0.08]] }),
       chest: [['x', -0.1]],
@@ -59,6 +61,7 @@ export const POSES: Pose[] = [
     id: 'vrksasana',
     sanskrit: 'Vrksasana',
     eyesClosed: true,
+    hips: { y: 0.023 },
     bones: {
       leftUpperArm: [['z', 1.42], ['y', -0.08]],
       leftLowerArm: [['z', 0.42]],
@@ -74,13 +77,13 @@ export const POSES: Pose[] = [
   {
     id: 'virabhadrasana-2',
     sanskrit: 'Virabhadrasana II',
-    hips: { y: -0.34 },
+    hips: { y: -0.255 },
     frame: { y: 0.44, zoom: 1 },
     bones: {
       leftUpperLeg: [['y', 1.5], ['z', 1.12]],
       leftLowerLeg: [['x', 1.12]],
       leftFoot: [['z', -0.2]],
-      rightUpperLeg: [['y', -0.6], ['z', -0.86]],
+      rightUpperLeg: [['y', -0.6], ['z', -0.775]],
       rightFoot: [['z', 0.5]],
       leftUpperArm: [['z', 0.04]],
       rightUpperArm: [['z', -0.04]],
@@ -92,7 +95,7 @@ export const POSES: Pose[] = [
     id: 'uttanasana',
     sanskrit: 'Uttanasana',
     eyesClosed: true,
-    hips: { z: -0.08 },
+    hips: { y: -0.044, z: -0.08 },
     frame: { y: 0.2, zoom: 1.1 },
     view: -2.2,
     bones: {
@@ -113,8 +116,8 @@ export const POSES: Pose[] = [
     view: -0.43,
     bones: {
       // вдоль коврика: сначала наклон, потом разворот
-      hips: [['x', 2.2], ['y', -1.571]],
-      ...sym({ UpperLeg: [['x', -1.68]], Foot: [['x', -0.45]], UpperArm: [['z', 1.42], ['y', -0.08]], Hand: [['x', -0.9]] }),
+      hips: [['x', 2.38], ['y', -1.571]],
+      ...sym({ UpperLeg: [['x', -1.86]], Foot: [['x', -0.45]], UpperArm: [['z', 1.42], ['y', -0.08]], Hand: [['x', -0.9]] }),
       chest: [['x', -0.08]],
       head: [['x', 0.15]],
     },
@@ -123,12 +126,12 @@ export const POSES: Pose[] = [
     // кобра: лёжа на животе, грудь поднимается на руках
     id: 'bhujangasana',
     sanskrit: 'Bhujangasana',
-    hips: { y: -1.0 },
+    hips: { y: -1.01 },
     frame: { y: 0.06, zoom: 0.82 },
     view: 0.57,
     bones: {
       hips: [['x', 1.571], ['y', -1.571]],
-      ...sym({ Foot: [['x', 1.4]], UpperArm: [['z', -1.1], ['y', -0.6]], LowerArm: [['y', -1.2]], Hand: [['z', 0.8]] }),
+      ...sym({ Foot: [['x', 1.4]], UpperArm: [['z', -0.85], ['y', -0.6]], LowerArm: [['y', -2.05]], Hand: [['z', 0.8]] }),
       spine: [['x', -0.3]],
       chest: [['x', -0.35]],
       upperChest: [['x', -0.25]],
