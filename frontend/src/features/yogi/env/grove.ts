@@ -39,13 +39,20 @@ function tint(g: BufferGeometry, color: Color) {
   return g;
 }
 
-export function rocks(shade: (x: number, z: number, r: number) => void, u: Uniforms) {
+export const basalt = [
+  [1.18, -4.76, 0.38],
+  [-2.4, -4.9, 0.51],
+  [3.7, -5.1, 0.6],
+  [-7, -5, 0.9],
+] as const;
+
+export function rocks(shade: (x: number, z: number, r: number) => void, u: Uniforms, high = false) {
   const rand = randomSource();
   const dry: BufferGeometry[] = [],
     wet: BufferGeometry[] = [];
   function stone(x: number, z: number, r: number, dark = false) {
     shade(x, z, r);
-    const raw = new IcosahedronGeometry(1, r > 0.23 ? 2 : 1);
+    const raw = new IcosahedronGeometry(1, high ? (r > 0.23 ? 8 : 3) : r > 0.23 ? 2 : 1);
     raw.deleteAttribute('uv');
     raw.deleteAttribute('normal');
     const g = mergeVertices(raw);
@@ -72,10 +79,7 @@ export function rocks(shade: (x: number, z: number, r: number) => void, u: Unifo
     [3.1, -1.54, 0.43],
     [-4.8, -2.2, 0.64],
     [6, -3.4, 0.8],
-    [1.18, -4.76, 0.38],
-    [-2.4, -4.9, 0.51],
-    [3.7, -5.1, 0.6],
-    [-7, -5, 0.9],
+    ...basalt,
   ] as const) {
     stone(x, z, r, z < -4);
     for (let i = 0; i < 8; i++) {
@@ -172,21 +176,23 @@ function wind(mesh: Mesh<BufferGeometry, MeshStandardMaterial>, u: Uniforms, lea
   mesh.castShadow = true;
 }
 
-export function tree(u: Uniforms) {
+export function tree(u: Uniforms, high = false) {
+  const sides = high ? 16 : 5,
+    segments = high ? 15 : 6;
   const rand = randomSource();
   const limbs: BufferGeometry[] = [];
   function limb(points: Vector3[], start: number, end: number) {
     const path = new CatmullRomCurve3(points);
-    const g = new TubeGeometry(path, 6, 1, 5);
+    const g = new TubeGeometry(path, segments, 1, sides);
     const pos = g.attributes.position!;
     const v = new Vector3();
-    for (let i = 0; i <= 6; i++) {
-      const center = path.getPointAt(i / 6);
-      for (let j = 0; j <= 5; j++) {
-        const k = i * 6 + j;
+    for (let i = 0; i <= segments; i++) {
+      const center = path.getPointAt(i / segments);
+      for (let j = 0; j <= sides; j++) {
+        const k = i * (sides + 1) + j;
         v.fromBufferAttribute(pos, k)
           .sub(center)
-          .multiplyScalar(end + (start - end) * (1 - i / 6) ** 1.6)
+          .multiplyScalar(end + (start - end) * (1 - i / segments) ** 1.6)
           .add(center);
         pos.setXYZ(k, v.x, v.y, v.z);
       }
@@ -215,8 +221,25 @@ export function tree(u: Uniforms) {
     new Float32BufferAttribute([0, 0, 0, -0.48, 0.1, 0.4, 0, 0.29, 0.5, 0.48, 0.1, 0.4, 0, 0.1, 1], 3),
   );
   leaf.setIndex([0, 1, 2, 2, 1, 4, 0, 2, 3, 3, 2, 4]);
+  const count = high ? 155 : 57;
+  if (high) {
+    const points: number[] = [],
+      indices: number[] = [];
+    for (let row = 0; row <= 5; row++) {
+      const z = row / 5,
+        width = 0.345 * Math.sin(Math.PI * z) ** 0.76;
+      const y = 0.18 * Math.sin(Math.PI * z) - 0.19 * z * z;
+      points.push(-width, y, z, 0, y + 0.24 * width, z, width, y, z);
+      for (let j = 0; j < 2 && row < 5; j++) {
+        const i = row * 3 + j;
+        indices.push(i, i + 3, i + 1, i + 1, i + 3, i + 4);
+      }
+    }
+    leaf.setAttribute('position', new Float32BufferAttribute(points, 3));
+    leaf.setIndex(indices);
+  }
   leaf.computeVertexNormals();
-  const foliage = new InstancedMesh(leaf, new MeshStandardMaterial({ side: DoubleSide }), 14 * 4 * 57);
+  const foliage = new InstancedMesh(leaf, new MeshStandardMaterial({ side: DoubleSide }), 14 * 4 * count);
   const dummy = new Object3D();
   let index = 0;
   for (let i = 0; i < 14; i++) {
@@ -235,7 +258,7 @@ export function tree(u: Uniforms) {
     for (let j = 0; j < 4; j++) {
       const center = tip.clone().add(new Vector3(0.53 * Math.cos(j * 1.6), 0.38 * rand(), 0.53 * Math.sin(j * 1.6)));
       limb([bend, bend.clone().lerp(center, 0.6), center], 0.034, 0.009);
-      for (let k = 0; k < 57; k++) {
+      for (let k = 0; k < count; k++) {
         const angle = rand() * 6.28,
           r = Math.sqrt(rand());
         const y = (rand() - 0.42) * Math.sqrt(1 - r * r);
@@ -245,7 +268,7 @@ export function tree(u: Uniforms) {
           center.z + 0.63 * r * Math.sin(angle),
         );
         dummy.rotation.set(0.55 - y + rand() * 0.55, angle + rand(), rand() - 0.5, 'YXZ');
-        dummy.scale.setScalar(0.13 + rand() * 0.21);
+        dummy.scale.setScalar(high ? 0.075 + rand() * 0.16 : 0.13 + rand() * 0.21);
         dummy.updateMatrix();
         foliage.setMatrixAt(index, dummy.matrix);
         foliage.setColorAt(
@@ -256,10 +279,11 @@ export function tree(u: Uniforms) {
     }
   }
   const trunk = batch(limbs);
+  trunk.receiveShadow = foliage.receiveShadow = high;
   trunk.material.color.set('#765141');
   wind(trunk, u, false);
   wind(foliage, u, true);
   const group = new Group();
   group.add(trunk, foliage);
-  return group;
+  return { group, trunk };
 }

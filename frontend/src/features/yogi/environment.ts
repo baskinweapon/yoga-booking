@@ -20,6 +20,9 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { atmosphere, type Uniforms } from './env/sky';
 import { beach, contacts } from './env/beach';
 import { randomSource, rocks, tree } from './env/grove';
+import { candidate, FrameBudget, preset, type Quality } from './env/quality';
+
+type Detail = typeof import('./env/detail');
 
 export interface EnvironmentOptions {
   renderer: WebGLRenderer;
@@ -27,6 +30,7 @@ export interface EnvironmentOptions {
 }
 
 export interface Environment {
+  readonly quality: Quality;
   update(dt: number, now: Date): void;
   setMatColor(color: string): void;
   dispose(): void;
@@ -70,8 +74,87 @@ function dust(u: Uniforms) {
   );
 }
 
-export function createEnvironment(scene: Scene, _opts: EnvironmentOptions): Environment {
+export function createEnvironment(scene: Scene, opts: EnvironmentOptions): Environment {
+  const forced = preset();
+  let active = build(scene);
+  let disposed = false;
+  let pending: Detail | undefined;
+  let budget = new FrameBudget();
+  let state: 'probe' | 'loading' | 'monitor' | 'fixed' = forced || !candidate(opts.renderer) ? 'fixed' : 'probe';
+  let color: string | undefined;
+  const debug = opts.renderer.debug;
+  const previousError = debug.onShaderError;
+  let failed = false;
+  // На отдельных драйверах сложный шейдер может не скомпилироваться.
+  // Переключаем сцену в следующем update, вне прохода рендера.
+  const shaderError: NonNullable<typeof previousError> = (gl, program, vertex, fragment) => {
+    failed = true;
+    if (previousError) previousError(gl, program, vertex, fragment);
+    else console.error(gl.getProgramInfoLog(program), gl.getShaderInfoLog(vertex), gl.getShaderInfoLog(fragment));
+  };
+  function restoreDebug() {
+    if (debug.onShaderError === shaderError) debug.onShaderError = previousError;
+  }
+
+  function load() {
+    state = 'loading';
+    import('./env/detail')
+      .then((module) => {
+        if (!disposed) pending = module;
+      })
+      .catch(() => {
+        state = 'fixed';
+      });
+  }
+  if (forced === 'high') load();
+
+  function switchTo(detail?: Detail) {
+    const time = active.clock;
+    active.dispose();
+    active = build(scene, detail, time);
+    if (detail) debug.onShaderError = shaderError;
+    else restoreDebug();
+    if (color !== undefined) active.setMatColor(color);
+    state = detail && !forced ? 'monitor' : 'fixed';
+    budget = new FrameBudget();
+  }
+
+  return {
+    get quality() {
+      return active.quality;
+    },
+    setMatColor(value) {
+      color = value;
+      active.setMatColor(value);
+    },
+    update(dt, now) {
+      if (failed) {
+        failed = false;
+        switchTo();
+      } else if (pending) {
+        switchTo(pending);
+        pending = undefined;
+      } else if (state === 'probe' || state === 'monitor') {
+        const sample = budget.sample(performance.now());
+        if (sample && state === 'probe') {
+          if (sample.fast) load();
+          else state = 'fixed';
+        } else if (sample?.overloaded) switchTo();
+      }
+      active.update(dt, now);
+    },
+    dispose() {
+      disposed = true;
+      restoreDebug();
+      pending = undefined;
+      active.dispose();
+    },
+  };
+}
+
+function build(scene: Scene, detail?: Detail, time = 0): Environment & { readonly clock: number } {
   const { u, sky, update, ambient } = atmosphere();
+  u.clock.value = time;
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
   const previousFog = scene.fog;
   const fog = new FogExp2(0xffffff, 0.047);
@@ -97,13 +180,21 @@ export function createEnvironment(scene: Scene, _opts: EnvironmentOptions): Envi
   mat.receiveShadow = true;
   mat.position.y = 0.007;
   const { map, shade } = contacts();
-  root.add(hemi, key, key.target, fill, sky, ...beach(u, map), tree(u), rocks(shade, u), mat, dust(u));
+  const [sand, water] = beach(u, map, !!detail);
+  const { group: grove, trunk } = tree(u, !!detail);
+  const stones = rocks(shade, u, !!detail);
+  root.add(hemi, key, key.target, fill, sky, sand, water, grove, stones, mat, dust(u));
+  const release = detail?.enhance({ root, u, sky, sand, water, trunk, stones, mat });
   scene.add(root);
 
   const neutral = new Color('#fff8ec');
   const lunar = new Color('#a3c7ff');
   let last = -Infinity;
   return {
+    quality: detail ? 'high' : 'lite',
+    get clock() {
+      return u.clock.value;
+    },
     setMatColor(color) {
       mat.material.color.set(color);
     },
@@ -130,6 +221,7 @@ export function createEnvironment(scene: Scene, _opts: EnvironmentOptions): Envi
     dispose() {
       scene.remove(root);
       if (scene.fog === fog) scene.fog = previousFog;
+      release?.();
       map.dispose();
       key.dispose();
       fill.dispose();

@@ -37,8 +37,8 @@ export function contacts() {
   return { map, shade };
 }
 
-export function beach(u: Uniforms, aoMap: CanvasTexture) {
-  const land = new PlaneGeometry(76, 24, 96, 44).rotateX(-Math.PI / 2);
+export function beach(u: Uniforms, aoMap: CanvasTexture, high = false) {
+  const land = new PlaneGeometry(76, 24, high ? 272 : 96, high ? 120 : 44).rotateX(-Math.PI / 2);
   const p = land.attributes.position!;
   for (let i = 0; i < p.count; i++) p.setY(i, height(p.getX(i), p.getZ(i)));
   land.computeVertexNormals();
@@ -64,7 +64,7 @@ export function beach(u: Uniforms, aoMap: CanvasTexture) {
   };
 
   // У берега сетка плотнее. Дальнюю часть сжимаем только в буфере глубины.
-  const sea = new PlaneGeometry(2, 1, 86, 68).rotateX(-Math.PI / 2);
+  const sea = new PlaneGeometry(2, 1, high ? 320 : 86, high ? 224 : 68).rotateX(-Math.PI / 2);
   const v = sea.attributes.position!;
   for (let i = 0; i < v.count; i++) {
     const x = v.getX(i),
