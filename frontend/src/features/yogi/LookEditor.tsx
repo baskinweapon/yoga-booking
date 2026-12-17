@@ -17,8 +17,8 @@ type YogiKey = keyof typeof yogiMsgs.en;
 export type LookTab = 'look' | 'face' | 'clothes' | 'mat';
 
 const TABS: { id: LookTab; slots: LookSlot[] }[] = [
-  { id: 'look', slots: ['skin', 'hair', 'hairColor', 'accessory'] },
-  { id: 'face', slots: ['eyes', 'brows', 'mouth'] },
+  { id: 'look', slots: ['body', 'skin', 'hair', 'hairColor', 'accessory'] },
+  { id: 'face', slots: ['eyes', 'brows', 'mouth', 'facial'] },
   { id: 'clothes', slots: ['top', 'topColor', 'bottom', 'bottomColor'] },
   { id: 'mat', slots: ['mat'] },
 ];

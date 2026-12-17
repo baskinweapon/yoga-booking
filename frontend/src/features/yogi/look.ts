@@ -28,8 +28,9 @@ const CLOTH: LookOption[] = [
 ];
 
 export const CATALOG: Record<LookSlot, LookOption[]> = {
+  body: [S('female'), S('male')],
   skin: [C('porcelain', '#f3d7c2'), C('light', '#e9c3a4'), C('honey', '#d9a77f'), C('tan', '#b9825a'), C('brown', '#8d5a3b'), C('deep', '#5e3a26')],
-  hair: [S('bun'), S('ponytail'), S('short'), S('long'), S('braid', 4), S('curly', 4), S('twinbuns', 4)],
+  hair: [S('bun'), S('ponytail'), S('short'), S('long'), S('crew'), S('quiff'), S('braid', 4), S('curly', 4), S('twinbuns', 4)],
   hairColor: [
     C('espresso', '#3a2a22'),
     C('black', '#1c1a19'),
@@ -46,6 +47,7 @@ export const CATALOG: Record<LookSlot, LookOption[]> = {
   accessory: [S('none'), S('glasses'), S('headband', 2), S('earrings', 5), S('flower', 5)],
   eyes: [S('round'), S('almond'), S('sleepy', 2), S('sparkle', 3), S('lashes', 4)],
   brows: [S('soft'), S('straight'), S('arched', 2), S('bold', 3)],
+  facial: [S('none'), S('stubble'), S('mustache', 2), S('beard', 3)],
   mouth: [S('soft'), S('smile'), S('calm'), S('open', 3), S('cat', 5)],
   mat: [C('sage', '#9db39b'), C('sand', '#d8c7a6'), C('charcoal', '#4a4842'), C('sunset', '#e39a7a', 2), C('lavender', '#b7a8d6', 2), C('gold', '#d4b25e', 6)],
 };
@@ -63,6 +65,8 @@ export const DEFAULT_LOOK: YogiLook = {
   eyes: 'round',
   brows: 'soft',
   mouth: 'soft',
+  body: 'female',
+  facial: 'none',
 };
 
 export const SLOTS = Object.keys(DEFAULT_LOOK) as LookSlot[];

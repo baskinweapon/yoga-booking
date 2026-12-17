@@ -278,6 +278,16 @@ parts.append(join([
     ellipsoid((-0.075, 0.02, 0.195), (0.042, 0.04, 0.04)),
 ], "hair_twinbuns"))
 
+# 8. Короткая мужская стрижка: плотно к голове, открытый лоб, виски короче
+parts.append(join([hair_shell(puff=1.058, front=0.08, back=-0.075, sweep=0.0, ridges=34)], "hair_crew"))
+
+# 9. Кок: короткие виски, объём надо лбом, зачёс назад-вбок
+quiff = hair_shell(puff=1.065, front=0.055, back=-0.07, sweep=0.012, ridges=30)
+top = ellipsoid((0.012, -0.045, 0.2), (0.082, 0.085, 0.038), segs=40, rings=20)
+front_lock = ellipsoid((0.02, -0.095, 0.175), (0.07, 0.04, 0.034), segs=32, rings=16)
+qb = join([quiff, top, front_lock], "hair_quiff")
+parts.append(qb)
+
 # ---------- аксессуары ----------
 band = torus((0, -0.004, 0.14), 0.123, 0.01, rot=(math.radians(-20), 0, 0), mat=CLAY, segs=48)
 band.scale = (0.96, 1.0, 1.0)

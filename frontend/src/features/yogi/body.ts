@@ -29,12 +29,20 @@ import { colorOf, optionIndex } from './look';
 import type { MuscleInst } from './muscles';
 import type { BoneName } from './rig';
 
-const URL_BODY = `${import.meta.env.BASE_URL}yogi/body.glb`;
-let cache: Promise<BufferGeometry> | null = null;
+export type BodyKind = 'female' | 'male';
+const URL_BODY: Record<BodyKind, string> = {
+  female: `${import.meta.env.BASE_URL}yogi/body.glb`,
+  male: `${import.meta.env.BASE_URL}yogi/body-m.glb`,
+};
+const caches = new Map<BodyKind, Promise<BufferGeometry>>();
 
-export function loadBodyGeometry(): Promise<BufferGeometry> {
-  cache ??= new GLTFLoader()
-    .loadAsync(URL_BODY)
+export const bodyKind = (id: string | undefined): BodyKind => (id === 'male' ? 'male' : 'female');
+
+export function loadBodyGeometry(kind: BodyKind = 'female'): Promise<BufferGeometry> {
+  const hit = caches.get(kind);
+  if (hit) return hit;
+  const p = new GLTFLoader()
+    .loadAsync(URL_BODY[kind])
     .then((gltf) => {
       gltf.scene.updateMatrixWorld(true);
       let geo: BufferGeometry | null = null;
@@ -45,10 +53,11 @@ export function loadBodyGeometry(): Promise<BufferGeometry> {
       return geo;
     })
     .catch((err: unknown) => {
-      cache = null;
+      caches.delete(kind);
       throw err;
     });
-  return cache;
+  caches.set(kind, p);
+  return p;
 }
 
 /** Кость для весов: отрезок от её сустава до конца и «толщина» тела вокруг неё */
@@ -272,6 +281,7 @@ export function createBody(
     uHappy: { value: 0 },
     uBrow: { value: new Color() },
     uFace: { value: new Vector3() },
+    uFacial: { value: 0 },
   };
   const mat = new MeshStandardMaterial({ roughness: 0.7, metalness: 0 });
   mat.onBeforeCompile = (sh) => {
@@ -312,6 +322,7 @@ uniform float uBlink;
 uniform float uHappy;
 uniform vec3 uBrow;
 uniform vec3 uFace;
+uniform float uFacial;
 float edge(float v, float at) { float w = fwidth(v) * 0.8 + 1e-4; return smoothstep(at - w, at + w, v); }`,
       )
       .replace(
@@ -325,6 +336,32 @@ float topM = edge(y, uTopLow) * (1.0 - edge(y, neck)) * (1.0 - edge(ax, uSleeve)
 // низ: от пояса до uPantsLow (руки в T-позе выше пояса)
 float botM = (1.0 - edge(y, 0.995)) * edge(y, uPantsLow);
 vec3 cloth = mix(mix(uSkin, uBottom, botM), uTop, topM);
+// борода, усы, щетина — цветом волос; 1 щетина, 2 усы, 3 борода
+if (uFacial > 0.5 && vBind.z > -0.02 && y > 1.43 && y < 1.6) {
+  vec2 f = vec2(vBind.x, y - 1.56);
+  float px = max(fwidth(f.y), 1e-5);
+  float ax2 = abs(f.x);
+  // нижняя часть лица: от скул вниз, с бакенбардами по бокам, под подбородком
+  // нижняя часть лица: от линии чуть выше рта вниз, мягкие края, к затылку сходит на нет
+  float topY = -0.037 + 0.006 * smoothstep(0.02, 0.075, ax2);
+  float jaw = (1.0 - smoothstep(topY - 0.016, topY + 0.002, f.y)) * smoothstep(0.0, 0.05, vBind.z);
+  // не заходить на губы
+  vec2 mm = vec2(f.x, f.y + 0.047);
+  float lips = 1.0 - smoothstep(0.0, 0.004, length(vec2(max(abs(mm.x) - 0.012, 0.0), mm.y - 16.0 * mm.x * mm.x)) - 0.0015);
+  float grain = fract(sin(dot(floor(vBind * 900.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  float stub = jaw * (0.24 + 0.2 * grain);
+  // усы: дуга над верхней губой
+  vec2 mu = vec2(f.x, f.y + 0.0375);
+  // густые усы: плотная подкова над губой, концы чуть опускаются
+  float mo = length(vec2(mu.x / 0.031, (mu.y + 8.0 * mu.x * mu.x) / (0.0068 - 0.06 * abs(mu.x) * abs(mu.x) * 4.0)));
+  float must = 1.0 - smoothstep(1.0 - px * 160.0, 1.0 + px * 160.0, mo);
+  must *= 1.0 - 0.25 * smoothstep(0.3, 1.0, mo) * grain;
+  float fa = 0.0;
+  if (uFacial < 1.5) fa = stub;
+  else if (uFacial < 2.5) fa = max(must * 0.9, stub * 0.3);
+  else fa = max(jaw * (0.82 + 0.15 * grain), must) * (1.0 - lips * 0.9);
+  cloth = mix(cloth, uBrow * 0.85, clamp(fa, 0.0, 1.0));
+}
 // лицо: рисуется на передней стороне головы (в координатах T-позы); варианты — uFace (глаза, брови, рот)
 if (vBind.z > 0.06 && y > 1.47 && y < 1.64) {
   vec2 f = vec2(vBind.x, y - 1.56);
@@ -456,7 +493,7 @@ roughnessFactor = mix(0.55, 0.82, clothM);`,
 totalEmissiveRadiance += vec3(0.85, 0.08, 0.06) * heat * uMOn * (0.28 + 0.2 * flow);`,
       );
   };
-  mat.customProgramCacheKey = () => `yogi-body-v5-${NM}`;
+  mat.customProgramCacheKey = () => `yogi-body-v6-${NM}`;
 
   const mesh = new SkinnedMesh(geo, mat);
   mesh.name = 'body';
@@ -491,6 +528,7 @@ totalEmissiveRadiance += vec3(0.85, 0.08, 0.06) * heat * uMOn * (0.28 + 0.2 * fl
       u.uFlare.value = c.flare;
       // брови — цвета волос, чуть темнее
       u.uFace.value.set(optionIndex('eyes', look.eyes), optionIndex('brows', look.brows), optionIndex('mouth', look.mouth));
+      u.uFacial.value = optionIndex('facial', look.facial);
       u.uBrow.value.set(colorOf('hairColor', look.hairColor)).multiplyScalar(0.8);
     },
     setHeat(heat, on, time) {

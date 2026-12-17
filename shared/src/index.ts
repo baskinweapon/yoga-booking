@@ -142,6 +142,10 @@ export interface YogiLook {
   eyes?: string;
   brows?: string;
   mouth?: string;
+  /** Тип тела: female | male */
+  body?: string;
+  /** Растительность на лице */
+  facial?: string;
 }
 
 export interface PracticeStatsDto {

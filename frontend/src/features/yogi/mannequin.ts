@@ -16,7 +16,7 @@ import {
   Vector3,
   type Material,
 } from 'three';
-import { createBody, loadBodyGeometry, type Body } from './body';
+import { bodyKind, createBody, loadBodyGeometry, type Body, type BodyKind } from './body';
 import { colorOf, DEFAULT_LOOK } from './look';
 import { muscleInstances } from './muscles';
 import type { Parts } from './parts';
@@ -70,7 +70,7 @@ export function createMannequin(): Rig {
   const skin = mat(colorOf('skin', DEFAULT_LOOK.skin), 0.55);
   const top = mat(colorOf('topColor', DEFAULT_LOOK.topColor), 0.8);
   const pants = mat(colorOf('bottomColor', DEFAULT_LOOK.bottomColor), 0.85);
-  const hair = mat(colorOf('hairColor', DEFAULT_LOOK.hairColor), 0.55);
+  const hair = mat(colorOf('hairColor', DEFAULT_LOOK.hairColor), 0.66);
   // пряди: тёмные бороздки и светлые гребни — тот же рисунок, что рельеф в yogi-parts.py (координаты кости головы)
   hair.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
@@ -182,9 +182,36 @@ diffuseColor.rgb *= 0.8 + 0.28 * smoothstep(-0.9, 0.9, strand);`,
   const muscles = muscleInstances(bones, rest);
   let current = DEFAULT_LOOK;
   let disposed = false;
+  // цельное гибкое тело (женское или мужское) — подменяет капсулы, когда загрузится; при смене типа — подмена на лету
+  let shownKind: BodyKind | null = null;
+  let wantKind: BodyKind | null = null;
+  const loadBody = (kind: BodyKind) => {
+    if (wantKind === kind) return;
+    wantKind = kind;
+    loadBodyGeometry(kind)
+      .then((geo) => {
+        if (disposed || wantKind !== kind) return;
+        const next = createBody(geo, bones, rest, muscles);
+        next.setLook(current);
+        next.setFace(face.blink, face.happy);
+        if (body) {
+          body.mesh.removeFromParent();
+          body.dispose();
+        }
+        body = next;
+        shownKind = kind;
+        root.add(body.mesh);
+        for (const m of capsules) m.visible = false;
+      })
+      .catch((e: unknown) => {
+        if (wantKind === kind) wantKind = shownKind;
+        console.warn('yogi body', e);
+      });
+  };
   const setLook = (look: YogiLook, parts: Parts | null) => {
     current = look;
     body?.setLook(look);
+    if (bodyKind(look.body) !== shownKind) loadBody(bodyKind(look.body));
     skin.color.set(colorOf('skin', look.skin));
     top.color.set(colorOf('topColor', look.topColor));
     pants.color.set(colorOf('bottomColor', look.bottomColor));
@@ -217,16 +244,7 @@ diffuseColor.rgb *= 0.8 + 0.28 * smoothstep(-0.9, 0.9, strand);`,
 
   const face = { blink: 0, happy: 0 };
 
-  // цельное гибкое тело — подменяет капсулы, когда загрузится
-  loadBodyGeometry()
-    .then((geo) => {
-      if (disposed) return;
-      body = createBody(geo, bones, rest, muscles);
-      body.setLook(current);
-      root.add(body.mesh);
-      for (const m of capsules) m.visible = false;
-    })
-    .catch((e: unknown) => console.warn('yogi body', e));
+  loadBody(bodyKind(current.body));
 
   return {
     root,

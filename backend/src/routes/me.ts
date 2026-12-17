@@ -34,6 +34,8 @@ const YogiLookBody = z.object({
   eyes: LookId.optional(),
   brows: LookId.optional(),
   mouth: LookId.optional(),
+  body: LookId.optional(),
+  facial: LookId.optional(),
 });
 
 export const meRoutes: FastifyPluginAsync = async (app) => {
