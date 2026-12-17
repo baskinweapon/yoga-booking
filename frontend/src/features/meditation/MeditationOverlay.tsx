@@ -78,9 +78,12 @@ export function MeditationOverlay({
     stage.setAuto(false);
     stage.setFocus(FOCUS);
     stage.pinAzimuth(0);
+    // во время перехода йог неподвижен — иначе частицы и живая модель разойдутся
+    stage.setBreath(() => 0.5, 1);
     stage.setPose("sukhasana", true, true);
     stage.settleCamera();
     const withYogi = stage.capture(true);
+    const silhouette = stage.captureMask();
     const withoutYogi = stage.capture(false);
     let cancel = () => {};
     if (reduced) {
@@ -97,6 +100,7 @@ export function MeditationOverlay({
         fromColor: run.fromColor,
         withYogi,
         withoutYogi,
+        silhouette,
         origin: run.origin,
         onBackground: () => setStageOn(true),
         onYogi: () => stage.setRigVisible(true),
@@ -130,14 +134,12 @@ export function MeditationOverlay({
     breathStart.current = sound.time + 1.2;
     if (run.settings.breathSound)
       sound.startBreath(run.settings.breath, breathStart.current);
-    stage.setBreath(
-      () =>
-        breathAt(
-          Math.max(0, sound.time - breathStart.current),
-          run.settings.breath,
-        ).value,
-      1.9,
-    );
+    // из неподвижного положения плавно входим в ритм к первому вдоху
+    stage.setBreath(() => {
+      const t = sound.time - breathStart.current;
+      if (t < 0) return 0.5 * Math.min(1, -t / 1.2);
+      return breathAt(t, run.settings.breath).value;
+    }, 1.9);
   }
 
   // экран не гаснет
@@ -245,7 +247,7 @@ export function MeditationOverlay({
       <div
         ref={stageBox}
         className="pointer-events-none absolute inset-0"
-        style={{ opacity: stageOn ? 1 : 0, transition: "opacity 1.3s ease" }}
+        style={{ opacity: stageOn ? 1 : 0, transition: "opacity 1.1s ease" }}
       />
       {/* мягкое затемнение сверху и снизу — под текст */}
       <div

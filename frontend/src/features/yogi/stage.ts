@@ -174,8 +174,46 @@ export class YogiStage {
     this.placeCamera();
   }
 
+  /** Силуэт йога: кадр только с ним на прозрачном фоне (без неба, пляжа и тени) — альфа = маска */
+  captureMask(): HTMLCanvasElement {
+    this.apply(); // поза и дыхание — ровно как в следующем кадре
+    const root = this.rig?.root;
+    const hidden: Object3D[] = [];
+    for (const o of this.scene.children) {
+      if (o === root || !o.visible || (o as Object3D & { isLight?: boolean }).isLight) continue;
+      o.visible = false;
+      hidden.push(o);
+    }
+    const bg = this.scene.background;
+    const fog = this.scene.fog;
+    this.scene.background = null;
+    this.scene.fog = null;
+    const clearAlpha = this.renderer.getClearAlpha();
+    this.renderer.setClearAlpha(0);
+    const was = root?.visible ?? true;
+    if (root) root.visible = true;
+    this.renderer.render(this.scene, this.camera);
+    const c = this.copyCanvas();
+    if (root) root.visible = was;
+    this.renderer.setClearAlpha(clearAlpha);
+    this.scene.background = bg;
+    this.scene.fog = fog;
+    hidden.forEach((o) => (o.visible = true));
+    return c;
+  }
+
+  private copyCanvas() {
+    const src = this.renderer.domElement;
+    const c = document.createElement('canvas');
+    c.width = src.width;
+    c.height = src.height;
+    c.getContext('2d')!.drawImage(src, 0, 0);
+    return c;
+  }
+
   /** Отрисовать кадр сейчас и скопировать в 2D-холст (для эффекта перехода). withRig=false — сцена без йога */
   capture(withRig = true): HTMLCanvasElement {
+    this.apply();
     const root = this.rig?.root;
     const was = root?.visible ?? true;
     if (root) root.visible = withRig;

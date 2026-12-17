@@ -22,11 +22,17 @@ import {
 
 /** Секунды от начала: сцена (без йога) проявляется, йог появляется, частицы гаснут, конец */
 export const TIMELINE = {
-  bgIn: 2.5,
-  bgDur: 1.3,
-  yogi: 4.35,
-  fadeDur: 0.7,
-  end: 5.15,
+  /** сцена без йога начинает проявляться (CSS-переход 1.1 с), фоновая пыль тает */
+  bgIn: 2.3,
+  /** точный кадр йога проявляется поверх севших частиц */
+  imageIn: 3.9,
+  imageDur: 0.45,
+  /** частицы йога гаснут под кадром */
+  fadeAt: 4.15,
+  fadeDur: 0.4,
+  /** под кадром включается живой 3D-йог (те же пиксели), кадр убираем */
+  yogi: 4.6,
+  end: 4.75,
 };
 
 /** Снимок видимой части страницы в css-пикселях. Холсты WebGL подменяются их кадром. */
@@ -85,6 +91,8 @@ uniform float uDpr;
 uniform float uCell;
 uniform vec2 uCenter;
 uniform float uFade;
+uniform float uBgFade;
+uniform float uLand;
 varying vec3 vCol;
 varying float vAlpha;
 varying float vSquare;
@@ -96,7 +104,9 @@ void main() {
   float t = uT - aRnd.z;
   float lift = clamp(t / 1.5, 0.0, 1.0);
   float L = lift * lift * (3.0 - 2.0 * lift);
-  float conv = ease(clamp((uT - 2.35 - aRnd.x * 0.85 - (1.0 - aRnd.w) * 0.2) / 1.3, 0.0, 1.0));
+  bool isYogi = aRnd.w > 0.5;
+  // к йогу летят только его частицы, и садятся к 3.9 с
+  float conv = isYogi ? ease(clamp((uT - 2.25 - aRnd.x * 0.55) / 1.1, 0.0, 1.0)) : 0.0;
 
   // вихрь: наклонённый диск вокруг центра, скорость растёт
   vec2 rel = aStart - uCenter;
@@ -106,6 +116,8 @@ void main() {
   float ang = a0 + max(t, 0.0) * L * (1.1 + aRnd.x * 0.9);
   float r = mix(r0, ringR, L);
   float depth = sin(ang);
+  // фоновая пыль, тая, расходится наружу и не пересекает йога
+  r *= 1.0 + (isYogi ? 0.0 : 0.9 * uBgFade);
   vec2 swirl = uCenter + vec2(cos(ang) * r, depth * r * mix(1.0, 0.45, L));
   swirl.y += (aRnd.x - 0.5) * 90.0 * L * (1.0 - conv);
   swirl.y -= L * (1.0 - conv) * 40.0 * (aRnd.y - 0.3);
@@ -113,21 +125,24 @@ void main() {
 
   vec2 p = mix(swirl, aEnd, conv);
 
-  float mid = L * (1.0 - conv);
+  float land = 1.0 - conv;
+  float mid = L * land * land;
   vGlow = mid;
-  vCol = mix(aColA, aColB, clamp(L * 0.35 + conv, 0.0, 1.0));
+  // к посадке — уже точный цвет пикселя йога
+  vCol = mix(aColA, aColB, smoothstep(0.0, 0.85, L * 0.3 + conv));
   // в вихре — тёплые цвета студии: шалфей, золото, лаванда
   vec3 pal = aRnd.y < 0.4 ? vec3(0.56, 0.76, 0.62) : aRnd.y < 0.75 ? vec3(0.96, 0.78, 0.45) : vec3(0.74, 0.66, 0.92);
   vCol = mix(vCol, pal, 0.6 * mid);
   vCol += vec3(1.0, 0.9, 0.7) * 0.12 * mid * (0.5 + 0.5 * depth);
-  vSquare = 1.0 - smoothstep(0.0, 0.12, lift);
+  // в начале — квадраты (как пиксели снимка), при посадке снова квадраты: силуэт без щелей
+  vSquare = max(1.0 - smoothstep(0.0, 0.12, lift), isYogi ? smoothstep(0.75, 1.0, conv) : 0.0);
 
   float s0 = uCell * 1.2;
   float sMid = (1.6 + 2.2 * aRnd.x) * (1.0 + 0.45 * depth);
-  float sEnd = aRnd.w > 0.5 ? 2.3 : 1.6;
+  float sEnd = uLand;
   float size = mix(mix(s0, sMid, smoothstep(0.0, 0.4, lift)), sEnd, conv);
 
-  vAlpha = aRnd.w > 0.5 ? 1.0 - uFade : 1.0 - smoothstep(0.35, 1.0, conv);
+  vAlpha = isYogi ? 1.0 - uFade : 1.0 - smoothstep(0.0, 1.0, uBgFade + aRnd.y * 0.25 * uBgFade);
   gl_Position = vec4(p.x / uRes.x * 2.0 - 1.0, 1.0 - p.y / uRes.y * 2.0, 0.0, 1.0);
   gl_PointSize = size * uDpr;
 }`;
@@ -172,9 +187,10 @@ export interface DissolveOptions {
   /** Снимок экрана (css-пиксели); null — начать с цвета фона */
   from: HTMLCanvasElement | null;
   fromColor: string;
-  /** Кадры сцены медитации: с йогом и без */
+  /** Кадры сцены медитации: с йогом, без него и силуэт йога (альфа) */
   withYogi: HTMLCanvasElement;
   withoutYogi: HTMLCanvasElement;
+  silhouette: HTMLCanvasElement;
   /** Откуда начинает рассыпаться (точка нажатия) */
   origin: { x: number; y: number };
   onBackground: () => void;
@@ -197,22 +213,20 @@ export function runDissolve(o: DissolveOptions): () => void {
   const base = parseColor(o.fromColor);
   // куда
   const A = pixels(o.withYogi, W, H);
-  const B = pixels(o.withoutYogi, W, H);
+  const S = pixels(o.silhouette, W, H);
   const yogi: number[] = [];
-  const bg: number[] = [];
-  for (let i = 0, p = 0; i < W * H; i++, p += 4) {
-    const diff =
-      Math.abs(A[p]! - B[p]!) +
-      Math.abs(A[p + 1]! - B[p + 1]!) +
-      Math.abs(A[p + 2]! - B[p + 2]!);
-    (diff > 48 ? yogi : bg).push(i);
-  }
-  // перемешать порядок, чтобы йог собирался из частиц со всего экрана
-  for (let i = yogi.length - 1; i > 0; i--) {
-    const j = (Math.random() * (i + 1)) | 0;
-    [yogi[i], yogi[j]] = [yogi[j]!, yogi[i]!];
-  }
+  for (let i = 0; i < W * H; i++) if (S[i * 4 + 3]! > 200) yogi.push(i);
   const nYogi = Math.min(yogi.length, Math.round(N * 0.6));
+  // цели — равномерно по силуэту (через одинаковый шаг), без сгустков и дыр
+  const targets: number[] = [];
+  for (let i = 0; i < nYogi; i++) targets.push(yogi[Math.floor((i * yogi.length) / nYogi)]!);
+  // перемешать, чтобы йог собирался из частиц со всего экрана
+  for (let i = targets.length - 1; i > 0; i--) {
+    const j = (Math.random() * (i + 1)) | 0;
+    [targets[i], targets[j]] = [targets[j]!, targets[i]!];
+  }
+  // размер точки, чтобы севшие частицы закрывали силуэт сплошь
+  const landSize = Math.max(2.2, Math.sqrt(yogi.length / Math.max(1, nYogi)) * 1.9);
 
   const aStart = new Float32Array(N * 2);
   const aEnd = new Float32Array(N * 2);
@@ -239,17 +253,16 @@ export function runDissolve(o: DissolveOptions): () => void {
     aColA[k * 3 + 1] = (src ? src[sp + 1]! : base[1]) / 255;
     aColA[k * 3 + 2] = (src ? src[sp + 2]! : base[2]) / 255;
     const isYogi = k < nYogi;
-    const ti = isYogi
-      ? yogi[k]!
-      : bg.length
-        ? bg[(Math.random() * bg.length) | 0]!
-        : 0;
-    aEnd[k * 2] = (ti % W) + 0.5;
-    aEnd[k * 2 + 1] = Math.floor(ti / W) + 0.5;
-    const T = isYogi ? A : B;
-    aColB[k * 3] = T[ti * 4]! / 255;
-    aColB[k * 3 + 1] = T[ti * 4 + 1]! / 255;
-    aColB[k * 3 + 2] = T[ti * 4 + 2]! / 255;
+    if (isYogi) {
+      const ti = targets[k]!;
+      aEnd[k * 2] = (ti % W) + 0.5;
+      aEnd[k * 2 + 1] = Math.floor(ti / W) + 0.5;
+      aColB[k * 3] = A[ti * 4]! / 255;
+      aColB[k * 3 + 1] = A[ti * 4 + 1]! / 255;
+      aColB[k * 3 + 2] = A[ti * 4 + 2]! / 255;
+    } else {
+      aColB.set(aColA.subarray(k * 3, k * 3 + 3), k * 3);
+    }
     aRnd[k * 4] = Math.random();
     aRnd[k * 4 + 1] = Math.random();
     aRnd[k * 4 + 2] =
@@ -275,6 +288,18 @@ export function runDissolve(o: DissolveOptions): () => void {
     height: "100%",
     pointerEvents: "none",
   });
+  // точный кадр йога (с тенью): там, где кадры с йогом и без отличаются, мягкий край
+  const handoff = handoffImage(o.withYogi, o.withoutYogi);
+  Object.assign(handoff.style, {
+    position: "absolute",
+    inset: "0",
+    width: "100%",
+    height: "100%",
+    pointerEvents: "none",
+    opacity: "0",
+    transition: `opacity ${TIMELINE.imageDur}s ease`,
+  });
+  o.host.appendChild(handoff);
   o.host.appendChild(renderer.domElement);
 
   const geo = new BufferGeometry();
@@ -291,6 +316,8 @@ export function runDissolve(o: DissolveOptions): () => void {
     uCell: { value: cell },
     uCenter: { value: [W / 2, H * 0.47] },
     uFade: { value: 0 },
+    uBgFade: { value: 0 },
+    uLand: { value: landSize },
   };
   const mat = new ShaderMaterial({
     uniforms,
@@ -322,6 +349,7 @@ export function runDissolve(o: DissolveOptions): () => void {
   let raf = 0;
   let t0 = 0;
   let bgShown = false;
+  let imageShown = false;
   let yogiShown = false;
   let done = false;
   const finish = () => {
@@ -334,16 +362,23 @@ export function runDissolve(o: DissolveOptions): () => void {
     renderer.dispose();
     renderer.forceContextLoss();
     renderer.domElement.remove();
+    // живой йог уже отрисован под кадром — убрать кадр через пару кадров
+    setTimeout(() => handoff.remove(), 120);
   };
   const frame = (now: number) => {
     if (done) return;
     if (!t0) t0 = now;
-    const t = (now - t0) / 1000;
+    // отладка: window.__dissolveSpeed = 0.25 — замедлить переход
+    const speed = import.meta.env.DEV ? ((window as { __dissolveSpeed?: number }).__dissolveSpeed ?? 1) : 1;
+    const t = ((now - t0) / 1000) * speed;
     uniforms.uT.value = t;
-    uniforms.uFade.value = Math.min(
-      1,
-      Math.max(0, (t - TIMELINE.yogi) / TIMELINE.fadeDur),
-    );
+    const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+    uniforms.uFade.value = clamp01((t - TIMELINE.fadeAt) / TIMELINE.fadeDur);
+    uniforms.uBgFade.value = clamp01((t - TIMELINE.bgIn) / 1.0);
+    if (!imageShown && t >= TIMELINE.imageIn) {
+      imageShown = true;
+      handoff.style.opacity = "1";
+    }
     if (!bgShown && t >= TIMELINE.bgIn) {
       bgShown = true;
       o.onBackground();
@@ -363,6 +398,27 @@ export function runDissolve(o: DissolveOptions): () => void {
   renderer.render(scene, cam); // первый кадр — сразу, совпадает со снимком
   raf = requestAnimationFrame(frame);
   return finish;
+}
+
+/** Кадр с йогом, оставленный только там, где он отличается от кадра без йога (сам йог и его тень) */
+function handoffImage(withYogi: HTMLCanvasElement, without: HTMLCanvasElement) {
+  const w = withYogi.width;
+  const h = withYogi.height;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const g = c.getContext("2d", { willReadFrequently: true })!;
+  g.drawImage(without, 0, 0);
+  const b = g.getImageData(0, 0, w, h).data;
+  g.drawImage(withYogi, 0, 0);
+  const img = g.getImageData(0, 0, w, h);
+  const a = img.data;
+  for (let p = 0; p < a.length; p += 4) {
+    const d = Math.abs(a[p]! - b[p]!) + Math.abs(a[p + 1]! - b[p + 1]!) + Math.abs(a[p + 2]! - b[p + 2]!);
+    a[p + 3] = Math.min(255, Math.max(0, (d - 4) * 16));
+  }
+  g.putImageData(img, 0, 0);
+  return c;
 }
 
 function parseColor(css: string): [number, number, number] {
