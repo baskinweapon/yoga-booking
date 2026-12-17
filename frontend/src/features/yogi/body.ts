@@ -252,6 +252,16 @@ const DQ_VERTEX = /* glsl */ `
 #endif
 `;
 
+/** Суставы со складками: [кость сустава, следующая кость] */
+const FOLDS: [BoneName, BoneName][] = [
+  ['leftLowerArm', 'leftHand'],
+  ['rightLowerArm', 'rightHand'],
+  ['leftLowerLeg', 'leftFoot'],
+  ['rightLowerLeg', 'rightFoot'],
+  ['leftUpperLeg', 'leftLowerLeg'],
+  ['rightUpperLeg', 'rightLowerLeg'],
+];
+
 export function createBody(
   src: BufferGeometry,
   bones: Map<BoneName, Bone>,
@@ -282,6 +292,10 @@ export function createBody(
     uBrow: { value: new Color() },
     uFace: { value: new Vector3() },
     uFacial: { value: 0 },
+    // складки на сгибах: сустав (T-поза), ось нижнего сегмента, куда и насколько согнут
+    uJ: { value: FOLDS.map(([j]) => rest.get(j)!.clone()) },
+    uAx: { value: FOLDS.map(([j, c]) => rest.get(c)!.clone().sub(rest.get(j)!).normalize()) },
+    uIn: { value: FOLDS.map(() => new Vector3()) },
   };
   const mat = new MeshStandardMaterial({ roughness: 0.7, metalness: 0 });
   mat.onBeforeCompile = (sh) => {
@@ -323,6 +337,10 @@ uniform float uHappy;
 uniform vec3 uBrow;
 uniform vec3 uFace;
 uniform float uFacial;
+uniform vec3 uJ[6];
+uniform vec3 uAx[6];
+uniform vec3 uIn[6];
+float line(float v, float at, float w) { float a = fwidth(v) * 0.8 + 1e-5; return 1.0 - smoothstep(w - a, w + a, abs(v - at)); }
 float edge(float v, float at) { float w = fwidth(v) * 0.8 + 1e-4; return smoothstep(at - w, at + w, v); }`,
       )
       .replace(
@@ -336,6 +354,76 @@ float topM = edge(y, uTopLow) * (1.0 - edge(y, neck)) * (1.0 - edge(ax, uSleeve)
 // низ: от пояса до uPantsLow (руки в T-позе выше пояса)
 float botM = (1.0 - edge(y, 0.995)) * edge(y, uPantsLow);
 vec3 cloth = mix(mix(uSkin, uBottom, botM), uTop, topM);
+// ---- детали одежды: кромки, швы, строчка, трикотаж, складки ----
+{
+  float ang = atan(vBind.z, vBind.x);
+  float dash = step(0.45, fract(ang * 36.0 + y * 0.0));
+  float dashV = step(0.45, fract(y * 260.0));
+  float dashA = step(0.45, fract(ax * 260.0));
+  float dk = 0.0;   // затемнение (кромка, шов)
+  float st = 0.0;   // строчка — чуть светлее ткани
+  // верх: подгибка снизу, окантовка горловины и рукава/проймы
+  if (topM > 0.01) {
+    float hem = edge(y, uTopLow) * (1.0 - edge(y, uTopLow + 0.016));
+    dk += hem * 0.06;
+    st += line(y, uTopLow + 0.011, 0.0007) * step(0.45, fract(ang * 40.0));
+    float nb = edge(y, neck - 0.011);
+    dk += nb * 0.1;
+    st += line(y, neck - 0.008, 0.0006) * step(0.45, fract(vBind.x * 260.0));
+    if (ax > 0.1 && y > 1.22) {
+      float cuff = edge(ax, uSleeve - 0.013);
+      dk += cuff * 0.08;
+      st += line(ax, uSleeve - 0.009, 0.0007) * step(0.45, fract(atan(vBind.z, y - 1.345) * 9.0));
+      // шов снизу рукава
+      dk += line(vBind.z, 0.0, 0.0011) * step(y, 1.345) * 0.16;
+    }
+    // боковые швы
+    if (ax > 0.07 && ax < 0.2 && y < 1.29) {
+      dk += line(vBind.z, -0.004, 0.0012) * 0.16;
+      st += line(vBind.z, -0.0075, 0.0006) * dashV;
+    }
+  }
+  // низ: широкая резинка на поясе, подгибка штанины, швы по ноге
+  if (botM > 0.01) {
+    float wb = edge(y, 0.948) * botM;
+    dk += wb * 0.07;
+    dk += line(y, 0.948, 0.0012) * 0.18;
+    st += (line(y, 0.953, 0.0006) + line(y, 0.988, 0.0006)) * dash;
+    float cuff = (1.0 - edge(y, uPantsLow + 0.014)) * botM;
+    dk += cuff * 0.07;
+    st += line(y, uPantsLow + 0.01, 0.0007) * step(0.45, fract(atan(vBind.z, vBind.x - sign(vBind.x) * 0.085) * 6.0));
+    if (y < 0.93) {
+      dk += line(vBind.z, 0.0, 0.0012) * 0.15;
+      st += line(vBind.z, 0.0035, 0.0006) * dashV;
+    }
+  }
+  float clothHere = max(topM, botM);
+  // трикотаж: мелкая петля, гаснет вдали (без муара)
+  float kp = y * 1500.0;
+  float kq = (vBind.x + vBind.z) * 1500.0;
+  float kfade = 1.0 - smoothstep(0.12, 0.5, max(fwidth(kp), fwidth(kq)));
+  float knit = sin(kp) * sin(kq) * 0.022 * kfade;
+  // складки там, где сустав согнут: гармошка на внутренней стороне сгиба
+  float crease = 0.0;
+  for (int i = 0; i < 6; i++) {
+    float amt = length(uIn[i]);
+    if (amt < 0.08) continue;
+    vec3 r = vBind - uJ[i];
+    float d = dot(r, uAx[i]);
+    vec3 pp = r - uAx[i] * d;
+    float pl = length(pp);
+    if (abs(d) > 0.07 || pl > 0.1) continue;
+    float side = dot(pp / max(pl, 1e-4), uIn[i] / amt);
+    float inner = smoothstep(-0.2, 0.7, side);
+    float win = 1.0 - smoothstep(0.012, 0.06, abs(d));
+    float wave = 0.5 + 0.5 * sin(d * 230.0 + side * 2.5 + float(i));
+    crease = max(crease, amt * inner * win * pow(wave, 2.0));
+  }
+  cloth *= 1.0 - clamp(dk, 0.0, 0.3) * clothHere;
+  cloth = mix(cloth, cloth * 1.18 + 0.035, clamp(st, 0.0, 1.0) * 0.55 * clothHere);
+  cloth *= 1.0 + knit * clothHere;
+  cloth *= 1.0 - 0.4 * crease * clothHere;
+}
 // борода, усы, щетина — цветом волос; 1 щетина, 2 усы, 3 борода
 if (uFacial > 0.5 && vBind.z > -0.02 && y > 1.43 && y < 1.6) {
   vec2 f = vec2(vBind.x, y - 1.56);
@@ -488,12 +576,21 @@ if (uMOn > 0.001) {
 roughnessFactor = mix(0.55, 0.82, clothM);`,
       )
       .replace(
+        '#include <lights_fragment_begin>',
+        `// ткань: мягкий бархатистый отлив по краю силуэта
+{
+  float fr = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0);
+  totalEmissiveRadiance += diffuseColor.rgb * fr * 0.16 * max(topM, botM);
+}
+#include <lights_fragment_begin>`,
+      )
+      .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
 totalEmissiveRadiance += vec3(0.85, 0.08, 0.06) * heat * uMOn * (0.28 + 0.2 * flow);`,
       );
   };
-  mat.customProgramCacheKey = () => `yogi-body-v6-${NM}`;
+  mat.customProgramCacheKey = () => `yogi-body-v7-${NM}`;
 
   const mesh = new SkinnedMesh(geo, mat);
   mesh.name = 'body';
@@ -514,6 +611,18 @@ totalEmissiveRadiance += vec3(0.85, 0.08, 0.06) * heat * uMOn * (0.28 + 0.2 * fl
     return new Matrix4().makeTranslation(-r.x, -r.y, -r.z);
   });
   mesh.bind(new Skeleton(list, inverses), new Matrix4());
+  // каждый кадр: насколько согнуты локти, колени, бёдра — и в какую сторону (для складок ткани)
+  const qv = new Vector3();
+  mesh.onBeforeRender = () => {
+    FOLDS.forEach(([j], i) => {
+      const bone = bones.get(j);
+      const out = u.uIn.value[i]!;
+      if (!bone) return void out.set(0, 0, 0);
+      const ax = u.uAx.value[i]!;
+      qv.copy(ax).applyQuaternion(bone.quaternion);
+      out.copy(qv).addScaledVector(ax, -qv.dot(ax));
+    });
+  };
 
   return {
     mesh,
