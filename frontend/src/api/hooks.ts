@@ -15,6 +15,8 @@ import type {
   LocationDto,
   LocationInput,
   MeDto,
+  MeditationFinishDto,
+  MeditationStartDto,
   MyBookingDto,
   SaveClassResult,
   StyleDto,
@@ -75,6 +77,18 @@ export function useSaveYogiLook() {
   return useMutation({
     mutationFn: (look: YogiLook) => api<YogiLook>('PATCH', '/me/yogi', look),
     onSuccess: (yogiLook) => qc.setQueryData<MeDto>(qk.me, (me) => (me ? { ...me, yogiLook } : me)),
+  });
+}
+
+/** Медитация с йогом: старт на сервере (время отсчитывает сервер), конец — засчитать практику */
+export const startMeditation = (track: string, plannedSec: number) =>
+  api<MeditationStartDto>('POST', '/me/meditations', { track, plannedSec });
+
+export function useFinishMeditation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api<MeditationFinishDto>('POST', `/me/meditations/${id}/finish`),
+    onSuccess: ({ stats }) => qc.setQueryData<MeDto>(qk.me, (me) => (me ? { ...me, stats } : me)),
   });
 }
 

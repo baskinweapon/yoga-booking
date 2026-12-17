@@ -127,9 +127,66 @@ export class YogiStage {
     this.start();
   }
 
-  /** Отладка: зафиксировать поворот камеры (как свайп), рад; null — вернуть покачивание */
+  /** Зафиксировать поворот камеры, рад; null — вернуть покачивание */
   debugAzimuth(az: number | null) {
     this.pinnedAz = az;
+  }
+  get canvas() {
+    return this.renderer.domElement;
+  }
+
+  pinAzimuth(az: number | null) {
+    this.pinnedAz = az;
+  }
+
+  /* ---------------- медитация ---------------- */
+
+  /** Перенести холст в другой контейнер (полноэкранная медитация и обратно) */
+  attachTo(container: HTMLElement) {
+    if (container === this.container) return;
+    this.ro.unobserve(this.container);
+    this.io.unobserve(this.container);
+    this.container = container;
+    container.appendChild(this.renderer.domElement);
+    this.ro.observe(container);
+    this.io.observe(container);
+    this.resize();
+    this.start();
+  }
+
+  private breathDriver: (() => number) | null = null;
+  private breathAmp = 1;
+  /** Дыхание извне (медитация): функция 0 — выдохнул, 1 — вдохнул; amp — сила движения. null — своё спокойное дыхание */
+  setBreath(driver: (() => number) | null, amp = 1) {
+    this.breathDriver = driver;
+    this.breathAmp = amp;
+  }
+
+  setRigVisible(v: boolean) {
+    if (this.rig) this.rig.root.visible = v;
+  }
+
+  /** Камера сразу в конечное положение (без плавного подлёта) */
+  settleCamera() {
+    this.targetY = this.wantY();
+    this.zoom = this.wantZoom();
+    if (this.pinnedAz !== null) this.azimuth = this.pinnedAz;
+    this.placeCamera();
+  }
+
+  /** Отрисовать кадр сейчас и скопировать в 2D-холст (для эффекта перехода). withRig=false — сцена без йога */
+  capture(withRig = true): HTMLCanvasElement {
+    const root = this.rig?.root;
+    const was = root?.visible ?? true;
+    if (root) root.visible = withRig;
+    this.renderer.render(this.scene, this.camera);
+    if (root) root.visible = was;
+    const src = this.renderer.domElement;
+    const c = document.createElement('canvas');
+    c.width = src.width;
+    c.height = src.height;
+    c.getContext('2d')!.drawImage(src, 0, 0);
+    return c;
   }
   private pinnedAz: number | null = null;
 
@@ -209,7 +266,7 @@ export class YogiStage {
   }
 
   /** manual — выбрано пользователем: автосмена встаёт на паузу на 20 с */
-  setPose(id: string, manual = false) {
+  setPose(id: string, manual = false, instant = false) {
     if (manual) this.autoResumeAt = this.time + 20;
     if (id === this.pose.id && this.tPose >= 1) return;
     this.pose = poseById(id);
@@ -217,6 +274,13 @@ export class YogiStage {
     this.hipsFrom.copy(this.rig?.bone('hips')?.position ?? this.hipsRest);
     this.computeTargets(this.pose);
     this.tPose = 0;
+    if (instant) {
+      for (const b of BONES) this.base.set(b, this.to.get(b)!.clone());
+      this.hipsFrom.copy(this.hipsTo);
+      this.tPose = 1;
+      this.eyes = this.pose.eyesClosed ? 1 : 0;
+      this.apply();
+    }
     this.holdLeft = HOLD_S;
     this.events.onPose?.(id);
   }
@@ -255,12 +319,18 @@ export class YogiStage {
       if (node) node.quaternion.copy(base);
     }
     // дыхание: грудь чуть раскрывается, плечи поднимаются
-    const breath = Math.sin((this.time / 5.2) * Math.PI * 2);
+    const breath = this.breathDriver ? this.breathDriver() * 2 - 1 : Math.sin((this.time / 5.2) * Math.PI * 2);
+    const amp = this.breathDriver ? this.breathAmp : 1;
     const sign = rig.mirrored ? -1 : 1;
     const chest = rig.bone('upperChest') ?? rig.bone('chest');
-    if (chest) chest.quaternion.multiply(this.breathQ.setFromEuler(this.tmpE.set(-0.025 * breath * sign, 0, 0)));
+    if (chest) chest.quaternion.multiply(this.breathQ.setFromEuler(this.tmpE.set(-0.025 * amp * breath * sign, 0, 0)));
     for (const [s, k] of [['leftShoulder', 1], ['rightShoulder', -1]] as const) {
-      rig.bone(s)?.quaternion.multiply(this.breathQ.setFromEuler(this.tmpE.set(0, 0, 0.03 * breath * k * sign)));
+      rig.bone(s)?.quaternion.multiply(this.breathQ.setFromEuler(this.tmpE.set(0, 0, 0.03 * amp * breath * k * sign)));
+    }
+    if (this.breathDriver) {
+      // на вдохе спина чуть вытягивается, голова приподнимается
+      rig.bone('spine')?.quaternion.multiply(this.breathQ.setFromEuler(this.tmpE.set(-0.012 * amp * breath * sign, 0, 0)));
+      rig.bone('head')?.quaternion.multiply(this.breathQ.setFromEuler(this.tmpE.set(-0.02 * amp * breath * sign, 0, 0)));
     }
     const hips = rig.bone('hips');
     if (hips) {
@@ -333,14 +403,20 @@ export class YogiStage {
     this.azimuth = this.pinnedAz ?? Math.sin(this.time * 0.18) * 0.22 + this.userAz;
     // кадр под позу: сидя — ниже и ближе
     const k = Math.min(1, dt * 1.6);
-    const wantY = this.focus ? this.focus.y * this.rigHeight : this.pose.frame ? this.pose.frame.y * this.rigHeight : this.baseTargetY;
-    this.targetY += (wantY - this.targetY) * k;
-    this.zoom += ((this.focus?.zoom ?? this.pose.frame?.zoom ?? 1) - this.zoom) * k;
+    this.targetY += (this.wantY() - this.targetY) * k;
+    this.zoom += (this.wantZoom() - this.zoom) * k;
     this.placeCamera();
 
     this.renderer.render(this.scene, this.camera);
     if (this.visible && !document.hidden) this.raf = requestAnimationFrame(this.tick);
   };
+
+  private wantY() {
+    return this.focus ? this.focus.y * this.rigHeight : this.pose.frame ? this.pose.frame.y * this.rigHeight : this.baseTargetY;
+  }
+  private wantZoom() {
+    return this.focus?.zoom ?? this.pose.frame?.zoom ?? 1;
+  }
 
   private start() {
     cancelAnimationFrame(this.raf);

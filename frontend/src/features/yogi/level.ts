@@ -12,6 +12,9 @@ export const REWARDS: { level: number; key: RewardKey; icon: string }[] = [
   { level: 6, key: 'rew_gold', icon: '✨' },
 ];
 
+/** Практики для уровня: посещённые занятия + дни с законченной медитацией */
+export const practicesOf = (s: { attended: number; meditationDays?: number }) => s.attended + (s.meditationDays ?? 0);
+
 /** Порог уровня L: 0, 1, 3, 6, 10, 15… практик */
 export const practicesFor = (level: number) => ((level - 1) * level) / 2;
 

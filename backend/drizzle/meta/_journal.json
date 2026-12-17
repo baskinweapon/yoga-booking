@@ -78,6 +78,13 @@
       "when": 1797504562133,
       "tag": "0010_yogi_look",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797505660931,
+      "tag": "0011_meditations",
+      "breakpoints": true
     }
   ]
 }

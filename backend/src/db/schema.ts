@@ -341,3 +341,26 @@ export type UserRole = (typeof USER_ROLES)[number];
 export type NewAsana = typeof asanas.$inferInsert;
 
 export type Membership = typeof memberships.$inferSelect;
+
+/* ------------------------------------------------------------------ */
+/* Медитации с йогом                                                   */
+/* ------------------------------------------------------------------ */
+/** Сессия медитации: начинается в приложении, засчитывается, если досидели до конца. */
+export const meditations = sqliteTable(
+  'meditations',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Музыка (id из каталога приложения) */
+    track: text('track').notNull(),
+    plannedSec: integer('planned_sec').notNull(),
+    startedAt: integer('started_at', { mode: 'timestamp_ms' }).notNull(),
+    finishedAt: integer('finished_at', { mode: 'timestamp_ms' }),
+    /** День студии (YYYY-MM-DD) окончания — в практику идёт одна медитация в день */
+    day: text('day'),
+  },
+  (t) => [index('meditations_user_day_idx').on(t.userId, t.day)],
+);
+export type Meditation = typeof meditations.$inferSelect;

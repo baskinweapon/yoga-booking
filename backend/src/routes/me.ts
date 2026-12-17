@@ -1,4 +1,4 @@
-import type { ClassDto, MeDto, MembershipDto, MyBookingDto, YogiLook } from '@yoga/shared';
+import type { ClassDto, MeDto, MeditationFinishDto, MembershipDto, MyBookingDto, YogiLook } from '@yoga/shared';
 import { myMemberships } from '../services/memberships.js';
 import type { FastifyPluginAsync } from 'fastify';
 import { config } from '../config.js';
@@ -9,6 +9,12 @@ import { myWaitlistClassIds } from '../services/waitlist.js';
 import { LANGS } from '../db/schema.js';
 import { z } from 'zod';
 import { setUiLang, setYogiLook, userLang } from '../services/users.js';
+import { finishMeditation, meditationStats, startMeditation } from '../services/meditations.js';
+
+const MeditationBody = z.object({
+  track: z.string().regex(/^[a-z0-9-]{1,24}$/),
+  plannedSec: z.number().int(),
+});
 
 const SettingsBody = z.object({ lang: z.enum(LANGS) });
 
@@ -49,7 +55,7 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
         lateCancelMin: config.LATE_CANCEL_MINUTES,
       },
       bookings: listMyBookings(u.id),
-      stats: practiceStats(u.id),
+      stats: { ...practiceStats(u.id), ...meditationsDto(u.id) },
       yogiLook: u.yogiLook ?? null,
     };
   });
@@ -66,6 +72,19 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
     const look = YogiLookBody.parse(req.body);
     setYogiLook(req.user.id, look);
     return look;
+  });
+
+  /** Медитация с йогом: старт (время отсчитывает сервер) */
+  app.post('/me/meditations', async (req) => {
+    const { track, plannedSec } = MeditationBody.parse(req.body);
+    return startMeditation(req.user.id, track, plannedSec);
+  });
+
+  /** Конец медитации; counted — пошла в практику (одна в день) */
+  app.post('/me/meditations/:id/finish', async (req): Promise<MeditationFinishDto> => {
+    const { id } = z.object({ id: z.coerce.number().int().positive() }).parse(req.params);
+    const { counted } = finishMeditation(req.user.id, id);
+    return { counted, stats: { ...practiceStats(req.user.id), ...meditationsDto(req.user.id) } };
   });
 
   /** Мои абонементы (действующие, будущие и закончившиеся за месяц) */
@@ -86,3 +105,8 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
     return { canMessage: true };
   });
 };
+
+function meditationsDto(userId: number) {
+  const m = meditationStats(userId);
+  return { meditationDays: m.days, meditationMinutes: m.minutes };
+}

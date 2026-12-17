@@ -145,6 +145,21 @@ export interface PracticeStatsDto {
   attended: number;
   /** Посещено за последние 30 дней */
   attendedLast30: number;
+  /** Дни с законченной медитацией с йогом (идут в практику) */
+  meditationDays: number;
+  /** Минут медитации всего */
+  meditationMinutes: number;
+}
+
+export interface MeditationStartDto {
+  id: number;
+  startedAt: string;
+}
+
+export interface MeditationFinishDto {
+  /** Медитация впервые за день пошла в практику */
+  counted: boolean;
+  stats: PracticeStatsDto;
 }
 
 export interface AttendeeDto {

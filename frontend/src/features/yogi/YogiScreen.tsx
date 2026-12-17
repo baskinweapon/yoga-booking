@@ -7,7 +7,22 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n/core";
 import { haptic } from "../../lib/telegram";
-import { levelFor, REWARDS } from "./level";
+import { levelFor, practicesOf, REWARDS } from "./level";
+import { startMeditation } from "../../api/hooks";
+import { sound } from "../meditation/audio";
+import { snapshotScreen } from "../meditation/dissolve";
+import {
+  MeditationOverlay,
+  type MeditationRun,
+} from "../meditation/MeditationOverlay";
+import { MeditationSheet } from "../meditation/MeditationSheet";
+import { medMsgs } from "../meditation/messages";
+import {
+  loadSettings,
+  musicOn,
+  setMusicOn,
+  type MedSettings,
+} from "../meditation/settings";
 import { LookEditor } from "./LookEditor";
 import { resolveLook } from "./look";
 import { createMannequin } from "./mannequin";
@@ -36,20 +51,79 @@ export default function YogiScreen({ me }: { me: MeDto }) {
   const [loading, setLoading] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [hint, setHint] = useState(true);
-  const lv = levelFor(me.stats.attended);
+  const lv = levelFor(practicesOf(me.stats));
   const savedLook = resolveLook(me.yogiLook, lv.level);
   const [editing, setEditing] = useState(false);
+  const tm = useT(medMsgs);
+  const [medOpen, setMedOpen] = useState(false);
+  const [run, setRun] = useState<MeditationRun | null>(null);
+  const [music, setMusic] = useState(musicOn);
+
+  // фоновая музыка вкладки (океан); во время медитации музыкой управляет она
+  useEffect(() => {
+    if (run || medOpen) return;
+    if (!music) {
+      sound.stopMusic(1.5);
+      return;
+    }
+    sound.play("ocean", 0.45, 3);
+    // браузер даёт звук только после касания
+    const unlock = () => sound.unlock();
+    document.addEventListener("pointerdown", unlock, { once: true });
+    return () => document.removeEventListener("pointerdown", unlock);
+  }, [music, run, medOpen]);
+  useEffect(() => {
+    const onVis = () => {
+      if (run) return;
+      if (document.hidden) sound.pause();
+      else sound.resume();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [run]);
+  useEffect(() => () => sound.stopMusic(1.2), []);
+
+  const toggleMusic = () => {
+    haptic.tap();
+    sound.unlock();
+    setMusicOn(!music);
+    setMusic(!music);
+  };
+
+  const beginMeditation = async (
+    s: MedSettings,
+    origin: { x: number; y: number },
+  ) => {
+    const st = stage.current;
+    if (!st) return;
+    sound.unlock();
+    if (s.track === "silence") sound.stopMusic(1.5);
+    else sound.play(s.track, 1, 2);
+    const sessionId = startMeditation(s.track, s.minutes * 60).then(
+      (r) => r.id,
+      () => null,
+    );
+    const snapshot = await snapshotScreen([
+      { el: st.canvas, frame: st.capture(true) },
+    ]);
+    setMedOpen(false);
+    setRun({
+      settings: s,
+      origin,
+      snapshot,
+      fromColor: pageColor(),
+      sessionId,
+    });
+  };
   const chips = useRef(new Map<string, HTMLButtonElement>());
 
   // активная поза — в видимой части ленты
   useEffect(() => {
-    chips.current
-      .get(poseId)
-      ?.scrollIntoView({
-        behavior: "smooth",
-        inline: "center",
-        block: "nearest",
-      });
+    chips.current.get(poseId)?.scrollIntoView({
+      behavior: "smooth",
+      inline: "center",
+      block: "nearest",
+    });
   }, [poseId]);
 
   useEffect(() => {
@@ -138,7 +212,9 @@ export default function YogiScreen({ me }: { me: MeDto }) {
       {/* сцена */}
       <div
         className={`yogi-sky overflow-hidden rounded-[30px] shadow-soft ring-1 ring-line/50 transition-[height] duration-300 ${
-          editing ? 'sticky top-2 z-20 h-[min(42vh,360px)]' : 'relative h-[min(60vh,500px)]'
+          editing
+            ? "sticky top-2 z-20 h-[min(42vh,360px)]"
+            : "relative h-[min(60vh,500px)]"
         }`}
       >
         {/* солнце */}
@@ -152,6 +228,17 @@ export default function YogiScreen({ me }: { me: MeDto }) {
         />
         <div ref={host} className="absolute inset-0" />
 
+        {!editing && (
+          <button
+            type="button"
+            onClick={toggleMusic}
+            aria-label={music ? tm("musicOn") : tm("musicOff")}
+            aria-pressed={music}
+            className="absolute top-[52px] end-3 z-10 grid size-9 place-items-center rounded-full bg-card/80 text-[15px] text-ink shadow-soft backdrop-blur"
+          >
+            {music ? "🔊" : "🔇"}
+          </button>
+        )}
         <span className="absolute top-3.5 start-3.5 rounded-full bg-card/80 px-3 py-1 text-xs font-extrabold text-ink shadow-soft backdrop-blur">
           {t("level", { n: lv.level })}
         </span>
@@ -163,7 +250,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
               setEditing(true);
               // стоим спокойно и смотрим поближе
               stage.current?.setAuto(false);
-              stage.current?.setPose('tadasana', true);
+              stage.current?.setPose("tadasana", true);
               stage.current?.setFocus(FOCUS.look);
             }}
             className="absolute top-3 end-3 flex items-center gap-1.5 rounded-full bg-ink/85 px-3 py-1.5 text-xs font-bold text-bg shadow-soft backdrop-blur"
@@ -237,6 +324,41 @@ export default function YogiScreen({ me }: { me: MeDto }) {
             stage.current?.setFocus(null);
             stage.current?.setAuto(true);
           }}
+        />
+      )}
+
+      {/* медитация */}
+      {!editing && !error && (
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.97 }}
+          onClick={() => {
+            haptic.tap();
+            sound.unlock();
+            setMedOpen(true);
+          }}
+          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#3d5a4c] via-[#567a66] to-[#a58a5c] px-5 py-3.5 text-[15px] font-extrabold text-white shadow-soft"
+        >
+          <span aria-hidden>🪷</span>
+          {tm("open")}
+        </motion.button>
+      )}
+      <AnimatePresence>
+        {medOpen && (
+          <MeditationSheet
+            initial={loadSettings()}
+            onClose={() => setMedOpen(false)}
+            onStart={beginMeditation}
+          />
+        )}
+      </AnimatePresence>
+      {run && stage.current && host.current && (
+        <MeditationOverlay
+          run={run}
+          stage={stage.current}
+          home={host.current}
+          me={me}
+          onClose={() => setRun(null)}
         />
       )}
 
@@ -359,4 +481,13 @@ export default function YogiScreen({ me }: { me: MeDto }) {
       )}
     </div>
   );
+}
+
+/** Цвет фона страницы (с него начинается переход в медитацию) */
+function pageColor() {
+  for (const el of [document.body, document.documentElement]) {
+    const c = getComputedStyle(el).backgroundColor;
+    if (c && c !== "transparent" && !/rgba\(.*,\s*0\)$/.test(c)) return c;
+  }
+  return "#f5f2eb";
 }

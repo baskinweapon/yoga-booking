@@ -3,14 +3,14 @@ import { motion } from 'motion/react';
 import { useNav } from '../../app/nav';
 import { useT } from '../../i18n/core';
 import { haptic } from '../../lib/telegram';
-import { levelFor } from './level';
+import { levelFor, practicesOf } from './level';
 import { yogiMsgs } from './messages';
 
 /** Превью на главной: уровень и прогресс; открывает вкладку «Мой йог». three.js не грузит. */
 export function YogiPreviewCard({ me }: { me: MeDto }) {
   const t = useT(yogiMsgs);
   const { setTab } = useNav();
-  const lv = levelFor(me.stats.attended);
+  const lv = levelFor(practicesOf(me.stats));
   return (
     <motion.button
       type="button"
