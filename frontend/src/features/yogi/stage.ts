@@ -74,8 +74,15 @@ export class YogiStage {
 
   // камера
   private azimuth = 0;
+  /** Пальцы на сцене (pointerId → x, y) */
+  private pointers = new Map<number, { x: number; y: number }>();
   private drag: { x: number; az: number } | null = null;
+  private pinch: { dist: number; zoom: number } | null = null;
   private userAz = 0;
+  /** Приближение пользователя: <1 — ближе, >1 — дальше */
+  private userZoom = 1;
+  /** Секунд с последнего касания — после паузы камера мягко возвращается к началу */
+  private idle = 99;
   private time = 0;
 
   private env: Environment;
@@ -280,8 +287,14 @@ export class YogiStage {
 
     this.env.update(dt, this.now());
 
-    // камера: покачивание + свайп, возврат к центру
-    if (!this.drag) this.userAz *= 1 - Math.min(1, dt * 0.35);
+    // камера: покачивание + жесты; через 8 с без касаний — мягко к ближайшему «лицом к нам» и обычному масштабу
+    if (this.pointers.size === 0) this.idle += dt;
+    if (this.idle > 8) {
+      const r = Math.min(1, dt * 0.6);
+      const home = Math.round(this.userAz / (Math.PI * 2)) * Math.PI * 2;
+      this.userAz += (home - this.userAz) * r;
+      this.userZoom += (1 - this.userZoom) * r;
+    }
     this.azimuth = this.pinnedAz ?? Math.sin(this.time * 0.18) * 0.22 + this.userAz;
     // кадр под позу: сидя — ниже и ближе
     const k = Math.min(1, dt * 1.6);
@@ -331,35 +344,71 @@ export class YogiStage {
   private placeCamera() {
     const el = 0.1;
     this.camera.position.set(
-      Math.sin(this.azimuth) * Math.cos(el) * this.dist * this.zoom,
-      this.targetY + Math.sin(el) * this.dist * this.zoom,
-      Math.cos(this.azimuth) * Math.cos(el) * this.dist * this.zoom,
+      Math.sin(this.azimuth) * Math.cos(el) * this.dist * this.zoom * this.userZoom,
+      this.targetY + Math.sin(el) * this.dist * this.zoom * this.userZoom,
+      Math.cos(this.azimuth) * Math.cos(el) * this.dist * this.zoom * this.userZoom,
     );
     this.camera.lookAt(0, this.targetY, 0);
   }
 
+  /** Один палец по горизонтали — вращение по кругу (360°), два пальца — приближение. Вертикальный свайп листает страницу. */
   private bindDrag() {
     const el = this.renderer.domElement;
+    const ZOOM_MIN = 0.45;
+    const ZOOM_MAX = 1.35;
+    const spread = () => {
+      const [a, b] = [...this.pointers.values()];
+      return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+    };
+    const regrip = () => {
+      // смена числа пальцев — начинаем жест заново от текущего положения, без скачка
+      const first = this.pointers.values().next().value;
+      this.drag = this.pointers.size === 1 && first ? { x: first.x, az: this.userAz } : null;
+      this.pinch = this.pointers.size >= 2 ? { dist: Math.max(1, spread()), zoom: this.userZoom } : null;
+    };
     const down = (e: PointerEvent) => {
-      this.drag = { x: e.clientX, az: this.userAz };
+      this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      this.idle = 0;
+      regrip();
     };
     const move = (e: PointerEvent) => {
-      if (!this.drag) return;
-      const dx = (e.clientX - this.drag.x) / Math.max(1, this.container.clientWidth);
-      this.userAz = Math.max(-1.4, Math.min(1.4, this.drag.az - dx * 3));
+      const p = this.pointers.get(e.pointerId);
+      if (!p) return;
+      p.x = e.clientX;
+      p.y = e.clientY;
+      this.idle = 0;
+      if (this.pinch) {
+        this.userZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, (this.pinch.zoom * this.pinch.dist) / Math.max(1, spread())));
+      } else if (this.drag) {
+        const dx = (e.clientX - this.drag.x) / Math.max(1, this.container.clientWidth);
+        this.userAz = this.drag.az - dx * Math.PI * 1.6;
+      }
     };
-    const up = () => (this.drag = null);
+    const up = (e: PointerEvent) => {
+      if (!this.pointers.delete(e.pointerId)) return;
+      regrip();
+    };
+    // трекпад на компьютере: щипок приходит как wheel с ctrlKey
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      this.idle = 0;
+      this.userZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, this.userZoom * Math.exp(e.deltaY * 0.01)));
+    };
     el.addEventListener('pointerdown', down);
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
+    el.addEventListener('wheel', wheel, { passive: false });
     this.cleanup.push(() => {
       el.removeEventListener('pointerdown', down);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
+      el.removeEventListener('wheel', wheel);
     });
   }
+
 
   dispose() {
     this.disposed = true;
