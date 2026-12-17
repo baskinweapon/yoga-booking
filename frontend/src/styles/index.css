@@ -151,3 +151,15 @@
 @media (prefers-reduced-motion: reduce) {
   .free-shine { animation: none; }
 }
+
+/* ---------- «Мой йог»: небо заката ---------- */
+.yogi-sky {
+  background:
+    radial-gradient(60% 45% at 78% 18%, rgb(255 236 196 / 0.95), transparent 70%),
+    linear-gradient(180deg, #f7d3bd 0%, #f2c6b5 38%, #e9d3e4 72%, #efe6dc 100%);
+}
+[data-theme="dark"] .yogi-sky {
+  background:
+    radial-gradient(60% 45% at 78% 18%, rgb(255 200 150 / 0.35), transparent 70%),
+    linear-gradient(180deg, #3b2b3a 0%, #4a3040 40%, #2c2a3a 75%, #22221f 100%);
+}

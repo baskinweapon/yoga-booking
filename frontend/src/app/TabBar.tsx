@@ -8,6 +8,16 @@ import { appMsgs } from './messages';
 import { useNav, type Tab } from './nav';
 
 /** Вкладка Studio появляется для ролей teacher и admin. Плавающий таб-бар со стеклом (backdrop-blur) и перетекающей подложкой активной вкладки. */
+/** Фигурка в позе дерева */
+function YogiIcon() {
+  return (
+    <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <circle cx="12" cy="4.2" r="2" />
+      <path d="M12 7.5v7.5M12 15l-.2 6.5M12 15.2l3.6 1.1-3.4 2.2M8.6 2.8 12 8.4l3.4-5.6" />
+    </svg>
+  );
+}
+
 export function TabBar({ isStaff, bookedCount }: { isStaff: boolean; bookedCount: number }) {
   const { tab, setTab } = useNav();
   const t = useT(appMsgs);
@@ -15,6 +25,7 @@ export function TabBar({ isStaff, bookedCount }: { isStaff: boolean; bookedCount
     { id: 'schedule', label: t('tabSchedule'), icon: <CalendarIcon /> },
     { id: 'asanas', label: t('tabAsanas'), icon: <LeafIcon /> },
     { id: 'practice', label: t('tabPractice'), icon: <LotusIcon />, badge: bookedCount },
+    { id: 'yogi', label: t('tabYogi'), icon: <YogiIcon /> },
     ...(isStaff ? [{ id: 'studio' as const, label: t('tabStudio'), icon: <SlidersIcon /> }] : []),
   ];
 

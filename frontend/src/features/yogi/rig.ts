@@ -1,0 +1,52 @@
+/**
+ * Общий «скелет» йога. Кости и оси — как у нормализованного гуманоида VRM 1.0
+ * (three-vrm `getNormalizedBoneNode`): в покое T-поза, все повороты нулевые,
+ * персонаж смотрит на +Z, его левая сторона — +X. Поэтому одни и те же позы
+ * работают и на VRM-аватаре из VRoid, и на манекене-заглушке.
+ */
+import type { Object3D } from 'three';
+
+export const BONES = [
+  'hips',
+  'spine',
+  'chest',
+  'upperChest',
+  'neck',
+  'head',
+  'leftShoulder',
+  'leftUpperArm',
+  'leftLowerArm',
+  'leftHand',
+  'rightShoulder',
+  'rightUpperArm',
+  'rightLowerArm',
+  'rightHand',
+  'leftUpperLeg',
+  'leftLowerLeg',
+  'leftFoot',
+  'rightUpperLeg',
+  'rightLowerLeg',
+  'rightFoot',
+] as const;
+
+export type BoneName = (typeof BONES)[number];
+
+export interface Rig {
+  /** Что добавить в сцену */
+  root: Object3D;
+  /** Нормализованная кость (null — у модели такой нет, например upperChest) */
+  bone(name: BoneName): Object3D | null;
+  /** Длина ноги (бедро + голень), м — позы задают высоту таза в долях ноги */
+  legLength: number;
+  /** Рост, м — для кадрирования камеры */
+  height: number;
+  /** VRM 0.x: оси X и Z у нормализованных костей зеркальны */
+  mirrored: boolean;
+  /** Мимика: 0..1 (у манекена — нет) */
+  setExpression(name: 'blink' | 'relaxed' | 'happy', value: number): void;
+  /** Взгляд: на что смотрит (камера) */
+  lookAt(target: Object3D | null): void;
+  /** Каждый кадр: физика волос и одежды, мимика */
+  update(dt: number): void;
+  dispose(): void;
+}
