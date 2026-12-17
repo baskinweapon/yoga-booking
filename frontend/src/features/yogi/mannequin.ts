@@ -70,7 +70,26 @@ export function createMannequin(): Rig {
   const skin = mat(colorOf('skin', DEFAULT_LOOK.skin), 0.55);
   const top = mat(colorOf('topColor', DEFAULT_LOOK.topColor), 0.8);
   const pants = mat(colorOf('bottomColor', DEFAULT_LOOK.bottomColor), 0.85);
-  const hair = mat(colorOf('hairColor', DEFAULT_LOOK.hairColor), 0.7);
+  const hair = mat(colorOf('hairColor', DEFAULT_LOOK.hairColor), 0.55);
+  // пряди: тёмные бороздки и светлые гребни — тот же рисунок, что рельеф в yogi-parts.py (координаты кости головы)
+  hair.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHP = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vHP;').replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+vec3 hp = vHP - vec3(0.0, 0.10, 0.005);
+float az = atan(-hp.z - 0.02, hp.x - 0.032);
+float ridge = sin(26.0 * az) * 0.6 + sin(13.0 * az + 1.3) * 0.4;
+float fine = sin(78.0 * az + 2.0 * sin(hp.y * 40.0));
+float hh = clamp((0.92 - hp.y / 0.127) / 0.5, 0.0, 1.0);
+hh = hh * hh * (3.0 - 2.0 * hh);
+float strand = (0.7 * ridge + 0.3 * fine) * hh;
+diffuseColor.rgb *= 0.8 + 0.28 * smoothstep(-0.9, 0.9, strand);`,
+    );
+  };
+  hair.customProgramCacheKey = () => 'yogi-hair-v1';
 
   /** Сегменты, чей материал зависит от фасона: правило → skin / top / pants / null (скрыть) */
   type Pick = (l: YogiLook) => Material | null;

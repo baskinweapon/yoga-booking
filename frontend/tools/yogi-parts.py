@@ -86,23 +86,46 @@ def ellipsoid(center, radii, segs=24, rings=16, mat=TINT):
     return finish(o, mat)
 
 
-def hairline(rel, front, back):
+SWEEP = 0.022  # чёлка набок: с одной стороны линия волос ниже
+PART = 0.032   # пробор чуть сбоку от центра (+X — левая сторона персонажа)
+
+
+def hairline(rel, front, back, sweep=SWEEP):
     """Высота линии роста волос (относительно центра головы) в точке rel."""
     t = max(-1.0, min(1.0, rel.y / HEAD_R.y))  # −1 лицо … +1 затылок
     side = abs(rel.x) / HEAD_R.x
-    return front + (back - front) * (t + 1) / 2 + 0.03 * max(0.0, side - 0.55) * (1 - abs(t))
+    face = (1 - t) / 2
+    # чёлка уходит наискосок: от пробора вниз к противоположному виску
+    slant = sweep * max(-1.0, min(1.0, rel.x / HEAD_R.x)) * face
+    return front + (back - front) * (t + 1) / 2 + 0.03 * max(0.0, side - 0.55) * (1 - abs(t)) + slant
 
 
-def hair_shell(puff=1.08, front=0.035, back=-0.085, long=0.0, flat_top=1.0):
+def strands(v, R, part=PART, n=26, amp=0.03):
+    """Рельеф прядей: гребни расходятся от макушки/пробора, к макушке сходят на нет."""
+    rel = v.co - HEAD_C
+    h = rel.z / R.z
+    w = max(0.0, min(1.0, (0.92 - h) / 0.5))
+    w = w * w * (3 - 2 * w)
+    az = math.atan2(rel.y - 0.02, rel.x - part)
+    ridge = math.sin(n * az) * 0.6 + math.sin(n * 0.5 * az + 1.3) * 0.4
+    k = 1 + amp * w * ridge
+    # пробор — неглубокая бороздка от лба к макушке
+    if rel.y < 0.02 and h > 0.35:
+        g = max(0.0, 1 - abs(rel.x - part) / 0.008)
+        k -= 0.03 * g * g
+    v.co = HEAD_C + rel * k
+
+
+def hair_shell(puff=1.08, front=0.035, back=-0.085, long=0.0, flat_top=1.0, sweep=SWEEP, ridges=26):
     """Волосы — оболочка вокруг головы, обрезанная по линии роста. Край ставится точно на кривую
     (гладкая линия без зубцов) и подворачивается внутрь головы. long > 0 — волосы стекают по спине."""
     R = HEAD_R * puff
-    o = ellipsoid(HEAD_C, R, segs=48, rings=30)
+    o = ellipsoid(HEAD_C, R, segs=96, rings=44)
     bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)  # вершины — в координатах головы
     keep_long = lambda rel: long and rel.y > -0.01
     bm = bmesh.new()
     bm.from_mesh(o.data)
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not keep_long(v.co - HEAD_C) and (v.co - HEAD_C).z < hairline(v.co - HEAD_C, front, back)], context="VERTS")
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not keep_long(v.co - HEAD_C) and (v.co - HEAD_C).z < hairline(v.co - HEAD_C, front, back, sweep)], context="VERTS")
     border = [e for e in bm.edges if e.is_boundary]
     bverts = {v for e in border for v in e.verts}
     # край — ровно на линию роста, по той же «долготе»
@@ -110,10 +133,13 @@ def hair_shell(puff=1.08, front=0.035, back=-0.085, long=0.0, flat_top=1.0):
         rel = v.co - HEAD_C
         az = math.atan2(rel.y / R.y, rel.x / R.x)
         for _ in range(3):
-            zc = max(-R.z * 0.98, min(R.z * 0.98, hairline(rel, front, back)))
+            zc = max(-R.z * 0.98, min(R.z * 0.98, hairline(rel, front, back, sweep)))
             r = math.sqrt(max(0.0, 1 - (zc / R.z) ** 2))
             rel = Vector((math.cos(az) * r * R.x, math.sin(az) * r * R.y, zc))
         v.co = HEAD_C + rel
+    for v in bm.verts:
+        if v not in bverts:
+            strands(v, R, n=ridges)
     # подворот: край уходит внутрь головы — видна толщина волос, изнанки не видно
     ext = bmesh.ops.extrude_edge_only(bm, edges=border)
     for v in [g for g in ext["geom"] if isinstance(g, bmesh.types.BMVert)]:
@@ -138,8 +164,8 @@ def hair_shell(puff=1.08, front=0.035, back=-0.085, long=0.0, flat_top=1.0):
     return o
 
 
-def hair_cap(thick=0.0, front=0.035, back=-0.085, puff=1.08):
-    return hair_shell(puff=puff, front=front, back=back)
+def hair_cap(thick=0.0, front=0.035, back=-0.085, puff=1.08, sweep=SWEEP):
+    return hair_shell(puff=puff, front=front, back=back, sweep=sweep)
 
 
 def tube(points, radii, name_mat=TINT, res=10):
@@ -181,6 +207,24 @@ def remesh_blob(o, voxel=0.007, ratio=0.35):
     return finish(o, TINT)
 
 
+def tail():
+    """Хвост: несколько прядей, слегка закрученных, сплавлены в одну объёмную форму"""
+    lock = []
+    for i in range(5):
+        a = i / 5 * math.tau
+        ox, oy = math.cos(a) * 0.012, math.sin(a) * 0.01
+        pts, rad = [], []
+        for j in range(7):
+            t = j / 6
+            tw = a + t * 1.4
+            spread = 0.012 + 0.012 * math.sin(t * math.pi)
+            pts.append((math.cos(tw) * spread + ox * (1 - t), 0.11 + 0.08 * math.sin(t * 1.7) + oy * (1 - t), 0.17 - t * 0.31 + 0.03 * math.sin(t * 3.1)))
+            rad.append((0.019 - 0.016 * t) * (1.0 + 0.4 * math.sin(t * math.pi)))
+        lock.append(tube(pts, rad, res=8))
+    t = join(lock, "tail")
+    return remesh_blob(t, voxel=0.004, ratio=0.3)
+
+
 parts = []
 
 # 1. Пучок на макушке (как сейчас)
@@ -194,14 +238,11 @@ parts.append(join([
 parts.append(join([
     hair_cap(),
     torus((0, 0.1, 0.165), 0.022, 0.009, rot=(math.radians(60), 0, 0)),
-    tube([(0, 0.105, 0.175), (0, 0.165, 0.14), (0, 0.185, 0.05), (0, 0.17, -0.05), (0, 0.15, -0.12)], [0.03, 0.036, 0.03, 0.02, 0.004]),
+    tail(),
 ], "hair_ponytail"))
 
 # 3. Короткая стрижка с чёлкой набок
-parts.append(join([
-    hair_cap(thick=0.018, front=0.045, back=-0.05, puff=1.08),
-    ellipsoid((0.025, -0.075, 0.185), (0.075, 0.04, 0.03)),
-], "hair_short"))
+parts.append(join([hair_shell(puff=1.07, front=0.03, back=-0.045, sweep=0.035, ridges=30)], "hair_short"))
 
 # 4. Коса по спине
 braid = [hair_cap(back=-0.1)]
