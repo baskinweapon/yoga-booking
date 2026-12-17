@@ -40,13 +40,16 @@ export default function YogiScreen({ me }: { me: MeDto }) {
     if (!el) return;
     let s: YogiStage;
     try {
-      s = new YogiStage(el, { onPose: setPoseId });
+      s = new YogiStage(el, { onPose: setPoseId }, { timeZone: me.config.studioTz });
     } catch {
       setError(t('noWebgl'));
       return;
     }
     stage.current = s;
     if (import.meta.env.DEV) (window as unknown as { __yogi?: YogiStage }).__yogi = s;
+    // отладка: ?yogiHour=18.5 — сцена в заданный час
+    const forced = import.meta.env.DEV ? new URLSearchParams(location.search).get('yogiHour') : null;
+    if (forced) s.setHour(Number(forced));
     s.setRig(createMannequin());
 
     let cancelled = false;

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Yogi sandbox — только для разработки</title>
+    <style>
+      body { margin: 0; min-height: 100vh; background: #f6f3ee; font: 14px/1.4 system-ui, sans-serif; color: #2b2a27; display: flex; gap: 24px; padding: 24px; box-sizing: border-box; flex-wrap: wrap; }
+      #frame { position: relative; width: 343px; height: 500px; border-radius: 30px; overflow: hidden; box-shadow: 0 10px 40px -12px rgb(0 0 0 / .25); flex: none; }
+      #frame.full { width: min(100%, 900px); height: 80vh; }
+      #stage { position: absolute; inset: 0; }
+      #frame.sky { background: linear-gradient(180deg, #f7d3bd 0%, #f2c6b5 38%, #e9d3e4 72%, #efe6dc 100%); }
+      #fps { position: absolute; top: 10px; right: 12px; background: rgb(0 0 0 / .45); color: #fff; padding: 2px 8px; border-radius: 999px; font: 12px ui-monospace, monospace; }
+      .panel { display: flex; flex-direction: column; gap: 14px; min-width: 260px; max-width: 360px; }
+      .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+      button { border: 1px solid #ddd6ca; background: #fff; border-radius: 999px; padding: 6px 12px; cursor: pointer; font: inherit; }
+      button.on { background: #2b2a27; color: #fff; border-color: #2b2a27; }
+      input[type=range] { width: 100%; }
+      h3 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: #8a857c; }
+    </style>
+  </head>
+  <body>
+    <div id="frame" class="sky"><div id="stage"></div><span id="fps">– fps</span></div>
+    <div class="panel">
+      <div><h3>Время суток (пояс студии)</h3>
+        <div class="row"><label><input type="checkbox" id="real" checked /> реальное</label> <b id="hourLabel"></b></div>
+        <input type="range" id="hour" min="0" max="24" step="0.25" value="12" />
+        <div class="row" id="presets"></div>
+      </div>
+      <div><h3>Поза</h3><div class="row" id="poses"></div></div>
+      <div><h3>Камера</h3><div class="row" id="cams"></div></div>
+      <div><h3>Кадр</h3><div class="row"><button id="size">Как в телефоне / Крупно</button> <button id="cssSky">CSS-небо вкл/выкл</button></div></div>
+      <div><h3>Аватар</h3><input type="file" id="vrm" accept=".vrm" /></div>
+      <p style="color:#8a857c;margin:0">Песочница окружения: см. src/features/yogi/ENVIRONMENT_BRIEF.md. Параметры URL: <code>?hour=18.5&amp;pose=sukhasana&amp;az=0.8</code></p>
+    </div>
+    <script type="module" src="/src/features/yogi/sandbox.ts"></script>
+  </body>
+</html>

@@ -1,36 +1,25 @@
 /**
- * 3D-сцена йога (three.js, без React): свет заката, коврик, пылинки, мягкая тень,
- * плавные переходы между асанами, дыхание, моргание, лёгкое покачивание камеры
+ * 3D-сцена йога (three.js, без React). Окружение (небо, свет, пляж, коврик) — в environment.ts.
+ * Здесь: плавные переходы между асанами, дыхание, моргание, лёгкое покачивание камеры
  * и поворот свайпом. Пауза, когда сцену не видно.
  */
 import {
   ACESFilmicToneMapping,
-  AdditiveBlending,
-  BufferAttribute,
-  BufferGeometry,
-  CanvasTexture,
   Clock,
-  DirectionalLight,
   Euler,
-  HemisphereLight,
   Mesh,
-  MeshStandardMaterial,
   PCFSoftShadowMap,
   PerspectiveCamera,
-  PlaneGeometry,
-  Points,
-  PointsMaterial,
   Quaternion,
   Scene,
-  ShadowMaterial,
   SRGBColorSpace,
   Vector3,
   WebGLRenderer,
   type Object3D,
 } from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { poseById, POSES, type Pose, type Steps } from './poses';
 import { BONES, type BoneName, type Rig } from './rig';
+import { createEnvironment, type Environment } from './environment';
 
 const TRANSITION_S = 2.0;
 const HOLD_S = 5.5;
@@ -89,7 +78,9 @@ export class YogiStage {
   private userAz = 0;
   private time = 0;
 
-  private particles: Points;
+  private env: Environment;
+  /** Отладка: подменённое время суток (часы в поясе студии) */
+  private hourOverride: number | null = null;
   private ro: ResizeObserver;
   private io: IntersectionObserver;
   private cleanup: (() => void)[] = [];
@@ -97,6 +88,7 @@ export class YogiStage {
   constructor(
     private container: HTMLElement,
     private events: StageEvents = {},
+    private options: { timeZone: string } = { timeZone: 'Asia/Jerusalem' },
   ) {
     this.renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
@@ -108,8 +100,7 @@ export class YogiStage {
     this.renderer.domElement.style.touchAction = 'pan-y';
     container.appendChild(this.renderer.domElement);
 
-    this.buildWorld();
-    this.particles = this.buildParticles();
+    this.env = createEnvironment(this.scene, { renderer: this.renderer, timeZone: options.timeZone });
 
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(container);
@@ -126,80 +117,25 @@ export class YogiStage {
     this.start();
   }
 
-  /* ---------------- мир ---------------- */
+  /** Отладка: зафиксировать поворот камеры (как свайп), рад; null — вернуть покачивание */
+  debugAzimuth(az: number | null) {
+    this.pinnedAz = az;
+  }
+  private pinnedAz: number | null = null;
 
-  private buildWorld() {
-    const hemi = new HemisphereLight('#fff1e2', '#cdb9a5', 1.35);
-    this.scene.add(hemi);
+  /* ---------------- время суток ---------------- */
 
-    const sun = new DirectionalLight('#ffd3ad', 2.4);
-    sun.position.set(2.2, 4.2, 2.8);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.left = -1.6;
-    sun.shadow.camera.right = 1.6;
-    sun.shadow.camera.top = 2.2;
-    sun.shadow.camera.bottom = -0.6;
-    sun.shadow.camera.near = 1;
-    sun.shadow.camera.far = 10;
-    sun.shadow.bias = -0.0004;
-    sun.shadow.normalBias = 0.02;
-    sun.shadow.radius = 5;
-    this.scene.add(sun);
-
-    const rim = new DirectionalLight('#b9c9ff', 0.9);
-    rim.position.set(-3, 2.5, -3);
-    this.scene.add(rim);
-
-    // ловец тени
-    const ground = new Mesh(new PlaneGeometry(10, 10), new ShadowMaterial({ opacity: 0.17 }));
-    ground.rotation.x = -Math.PI / 2;
-    ground.receiveShadow = true;
-    this.scene.add(ground);
-
-    // коврик
-    const mat = new Mesh(
-      new RoundedBoxGeometry(1.85, 0.014, 0.7, 3, 0.006),
-      new MeshStandardMaterial({ color: '#9db39b', roughness: 0.92 }),
-    );
-    mat.position.y = 0.007;
-    mat.receiveShadow = true;
-    this.scene.add(mat);
+  /** Отладка/превью: показать сцену в заданный час (0–24, пояс студии); null — реальное время */
+  setHour(hour: number | null) {
+    this.hourOverride = hour;
   }
 
-  private buildParticles(): Points {
-    const n = 70;
-    const pos = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) {
-      pos[i * 3] = (Math.random() - 0.5) * 3.2;
-      pos[i * 3 + 1] = Math.random() * 2.4;
-      pos[i * 3 + 2] = (Math.random() - 0.5) * 2;
-    }
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(pos, 3));
-    // круглая мягкая точка
-    const c = document.createElement('canvas');
-    c.width = c.height = 32;
-    const ctx = c.getContext('2d')!;
-    const grd = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
-    grd.addColorStop(0, 'rgba(255,255,255,1)');
-    grd.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = grd;
-    ctx.fillRect(0, 0, 32, 32);
-    const p = new Points(
-      g,
-      new PointsMaterial({
-        size: 0.035,
-        map: new CanvasTexture(c),
-        color: '#ffe8c2',
-        transparent: true,
-        opacity: 0.75,
-        depthWrite: false,
-        blending: AdditiveBlending,
-      }),
-    );
-    this.scene.add(p);
-    return p;
+  private now(): Date {
+    const real = new Date();
+    if (this.hourOverride === null) return real;
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: this.options.timeZone, hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(real);
+    const h = Number(parts.find((p) => p.type === 'hour')?.value) + Number(parts.find((p) => p.type === 'minute')?.value) / 60;
+    return new Date(real.getTime() + (this.hourOverride - h) * 3_600_000);
   }
 
   /* ---------------- аватар ---------------- */
@@ -342,19 +278,11 @@ export class YogiStage {
       rig.update(dt);
     }
 
-    // пылинки поднимаются
-    const pos = this.particles.geometry.getAttribute('position') as BufferAttribute;
-    for (let i = 0; i < pos.count; i++) {
-      let y = pos.getY(i) + dt * 0.06;
-      if (y > 2.4) y = 0;
-      pos.setY(i, y);
-      pos.setX(i, pos.getX(i) + Math.sin(this.time * 0.6 + i) * dt * 0.02);
-    }
-    pos.needsUpdate = true;
+    this.env.update(dt, this.now());
 
     // камера: покачивание + свайп, возврат к центру
     if (!this.drag) this.userAz *= 1 - Math.min(1, dt * 0.35);
-    this.azimuth = Math.sin(this.time * 0.18) * 0.22 + this.userAz;
+    this.azimuth = this.pinnedAz ?? Math.sin(this.time * 0.18) * 0.22 + this.userAz;
     // кадр под позу: сидя — ниже и ближе
     const k = Math.min(1, dt * 1.6);
     const wantY = this.pose.frame ? this.pose.frame.y * this.rigHeight : this.baseTargetY;
@@ -440,6 +368,7 @@ export class YogiStage {
     this.io.disconnect();
     this.cleanup.forEach((f) => f());
     this.rig?.dispose();
+    this.env.dispose();
     this.scene.traverse((o) => {
       const m = o as Mesh;
       m.geometry?.dispose?.();
