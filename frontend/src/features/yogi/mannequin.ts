@@ -196,6 +196,8 @@ export function createMannequin(): Rig {
   };
   setLook(DEFAULT_LOOK, null);
 
+  const face = { blink: 0, happy: 0 };
+
   // цельное гибкое тело — подменяет капсулы, когда загрузится
   loadBodyGeometry()
     .then((geo) => {
@@ -218,7 +220,11 @@ export function createMannequin(): Rig {
     legLength: 0.82,
     height: 1.72,
     mirrored: false,
-    setExpression: () => {},
+    setExpression: (name, value) => {
+      if (name === 'blink') face.blink = value;
+      else if (name === 'happy') face.happy = value;
+      body?.setFace(face.blink, face.happy);
+    },
     lookAt: () => {},
     update: () => {},
     dispose: () => {

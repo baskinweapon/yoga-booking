@@ -178,6 +178,8 @@ export interface Body {
   setLook(look: YogiLook): void;
   /** Подсветка мышц: сила для каждой (порядок muscles), on — общий показ 0..1 */
   setHeat(heat: ArrayLike<number>, on: number, time: number): void;
+  /** Выражение лица: глаза закрыты 0..1, улыбка 0..1 */
+  setFace(blink: number, happy: number): void;
   dispose(): void;
 }
 
@@ -266,6 +268,9 @@ export function createBody(
     uMH: { value: new Float32Array(NM) },
     uMOn: { value: 0 },
     uTime: { value: 0 },
+    uBlink: { value: 0 },
+    uHappy: { value: 0 },
+    uBrow: { value: new Color() },
   };
   const mat = new MeshStandardMaterial({ roughness: 0.7, metalness: 0 });
   mat.onBeforeCompile = (sh) => {
@@ -302,6 +307,9 @@ uniform vec4 uMB[${NM}];
 uniform float uMH[${NM}];
 uniform float uMOn;
 uniform float uTime;
+uniform float uBlink;
+uniform float uHappy;
+uniform vec3 uBrow;
 float edge(float v, float at) { float w = fwidth(v) * 0.8 + 1e-4; return smoothstep(at - w, at + w, v); }`,
       )
       .replace(
@@ -315,6 +323,37 @@ float topM = edge(y, uTopLow) * (1.0 - edge(y, neck)) * (1.0 - edge(ax, uSleeve)
 // низ: от пояса до uPantsLow (руки в T-позе выше пояса)
 float botM = (1.0 - edge(y, 0.995)) * edge(y, uPantsLow);
 vec3 cloth = mix(mix(uSkin, uBottom, botM), uTop, topM);
+// лицо: рисуется на передней стороне головы (в координатах T-позы)
+if (vBind.z > 0.06 && y > 1.47 && y < 1.64) {
+  vec2 f = vec2(vBind.x, y - 1.56);
+  float px = max(fwidth(f.y), 1e-5);
+  float open = 1.0 - uBlink;
+  vec2 e = vec2(abs(f.x) - 0.036, f.y + 0.001);
+  // открытый глаз — тёмный овал с бликом; при моргании сплющивается
+  float eo = length(e / vec2(0.0098, 0.0135 * max(open, 0.05)));
+  float eyeA = (1.0 - smoothstep(1.0 - px * 90.0, 1.0 + px * 90.0, eo)) * smoothstep(0.08, 0.3, open);
+  float glint = (1.0 - smoothstep(0.0018, 0.0018 + px, length(e - vec2(0.0032 * sign(f.x), 0.005)))) * smoothstep(0.5, 0.9, open);
+  // закрытый глаз — дужка ‿
+  float arc = abs(e.y + 0.002 - 42.0 * e.x * e.x);
+  float closedA = (1.0 - smoothstep(0.0011, 0.0011 + px * 1.5, arc)) * (1.0 - smoothstep(0.0105, 0.0118, abs(e.x))) * smoothstep(0.3, 0.9, uBlink);
+  // брови
+  vec2 b = vec2(abs(f.x) - 0.038, f.y - 0.0215);
+  float brow = abs(b.y + 22.0 * b.x * b.x);
+  float browA = (1.0 - smoothstep(0.0014, 0.0014 + px * 1.5, brow)) * (1.0 - smoothstep(0.012, 0.014, abs(b.x))) * 0.85;
+  // рот: лёгкая улыбка
+  float mw = mix(0.010, 0.0135, uHappy);
+  vec2 m = vec2(f.x, f.y + 0.047);
+  float mouth = abs(m.y - mix(14.0, 50.0, uHappy) * m.x * m.x);
+  float mouthA = (1.0 - smoothstep(0.0011, 0.0011 + px * 1.5, mouth)) * (1.0 - smoothstep(mw - 0.0015, mw, abs(m.x)));
+  // румянец
+  float blush = (1.0 - smoothstep(0.004, 0.018, length(vec2(abs(f.x) - 0.053, f.y + 0.026)))) * (0.12 + 0.1 * uHappy);
+  cloth = mix(cloth, vec3(0.93, 0.5, 0.5), blush);
+  cloth = mix(cloth, uBrow, browA);
+  cloth = mix(cloth, uSkin * vec3(0.62, 0.38, 0.38), mouthA);
+  vec3 lash = vec3(0.13, 0.09, 0.08);
+  cloth = mix(cloth, lash, max(eyeA, closedA));
+  cloth = mix(cloth, vec3(1.0), glint);
+}
 diffuseColor.rgb = cloth;
 float clothM = max(topM, botM);
 // мышцы: тело светлеет, растянутые мышцы наливаются красным
@@ -354,7 +393,7 @@ roughnessFactor = mix(0.55, 0.82, clothM);`,
 totalEmissiveRadiance += vec3(0.85, 0.08, 0.06) * heat * uMOn * (0.28 + 0.2 * flow);`,
       );
   };
-  mat.customProgramCacheKey = () => `yogi-body-v3-${NM}`;
+  mat.customProgramCacheKey = () => `yogi-body-v4-${NM}`;
 
   const mesh = new SkinnedMesh(geo, mat);
   mesh.name = 'body';
@@ -387,11 +426,17 @@ totalEmissiveRadiance += vec3(0.85, 0.08, 0.06) * heat * uMOn * (0.28 + 0.2 * fl
       u.uTopLow.value = c.topLow;
       u.uPantsLow.value = c.pantsLow;
       u.uFlare.value = c.flare;
+      // брови — цвета волос, чуть темнее
+      u.uBrow.value.set(colorOf('hairColor', look.hairColor)).multiplyScalar(0.8);
     },
     setHeat(heat, on, time) {
       for (let j = 0; j < NM; j++) u.uMH.value[j] = heat[j] ?? 0;
       u.uMOn.value = on;
       u.uTime.value = time;
+    },
+    setFace(blink, happy) {
+      u.uBlink.value = blink;
+      u.uHappy.value = happy;
     },
     dispose() {
       geo.dispose();
