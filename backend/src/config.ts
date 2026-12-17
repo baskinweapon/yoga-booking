@@ -61,6 +61,15 @@ const Env = z.object({
   /** Через сколько минут после Хавдалы публиковать анонс */
   ANNOUNCE_DELAY_MIN: z.coerce.number().int().min(0).default(20),
 
+  /* ---------- Мониторинг ---------- */
+  /** Куда слать тревоги (id чата/группы). Пусто — в личку всем ADMIN_IDS */
+  ALERT_CHAT_ID: optionalInt,
+  /** Сторож: адрес проверки и интервал */
+  WATCHDOG_URL: z.string().default(''),
+  WATCHDOG_INTERVAL_SEC: z.coerce.number().int().min(10).default(60),
+  /** Имя процесса в PM2, который сторож перезапускает */
+  WATCHDOG_PM2_APP: z.string().default('yoga-backend'),
+
   /** Только для NODE_ENV=development: заголовок `Authorization: dev <userId>` без Telegram. */
   DEV_AUTH_BYPASS: z.stringbool().default(false),
 });

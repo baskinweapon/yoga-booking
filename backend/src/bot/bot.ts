@@ -12,6 +12,7 @@ import { fillWaitlistAndNotify, type Log } from '../routes/common.js';
 import { handleReminderAction, REMINDER_CALLBACK_RE, type ReminderAction } from '../services/reminderActions.js';
 import { LANGS, type Lang } from '../db/schema.js';
 import { messages, t } from '../i18n/index.js';
+import { reportError } from '../lib/alerts.js';
 
 /** Логгер для фоновых задач из обработчиков бота. */
 const botLog = {
@@ -222,6 +223,7 @@ export function createBot(): Bot {
 
   bot.catch((err) => {
     console.error('Bot error', err.error);
+    reportError('bot', err.error, `update ${err.ctx.update.update_id}`);
   });
 
   return bot;

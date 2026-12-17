@@ -10,26 +10,49 @@ import { syncAdminRoles } from './services/users.js';
 import { buildServer } from './server.js';
 import { startReminderCron } from './services/reminderCron.js';
 import { startShabbatScheduler } from './services/shabbatScheduler.js';
+import { installCrashHandlers, markCleanExit, noteCrash, reportStartup } from './lib/alerts.js';
+import { markPoll, setBotRunning } from './lib/health.js';
 
 runMigrations();
 syncAdminRoles();
 
 const app = await buildServer();
+// Необработанная ошибка → записать причину и выйти; PM2 сразу перезапустит, новый процесс сообщит админу
+installCrashHandlers(app.log);
+// Прошлый запуск упал или был убит — тревога админу (не ждём, чтобы не задерживать старт)
+void reportStartup().catch((err) => console.warn('reportStartup failed', err));
 
+let shuttingDown = false;
 const bot = config.BOT_ENABLED ? createBot() : null;
 
 if (bot) {
   await bot.init();
   setBot(bot);
+  // каждый ответ getUpdates = бот жив (для /health и сторожа)
+  bot.api.config.use(async (prev, method, payload, signal) => {
+    const res = await prev(method, payload, signal);
+    if (method === 'getUpdates') markPoll();
+    return res;
+  });
   await configureBot(bot).catch((err) => app.log.warn({ err }, 'configureBot failed'));
   // Long polling. Не await: промис завершается только при остановке бота.
   bot
     .start({
       allowed_updates: ['message', 'callback_query'],
       drop_pending_updates: false,
-      onStart: (me) => app.log.info(`Bot @${me.username} started (long polling)`),
+      onStart: (me) => {
+        setBotRunning(true);
+        app.log.info(`Bot @${me.username} started (long polling)`);
+      },
     })
-    .catch((err) => app.log.error({ err }, 'Bot polling stopped with error'));
+    .catch((err: unknown) => {
+      // бот остановился с ошибкой — без него напоминания и кнопки не работают: перезапускаемся целиком
+      setBotRunning(false);
+      if (shuttingDown) return;
+      app.log.error({ err }, 'Bot polling stopped with error');
+      noteCrash('process', `Bot polling stopped: ${(err as Error)?.message ?? String(err)}`);
+      setTimeout(() => process.exit(1), 500);
+    });
 } else {
   setBot(null);
   app.log.warn('BOT_ENABLED=false — messages are written to the log instead of Telegram');
@@ -40,7 +63,6 @@ const announcementTask = startShabbatScheduler(app.log);
 
 await app.listen({ host: config.HOST, port: config.PORT });
 
-let shuttingDown = false;
 async function shutdown(signal: string) {
   if (shuttingDown) return;
   shuttingDown = true;
@@ -51,6 +73,7 @@ async function shutdown(signal: string) {
     await bot?.stop();
     await app.close();
   } finally {
+    markCleanExit();
     sqlite.close();
     process.exit(0);
   }

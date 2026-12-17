@@ -7,6 +7,8 @@ import { mkdirSync } from 'node:fs';
 import { z } from 'zod';
 import { config } from './config.js';
 import { AppError } from './lib/errors.js';
+import { onLogError } from './lib/alerts.js';
+import { health } from './lib/health.js';
 import { apiRoutes } from './routes/index.js';
 import { calendarRoutes } from './routes/calendar.js';
 
@@ -17,6 +19,13 @@ export async function buildServer() {
     logger: {
       level: config.isDev ? 'debug' : 'info',
       redact: ['req.headers.authorization'],
+      // всё уровня error и выше — тревога админу в Telegram (с ограничением частоты)
+      hooks: {
+        logMethod(args, method, level) {
+          if (level >= 50) onLogError(args);
+          return method.apply(this, args);
+        },
+      },
     },
     trustProxy: true,
     bodyLimit: 64 * 1024,
@@ -79,7 +88,11 @@ export async function buildServer() {
     reply.status(status).send(body);
   });
 
-  app.get('/health', async () => ({ ok: true }));
+  // для сторожа и внешнего мониторинга: 503, если база или бот не в порядке
+  app.get('/health', async (_req, reply) => {
+    const h = health();
+    return reply.status(h.ok ? 200 : 503).send(h);
+  });
   // Публичный .ics — вне apiRoutes (там проверка подписи Telegram)
   await app.register(calendarRoutes, { prefix: '/api/calendar' });
   await app.register(apiRoutes, { prefix: '/api' });
