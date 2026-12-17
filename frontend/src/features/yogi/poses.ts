@@ -108,11 +108,12 @@ export const POSES: Pose[] = [
     // собака мордой вниз: перевёрнутая V, пятки тянутся к полу
     id: 'adho-mukha-svanasana',
     sanskrit: 'Adho Mukha Svanasana',
-    hips: { y: -0.2, z: -0.12 },
-    frame: { y: 0.14, zoom: 1.25 },
-    view: -2.0,
+    hips: { y: -0.2 },
+    frame: { y: 0.14, zoom: 1.05 },
+    view: -0.43,
     bones: {
-      hips: [['x', 2.2]],
+      // вдоль коврика: сначала наклон, потом разворот
+      hips: [['x', 2.2], ['y', -1.571]],
       ...sym({ UpperLeg: [['x', -1.68]], Foot: [['x', -0.45]], UpperArm: [['z', 1.42], ['y', -0.08]], Hand: [['x', -0.9]] }),
       chest: [['x', -0.08]],
       head: [['x', 0.15]],
@@ -123,10 +124,10 @@ export const POSES: Pose[] = [
     id: 'bhujangasana',
     sanskrit: 'Bhujangasana',
     hips: { y: -1.0 },
-    frame: { y: 0.06, zoom: 0.95 },
-    view: -1.0,
+    frame: { y: 0.06, zoom: 0.82 },
+    view: 0.57,
     bones: {
-      hips: [['x', 1.571]],
+      hips: [['x', 1.571], ['y', -1.571]],
       ...sym({ Foot: [['x', 1.4]], UpperArm: [['z', -1.1], ['y', -0.6]], LowerArm: [['y', -1.2]], Hand: [['z', 0.8]] }),
       spine: [['x', -0.3]],
       chest: [['x', -0.35]],

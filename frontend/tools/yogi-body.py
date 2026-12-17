@@ -31,6 +31,7 @@ def B(x, y, z):
 
 
 shapes = []
+bucket = shapes  # куда складываются формы: тело или кисти (их сплавляем мельче)
 
 
 def ellipsoid(c, r, seg=24, rings=14):
@@ -43,7 +44,7 @@ def ellipsoid(c, r, seg=24, rings=14):
     bm.free()
     o = bpy.data.objects.new("s", me)
     scene.collection.objects.link(o)
-    shapes.append(o)
+    bucket.append(o)
     return o
 
 
@@ -65,7 +66,7 @@ def cone(a, b, ra, rb):
     o.location = (A + Bv) / 2
     o.rotation_mode = "QUATERNION"
     o.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(d.normalized())
-    shapes.append(o)
+    bucket.append(o)
     sphere(a, ra)
     sphere(b, rb)
 
@@ -113,7 +114,7 @@ def loft(sections, n=40, exp=2.25):
     bm.free()
     o = bpy.data.objects.new("loft", me)
     scene.collection.objects.link(o)
-    shapes.append(o)
+    bucket.append(o)
 
 
 loft(TORSO)
@@ -123,6 +124,11 @@ for s in (1, -1):
     sphere((0.158 * s, 1.343, 0), 0.05)  # дельта
 cone((0, 1.33, -0.008), (0, 1.5, 0.0), 0.052, 0.047)  # шея
 ellipsoid((0, 1.56, 0.005), (0.1064, 0.1176, 0.112), 32, 20)  # голова (как у манекена — причёски садятся так же)
+ellipsoid((0, 1.505, 0.03), (0.075, 0.058, 0.07))  # челюсть: лицо сужается к подбородку
+ellipsoid((0, 1.548, 0.108), (0.011, 0.019, 0.013))  # нос — едва заметный
+for s in (1, -1):
+    ellipsoid((0.104 * s, 1.552, -0.004), (0.011, 0.027, 0.017))  # уши
+    cone((0.025 * s, 1.36, 0.062), (0.14 * s, 1.372, 0.02), 0.008, 0.009)  # ключицы
 
 # ---------- руки ----------
 for s in (1, -1):
@@ -130,8 +136,7 @@ for s in (1, -1):
     ellipsoid((0.285 * s, 1.345, 0.01), (0.075, 0.035, 0.036))  # бицепс/трицепс
     cone((0.415 * s, 1.345, 0), (0.645 * s, 1.345, 0), 0.036, 0.026)  # предплечье
     ellipsoid((0.48 * s, 1.345, 0), (0.07, 0.038, 0.036))
-    ellipsoid((0.705 * s, 1.345, 0), (0.062, 0.031, 0.017))  # кисть
-    cone((0.66 * s, 1.36, 0.008), (0.71 * s, 1.375, 0.012), 0.013, 0.01)  # большой палец
+    ellipsoid((0.683 * s, 1.345, 0), (0.04, 0.017, 0.033))  # запястье и основание ладони
 
 # ---------- ноги ----------
 for s in (1, -1):
@@ -144,32 +149,77 @@ for s in (1, -1):
     ellipsoid((0.087 * s, 0.026, 0.05), (0.04, 0.036, 0.105))  # стопа
     sphere((0.085 * s, 0.03, -0.035), 0.036)  # пятка
 
+# ---------- кисти: ладонь вниз (как в T-позе VRM), пальцы вдоль +X ----------
+hands = []
+bucket = hands
+for s in (1, -1):
+    ellipsoid((0.69 * s, 1.345, 0.002), (0.046, 0.0155, 0.037))  # ладонь
+    # пальцы: (сдвиг вперёд по z, длина), чуть согнуты вниз
+    for z, ln, r in ((0.026, 0.072, 0.0082), (0.0085, 0.08, 0.0086), (-0.009, 0.075, 0.0082), (-0.026, 0.06, 0.0074)):
+        x0 = 0.722
+        mid = (x0 + ln * 0.55) * s
+        cone((x0 * s, 1.346, z), (mid, 1.344, z * 1.04), r, r * 0.92)
+        cone((mid, 1.344, z * 1.04), ((x0 + ln) * s, 1.336, z * 1.06), r * 0.92, r * 0.8)
+    # большой палец: от основания ладони вперёд и в сторону
+    cone((0.668 * s, 1.341, 0.028), (0.7 * s, 1.338, 0.052), 0.0115, 0.0098)
+    cone((0.7 * s, 1.338, 0.052), (0.728 * s, 1.336, 0.062), 0.0098, 0.0082)
+
+
+def fuse(objs, name, voxel, iters, max_tris):
+    """Сплавить формы в одну гладкую поверхность: voxel remesh → сглаживание → упрощение"""
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.object.join()
+    o = bpy.context.active_object
+    o.name = name
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    rm = o.modifiers.new("remesh", "REMESH")
+    rm.mode = "VOXEL"
+    rm.voxel_size = voxel
+    rm.adaptivity = 0
+    sm = o.modifiers.new("smooth", "LAPLACIANSMOOTH")
+    sm.iterations = iters
+    sm.lambda_factor = 0.6
+    sm.use_volume_preserve = True
+    dec = o.modifiers.new("decimate", "DECIMATE")
+    dec.decimate_type = "COLLAPSE"
+    bpy.context.view_layer.update()
+    deps = bpy.context.evaluated_depsgraph_get()
+    tris = len(o.evaluated_get(deps).data.polygons) * 2
+    dec.ratio = min(1.0, max_tris / max(1, tris))
+    for m in list(o.modifiers):
+        bpy.ops.object.modifier_apply(modifier=m.name)
+    # после упрощения — лёгкое сглаживание, чтобы не было острых складок
+    sm2 = o.modifiers.new("smooth2", "LAPLACIANSMOOTH")
+    sm2.iterations = 3
+    sm2.lambda_factor = 0.4
+    sm2.use_volume_preserve = True
+    bpy.ops.object.modifier_apply(modifier=sm2.name)
+    # чистка: слить совпадающие вершины, убрать вырожденные треугольники, развернуть нормали наружу
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0004)
+    bmesh.ops.dissolve_degenerate(bm, dist=0.0002, edges=bm.edges)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    nm = sum(1 for e in bm.edges if not e.is_manifold)
+    bm.to_mesh(o.data)
+    bm.free()
+    print("FUSE", name, "non-manifold edges", nm)
+    return o
+
+
 # ---------- сплавить в одну поверхность ----------
+main = fuse(shapes, "body", 0.0055, 25, 15000)
+fingers = fuse(hands, "hands", 0.002, 8, 5000)
+# пальцы — отдельная, более мелкая поверхность; основание прячется в ладони тела
 bpy.ops.object.select_all(action="DESELECT")
-for o in shapes:
-    o.select_set(True)
-bpy.context.view_layer.objects.active = shapes[0]
+main.select_set(True)
+fingers.select_set(True)
+bpy.context.view_layer.objects.active = main
 bpy.ops.object.join()
 body = bpy.context.active_object
-body.name = "body"
-bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-
-rm = body.modifiers.new("remesh", "REMESH")
-rm.mode = "VOXEL"
-rm.voxel_size = 0.0055
-rm.adaptivity = 0
-sm = body.modifiers.new("smooth", "LAPLACIANSMOOTH")
-sm.iterations = 25
-sm.lambda_factor = 0.6
-sm.use_volume_preserve = True
-dec = body.modifiers.new("decimate", "DECIMATE")
-dec.decimate_type = "COLLAPSE"
-bpy.context.view_layer.update()
-deps = bpy.context.evaluated_depsgraph_get()
-tris = len(body.evaluated_get(deps).data.polygons) * 2
-dec.ratio = min(1.0, 15000 / max(1, tris))
-for m in list(body.modifiers):
-    bpy.ops.object.modifier_apply(modifier=m.name)
 bpy.ops.object.shade_smooth()
 
 mat = bpy.data.materials.new("skin")
