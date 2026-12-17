@@ -44,6 +44,9 @@ export const CATALOG: Record<LookSlot, LookOption[]> = {
   bottom: [S('leggings'), S('shorts'), S('flare', 3)],
   bottomColor: CLOTH,
   accessory: [S('none'), S('glasses'), S('headband', 2), S('earrings', 5), S('flower', 5)],
+  eyes: [S('round'), S('almond'), S('sleepy', 2), S('sparkle', 3), S('lashes', 4)],
+  brows: [S('soft'), S('straight'), S('arched', 2), S('bold', 3)],
+  mouth: [S('soft'), S('smile'), S('calm'), S('open', 3), S('cat', 5)],
   mat: [C('sage', '#9db39b'), C('sand', '#d8c7a6'), C('charcoal', '#4a4842'), C('sunset', '#e39a7a', 2), C('lavender', '#b7a8d6', 2), C('gold', '#d4b25e', 6)],
 };
 
@@ -57,9 +60,15 @@ export const DEFAULT_LOOK: YogiLook = {
   bottomColor: 'charcoal',
   accessory: 'none',
   mat: 'sage',
+  eyes: 'round',
+  brows: 'soft',
+  mouth: 'soft',
 };
 
 export const SLOTS = Object.keys(DEFAULT_LOOK) as LookSlot[];
+
+/** Номер варианта в каталоге (для шейдера лица) */
+export const optionIndex = (slot: LookSlot, id: string | undefined) => Math.max(0, CATALOG[slot].findIndex((o) => o.id === id));
 
 export const option = (slot: LookSlot, id: string) => CATALOG[slot].find((o) => o.id === id);
 
@@ -67,10 +76,11 @@ export const option = (slot: LookSlot, id: string) => CATALOG[slot].find((o) => 
 export function resolveLook(saved: Partial<YogiLook> | null | undefined, level = Infinity): YogiLook {
   const out = { ...DEFAULT_LOOK };
   for (const slot of SLOTS) {
-    const o = saved?.[slot] ? option(slot, saved[slot]) : undefined;
+    const id = saved?.[slot];
+    const o = id ? option(slot, id) : undefined;
     if (o && o.level <= level) out[slot] = o.id;
   }
   return out;
 }
 
-export const colorOf = (slot: LookSlot, id: string) => option(slot, id)?.color ?? option(slot, DEFAULT_LOOK[slot])!.color!;
+export const colorOf = (slot: LookSlot, id: string | undefined) => option(slot, id ?? '')?.color ?? option(slot, DEFAULT_LOOK[slot]!)!.color!;

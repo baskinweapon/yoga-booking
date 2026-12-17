@@ -14,8 +14,11 @@ import { yogiMsgs } from './messages';
 
 type YogiKey = keyof typeof yogiMsgs.en;
 
-const TABS: { id: 'look' | 'clothes' | 'mat'; slots: LookSlot[] }[] = [
+export type LookTab = 'look' | 'face' | 'clothes' | 'mat';
+
+const TABS: { id: LookTab; slots: LookSlot[] }[] = [
   { id: 'look', slots: ['skin', 'hair', 'hairColor', 'accessory'] },
+  { id: 'face', slots: ['eyes', 'brows', 'mouth'] },
   { id: 'clothes', slots: ['top', 'topColor', 'bottom', 'bottomColor'] },
   { id: 'mat', slots: ['mat'] },
 ];
@@ -34,7 +37,7 @@ export function LookEditor({
   onChange: (look: YogiLook) => void;
   onClose: (saved: boolean) => void;
   /** Камера под вкладку: лицо / весь рост / коврик */
-  onTab?: (tab: 'look' | 'clothes' | 'mat') => void;
+  onTab?: (tab: LookTab) => void;
 }) {
   const t = useT(yogiMsgs);
   const toast = useToast();

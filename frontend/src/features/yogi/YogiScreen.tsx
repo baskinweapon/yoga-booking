@@ -37,6 +37,7 @@ type YogiKey = keyof typeof yogiMsgs.en;
 /** Камера редактора внешности по вкладкам */
 const FOCUS = {
   look: { y: 0.86, zoom: 0.42 },
+  face: { y: 0.9, zoom: 0.24 },
   clothes: { y: 0.5, zoom: 0.92 },
   mat: { y: 0.2, zoom: 1.05 },
 } as const;

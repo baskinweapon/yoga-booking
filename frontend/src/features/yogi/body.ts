@@ -25,7 +25,7 @@ import {
   type Bone,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { colorOf } from './look';
+import { colorOf, optionIndex } from './look';
 import type { MuscleInst } from './muscles';
 import type { BoneName } from './rig';
 
@@ -271,6 +271,7 @@ export function createBody(
     uBlink: { value: 0 },
     uHappy: { value: 0 },
     uBrow: { value: new Color() },
+    uFace: { value: new Vector3() },
   };
   const mat = new MeshStandardMaterial({ roughness: 0.7, metalness: 0 });
   mat.onBeforeCompile = (sh) => {
@@ -310,6 +311,7 @@ uniform float uTime;
 uniform float uBlink;
 uniform float uHappy;
 uniform vec3 uBrow;
+uniform vec3 uFace;
 float edge(float v, float at) { float w = fwidth(v) * 0.8 + 1e-4; return smoothstep(at - w, at + w, v); }`,
       )
       .replace(
@@ -323,35 +325,96 @@ float topM = edge(y, uTopLow) * (1.0 - edge(y, neck)) * (1.0 - edge(ax, uSleeve)
 // низ: от пояса до uPantsLow (руки в T-позе выше пояса)
 float botM = (1.0 - edge(y, 0.995)) * edge(y, uPantsLow);
 vec3 cloth = mix(mix(uSkin, uBottom, botM), uTop, topM);
-// лицо: рисуется на передней стороне головы (в координатах T-позы)
+// лицо: рисуется на передней стороне головы (в координатах T-позы); варианты — uFace (глаза, брови, рот)
 if (vBind.z > 0.06 && y > 1.47 && y < 1.64) {
   vec2 f = vec2(vBind.x, y - 1.56);
   float px = max(fwidth(f.y), 1e-5);
   float open = 1.0 - uBlink;
+  float eyeT = uFace.x;
+  float browT = uFace.y;
+  float mouthT = uFace.z;
+  vec3 lash = vec3(0.13, 0.09, 0.08);
+
+  // ---- глаза ----
   vec2 e = vec2(abs(f.x) - 0.036, f.y + 0.001);
-  // открытый глаз — тёмный овал с бликом; при моргании сплющивается
-  float eo = length(e / vec2(0.0098, 0.0135 * max(open, 0.05)));
+  vec2 er = vec2(0.0098, 0.0135);                       // круглые
+  if (eyeT > 0.5 && eyeT < 1.5) er = vec2(0.0118, 0.0098); // миндаль
+  if (eyeT > 2.5 && eyeT < 3.5) er = vec2(0.0112, 0.0152); // сияющие
+  float eo = length(e / vec2(er.x, er.y * max(open, 0.05)));
   float eyeA = (1.0 - smoothstep(1.0 - px * 90.0, 1.0 + px * 90.0, eo)) * smoothstep(0.08, 0.3, open);
+  float lid = 0.0;
+  if (eyeT > 1.5 && eyeT < 2.5) {
+    // мечтательные: верхнее веко прикрывает половину глаза
+    float lidY = 0.0025 - 22.0 * e.x * e.x;
+    eyeA *= 1.0 - smoothstep(lidY - px, lidY + px, e.y);
+    lid = (1.0 - smoothstep(0.0011, 0.0011 + px * 1.5, abs(e.y - lidY))) * (1.0 - smoothstep(0.0105, 0.012, abs(e.x))) * open;
+  }
+  if (eyeT > 0.5 && eyeT < 1.5) {
+    // миндаль: подводка верхнего века, уголок наружу
+    float ly = er.y * open * 0.92 - 60.0 * e.x * e.x + 0.12 * e.x;
+    lid = (1.0 - smoothstep(0.0012, 0.0012 + px * 1.5, abs(e.y - ly))) * (1.0 - smoothstep(0.0125, 0.0142, abs(e.x))) * smoothstep(0.2, 0.6, open);
+  }
+  if (eyeT > 3.5) {
+    // ресницы: три штриха у внешнего верхнего края
+    for (int k = 0; k < 3; k++) {
+      float ang = 0.35 + float(k) * 0.42;
+      vec2 base = vec2(cos(ang), sin(ang)) * vec2(er.x, er.y * open) * 0.95;
+      vec2 dir = normalize(vec2(cos(ang), sin(ang) * 1.3));
+      vec2 q = e - base;
+      float tq = clamp(dot(q, dir), 0.0, 0.0042);
+      float dq = length(q - dir * tq);
+      lid = max(lid, (1.0 - smoothstep(0.0007, 0.0007 + px * 1.5, dq)) * smoothstep(0.4, 0.8, open));
+    }
+  }
   float glint = (1.0 - smoothstep(0.0018, 0.0018 + px, length(e - vec2(0.0032 * sign(f.x), 0.005)))) * smoothstep(0.5, 0.9, open);
+  if (eyeT > 2.5 && eyeT < 3.5) {
+    glint = max((1.0 - smoothstep(0.0026, 0.0026 + px, length(e - vec2(0.0035 * sign(f.x), 0.0058)))),
+                (1.0 - smoothstep(0.0012, 0.0012 + px, length(e - vec2(-0.0032 * sign(f.x), -0.0055))))) * smoothstep(0.5, 0.9, open);
+  }
   // закрытый глаз — дужка ‿
   float arc = abs(e.y + 0.002 - 42.0 * e.x * e.x);
   float closedA = (1.0 - smoothstep(0.0011, 0.0011 + px * 1.5, arc)) * (1.0 - smoothstep(0.0105, 0.0118, abs(e.x))) * smoothstep(0.3, 0.9, uBlink);
-  // брови
+
+  // ---- брови ----
   vec2 b = vec2(abs(f.x) - 0.038, f.y - 0.0215);
-  float brow = abs(b.y + 22.0 * b.x * b.x);
-  float browA = (1.0 - smoothstep(0.0014, 0.0014 + px * 1.5, brow)) * (1.0 - smoothstep(0.012, 0.014, abs(b.x))) * 0.85;
-  // рот: лёгкая улыбка
-  float mw = mix(0.010, 0.0135, uHappy);
+  float bk = 22.0;
+  float bw = 0.0014;
+  float bl = 0.013;
+  if (browT > 0.5 && browT < 1.5) { bk = 3.0; b.y += 0.12 * b.x - 0.001; }       // прямые, чуть вниз к вискам
+  if (browT > 1.5 && browT < 2.5) { bk = 48.0; b.y -= 0.0015; }                   // дугой
+  if (browT > 2.5) { bk = 16.0; bw = 0.0024 - 0.06 * max(b.x, 0.0); bl = 0.014; } // густые, сужаются к краю
+  float browA = (1.0 - smoothstep(bw, bw + px * 1.5, abs(b.y + bk * b.x * b.x))) * (1.0 - smoothstep(bl - 0.0015, bl, abs(b.x))) * 0.88;
+
+  // ---- рот ----
   vec2 m = vec2(f.x, f.y + 0.047);
-  float mouth = abs(m.y - mix(14.0, 50.0, uHappy) * m.x * m.x);
-  float mouthA = (1.0 - smoothstep(0.0011, 0.0011 + px * 1.5, mouth)) * (1.0 - smoothstep(mw - 0.0015, mw, abs(m.x)));
+  float curv = mix(14.0, 50.0, uHappy);
+  float mw = mix(0.010, 0.0135, uHappy);
+  if (mouthT > 0.5 && mouthT < 1.5) { curv = 48.0; mw = 0.0135; }
+  if (mouthT > 1.5 && mouthT < 2.5) { curv = 6.0 + 20.0 * uHappy; mw = 0.0075; }
+  float mouthA = (1.0 - smoothstep(0.0011, 0.0011 + px * 1.5, abs(m.y - curv * m.x * m.x))) * (1.0 - smoothstep(mw - 0.0015, mw, abs(m.x)));
+  float mouthFill = 0.0;
+  if (mouthT > 2.5 && mouthT < 3.5) {
+    // широкая открытая улыбка: ровный верх, дуга снизу
+    float top = 0.002 + 30.0 * m.x * m.x;
+    float bot = -0.0105 + 60.0 * m.x * m.x;
+    float inside = smoothstep(bot - px, bot + px, m.y) * (1.0 - smoothstep(top - px, top + px, m.y));
+    mouthFill = inside;
+    mouthA = 0.0;
+  }
+  if (mouthT > 3.5) {
+    // котик :3 — две маленькие дужки
+    vec2 c = vec2(abs(m.x) - 0.0052, m.y + 0.001);
+    mouthA = (1.0 - smoothstep(0.001, 0.001 + px * 1.5, abs(c.y - 70.0 * c.x * c.x + 0.0012))) * (1.0 - smoothstep(0.0045, 0.0058, abs(c.x)));
+  }
+
   // румянец
   float blush = (1.0 - smoothstep(0.004, 0.018, length(vec2(abs(f.x) - 0.053, f.y + 0.026)))) * (0.12 + 0.1 * uHappy);
   cloth = mix(cloth, vec3(0.93, 0.5, 0.5), blush);
   cloth = mix(cloth, uBrow, browA);
-  cloth = mix(cloth, uSkin * vec3(0.62, 0.38, 0.38), mouthA);
-  vec3 lash = vec3(0.13, 0.09, 0.08);
-  cloth = mix(cloth, lash, max(eyeA, closedA));
+  vec3 lip = uSkin * vec3(0.62, 0.38, 0.38);
+  cloth = mix(cloth, mix(vec3(0.86, 0.45, 0.45), vec3(0.42, 0.13, 0.14), smoothstep(0.0012, 0.0035, m.y - (-0.0105 + 60.0 * m.x * m.x))), mouthFill);
+  cloth = mix(cloth, lip, mouthA);
+  cloth = mix(cloth, lash, max(max(eyeA, closedA), lid));
   cloth = mix(cloth, vec3(1.0), glint);
 }
 diffuseColor.rgb = cloth;
@@ -393,7 +456,7 @@ roughnessFactor = mix(0.55, 0.82, clothM);`,
 totalEmissiveRadiance += vec3(0.85, 0.08, 0.06) * heat * uMOn * (0.28 + 0.2 * flow);`,
       );
   };
-  mat.customProgramCacheKey = () => `yogi-body-v4-${NM}`;
+  mat.customProgramCacheKey = () => `yogi-body-v5-${NM}`;
 
   const mesh = new SkinnedMesh(geo, mat);
   mesh.name = 'body';
@@ -427,6 +490,7 @@ totalEmissiveRadiance += vec3(0.85, 0.08, 0.06) * heat * uMOn * (0.28 + 0.2 * fl
       u.uPantsLow.value = c.pantsLow;
       u.uFlare.value = c.flare;
       // брови — цвета волос, чуть темнее
+      u.uFace.value.set(optionIndex('eyes', look.eyes), optionIndex('brows', look.brows), optionIndex('mouth', look.mouth));
       u.uBrow.value.set(colorOf('hairColor', look.hairColor)).multiplyScalar(0.8);
     },
     setHeat(heat, on, time) {

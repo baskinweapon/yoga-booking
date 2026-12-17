@@ -138,6 +138,10 @@ export interface YogiLook {
   bottomColor: string;
   accessory: string;
   mat: string;
+  /** Лицо (необязательные: старые сохранённые образы их не содержат) */
+  eyes?: string;
+  brows?: string;
+  mouth?: string;
 }
 
 export interface PracticeStatsDto {
