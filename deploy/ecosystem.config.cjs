@@ -28,7 +28,7 @@ module.exports = {
       exec_mode: 'fork',
       instances: 1,
       autorestart: true,
-      max_memory_restart: '80M',
+      max_memory_restart: '150M',
       restart_delay: 5000,
       time: true,
       env: { NODE_ENV: 'production', PATH },
