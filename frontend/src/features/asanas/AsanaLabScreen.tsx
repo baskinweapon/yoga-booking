@@ -135,7 +135,7 @@ function AsanaCard({ asana, onOpen }: { asana: AsanaDto; onOpen: () => void }) {
           <LevelBadge level={asana.level} className="text-[10.5px]" />
         </span>
       )}
-      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#1e2420]/80 via-[#1e2420]/35 to-transparent p-3 pt-10 text-white">
+      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#1e2420]/90 via-[#1e2420]/55 to-transparent p-3 pt-14 text-white [text-shadow:0_1px_8px_rgb(0_0_0/0.35)]">
         <h3 className="line-clamp-2 text-[14.5px] leading-tight font-bold">{asana.nameEn}</h3>
         <p className="mt-0.5 truncate font-display text-[13px] italic opacity-85">{asana.nameSanskrit}</p>
       </div>

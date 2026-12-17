@@ -112,7 +112,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
         <div aria-hidden className="absolute top-[4%] right-[8%] size-40 rounded-full bg-[#ffe2b0] opacity-40 blur-2xl" />
         <div ref={host} className="absolute inset-0" />
 
-        <span className="absolute top-3.5 start-3.5 rounded-full bg-white/70 px-3 py-1 text-xs font-extrabold text-ink shadow-soft backdrop-blur">
+        <span className="absolute top-3.5 start-3.5 rounded-full bg-card/80 px-3 py-1 text-xs font-extrabold text-ink shadow-soft backdrop-blur">
           {t('level', { n: lv.level })}
         </span>
 
@@ -122,7 +122,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
               initial={{ opacity: 0, y: -6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
-              className="absolute top-3.5 end-3.5 rounded-full bg-white/70 px-3 py-1 text-xs font-semibold text-ink/80 backdrop-blur"
+              className="absolute top-3.5 end-3.5 rounded-full bg-card/80 px-3 py-1 text-xs font-semibold text-ink/80 backdrop-blur"
             >
               {t('waking')} {loading > 0 ? `${Math.round(loading * 100)}%` : ''}
             </motion.span>
@@ -138,7 +138,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.35 }}
-              className="rounded-2xl bg-white/70 px-3.5 py-2 shadow-soft backdrop-blur"
+              className="shrink-0 rounded-2xl bg-card/80 px-3.5 py-2 text-ink shadow-soft backdrop-blur"
             >
               <p className="font-display text-[19px] leading-tight font-medium italic">{pose.sanskrit}</p>
               <p className="text-xs font-semibold text-ink/65">{t(`pose_${pose.id}` as YogiKey)}</p>
@@ -150,7 +150,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                className="mb-1 rounded-full bg-ink/55 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur"
+                className="mb-1 max-w-[52%] rounded-2xl bg-black/50 px-2.5 py-1 text-center text-[11px] leading-snug font-semibold text-white backdrop-blur"
               >
                 ⟷ {t('swipeHint')}
               </motion.span>
@@ -159,7 +159,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
         </div>
 
         {error && (
-          <p className="absolute inset-x-6 top-1/2 -translate-y-1/2 rounded-2xl bg-white/80 p-3 text-center text-sm font-semibold text-clay">
+          <p className="absolute inset-x-6 top-1/2 -translate-y-1/2 rounded-2xl bg-card/90 p-3 text-center text-sm font-semibold text-clay">
             {error}
           </p>
         )}

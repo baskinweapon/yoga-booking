@@ -71,7 +71,7 @@ export function WeekStrip({ days, selected, onSelect, busy, booked, today }: Pro
               {day === today ? tc('today') : weekdayShort(day)}
             </span>
             <span
-              className={`relative mt-1 font-display text-[22px] leading-none font-medium tabular-nums transition-colors ${active ? 'text-bg' : busy.has(day) ? 'text-ink' : 'text-muted/50'}`}
+              className={`relative mt-1 font-display text-[22px] leading-none font-medium tabular-nums transition-colors ${active ? 'text-bg' : busy.has(day) ? 'text-ink' : 'text-muted/75'}`}
             >
               {dayNumber(day)}
             </span>

@@ -50,7 +50,7 @@ export const yogiMsgs = defineMessages({
     'pose_virabhadrasana-2': 'Воин II',
     pose_sukhasana: 'Удобная поза',
     waking: 'Йог просыпается…',
-    swipeHint: 'Крутите пальцем · двумя — приблизить',
+    swipeHint: 'Крутите · двумя пальцами — ближе',
     previewTitle: 'Твой йог',
     previewText: 'Растёт с каждым занятием в студии',
     previewCta: 'Открыть',

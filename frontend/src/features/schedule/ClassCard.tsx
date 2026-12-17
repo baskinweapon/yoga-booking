@@ -73,9 +73,9 @@ export function ClassCard({
           haptic.tap();
           onToggle();
         }}
-        className="flex w-full gap-4 p-4 pb-3 text-start"
+        className="flex w-full gap-3 p-4 pb-3 text-start min-[380px]:gap-4"
       >
-        <div className="flex w-[58px] shrink-0 flex-col pt-0.5">
+        <div className="flex min-w-[58px] shrink-0 flex-col pt-0.5">
           {showDay && (
             <span className="mb-1 text-[10.5px] font-bold tracking-wide text-clay uppercase">{relativeDay(cls.startsAt, tz)}</span>
           )}
@@ -92,8 +92,8 @@ export function ClassCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="flex min-w-0 items-center gap-1.5">
-                <h3 className="truncate text-[16px] leading-snug font-bold">{cls.title ?? cls.style.name}</h3>
+              <div className="flex min-w-0 items-start gap-1.5">
+                <h3 className="line-clamp-2 text-[16px] leading-snug font-bold break-words">{cls.title ?? cls.style.name}</h3>
                 <LangTags langs={cls.languages} />
               </div>
               <p className="mt-0.5 truncate text-[13px] text-muted">
@@ -186,7 +186,7 @@ export function ClassCard({
                   key={left}
                   initial={{ opacity: 0, y: -4 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className={left <= 3 ? 'text-clay' : 'text-muted'}
+                  className={`leading-tight ${left <= 3 ? 'text-clay' : 'text-muted'}`}
                 >
                   {left <= 0 && cls.waitlistCount > 0 ? t('fullWaiting', { n: cls.waitlistCount }) : seatsLeftLabel(left)}
                 </motion.span>

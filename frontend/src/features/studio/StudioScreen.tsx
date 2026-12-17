@@ -220,12 +220,12 @@ function ActionTile({
         haptic.tap();
         onClick();
       }}
-      className={`flex flex-col items-start gap-3 rounded-[24px] p-4 text-start shadow-soft ${tone === 'clay' ? 'bg-clay text-white' : 'bg-ink text-bg'}`}
+      className={`flex flex-col items-start gap-3 rounded-[24px] p-4 text-start shadow-soft ${tone === 'clay' ? 'bg-[#a95f3f] text-white' : 'bg-ink text-bg'}`}
     >
       <span className="flex size-10 items-center justify-center rounded-full bg-white/15">{icon}</span>
       <span>
         <span className="block text-[15px] leading-tight font-bold">{title}</span>
-        <span className="mt-1 block text-xs opacity-75">{sub}</span>
+        <span className="mt-1 block text-xs opacity-85">{sub}</span>
       </span>
     </motion.button>
   );
@@ -235,7 +235,7 @@ function Stat({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="rounded-[24px] bg-card p-3.5 shadow-soft ring-1 ring-line/60">
       <span className="block font-display text-2xl leading-none font-medium tabular-nums">{value}</span>
-      <span className="mt-1.5 block text-[11px] leading-tight font-semibold text-muted">{label}</span>
+      <span className="mt-1.5 block text-[11px] leading-tight font-semibold break-words text-muted">{label}</span>
     </div>
   );
 }

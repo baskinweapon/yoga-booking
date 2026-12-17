@@ -195,7 +195,7 @@ export const studioMsgs = defineMessages({
     photoTechnique: 'Фото + техника',
     statClasses: 'занятий на неделе',
     statBooked: 'записей',
-    statOccupancy: 'заполненность',
+    statOccupancy: 'загрузка',
     myUpcoming: 'Мои ближайшие занятия',
     allUpcoming: 'Все ближайшие занятия',
     loadClassesError: 'Не удалось загрузить занятия',

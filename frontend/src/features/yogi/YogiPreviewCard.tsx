@@ -21,16 +21,16 @@ export function YogiPreviewCard({ me }: { me: MeDto }) {
       }}
       className="yogi-sky relative flex w-full items-center gap-3.5 overflow-hidden rounded-[22px] p-3.5 text-start shadow-soft ring-1 ring-line/50"
     >
-      <span className="relative flex size-12 shrink-0 items-center justify-center rounded-full bg-white/60 text-2xl shadow-soft">
+      <span className="relative flex size-12 shrink-0 items-center justify-center rounded-full bg-card/70 text-2xl shadow-soft">
         🧘
         <span className="absolute -end-1 -bottom-1 rounded-full bg-ink px-1.5 py-0.5 text-[10px] font-extrabold text-bg tabular-nums">{lv.level}</span>
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-[15px] font-bold">{t('previewTitle')}</span>
-        <span className="mt-0.5 block truncate text-[12.5px] text-ink/70">
+        <span className="mt-0.5 line-clamp-2 block text-[12.5px] leading-snug text-ink/70">
           {lv.nextReward ? t('toNext', { n: lv.toNext, level: lv.level + 1 }) : t('previewText')}
         </span>
-        <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-white/60">
+        <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-card/60">
           <motion.span
             className="block h-full rounded-full bg-sage"
             initial={{ width: 0 }}

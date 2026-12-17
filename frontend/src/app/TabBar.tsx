@@ -21,8 +21,8 @@ function YogiIcon() {
 export function TabBar({ isStaff, bookedCount }: { isStaff: boolean; bookedCount: number }) {
   const { tab, setTab } = useNav();
   const t = useT(appMsgs);
-  const items: { id: Tab; label: string; icon: ReactNode; badge?: number }[] = [
-    { id: 'schedule', label: t('tabSchedule'), icon: <CalendarIcon /> },
+  const items: { id: Tab; label: string; short?: string; icon: ReactNode; badge?: number }[] = [
+    { id: 'schedule', label: t('tabSchedule'), short: t('tabScheduleShort'), icon: <CalendarIcon /> },
     { id: 'asanas', label: t('tabAsanas'), icon: <LeafIcon /> },
     { id: 'practice', label: t('tabPractice'), icon: <LotusIcon />, badge: bookedCount },
     { id: 'yogi', label: t('tabYogi'), icon: <YogiIcon /> },
@@ -30,12 +30,12 @@ export function TabBar({ isStaff, bookedCount }: { isStaff: boolean; bookedCount
   ];
 
   return (
-    <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-4 pb-[max(env(safe-area-inset-bottom),14px)]">
+    <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(env(safe-area-inset-bottom),14px)]">
       <motion.div
         initial={{ y: 40, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ ...spring, delay: 0.15 }}
-        className="glass pointer-events-auto mx-auto flex max-w-md gap-1 rounded-[24px] p-1.5 shadow-float"
+        className="glass pointer-events-auto mx-auto flex max-w-md gap-0.5 rounded-[24px] p-1.5 shadow-float"
       >
         {items.map((it) => {
           const active = tab === it.id;
@@ -49,7 +49,7 @@ export function TabBar({ isStaff, bookedCount }: { isStaff: boolean; bookedCount
                 setTab(it.id);
               }}
               aria-current={active ? 'page' : undefined}
-              className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-[18px] py-2 text-[10.5px] font-bold transition-colors duration-300 ${active ? 'text-bg' : 'text-muted'}`}
+              className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-[18px] py-2 text-[10px] font-bold tracking-[-0.01em] transition-[flex-grow,color] duration-300 min-[380px]:text-[10.5px] ${active ? 'flex-[1.35] text-bg' : 'flex-1 text-muted'}`}
             >
               {active && <motion.span layoutId="tab-pill" transition={spring} className="absolute inset-0 rounded-[18px] bg-ink" />}
               <span className="relative">
@@ -66,7 +66,14 @@ export function TabBar({ isStaff, bookedCount }: { isStaff: boolean; bookedCount
                   </motion.span>
                 )}
               </span>
-              <span className="relative whitespace-nowrap">{it.label}</span>
+              {it.short && it.short !== it.label ? (
+                <>
+                  <span className="relative max-w-full truncate min-[360px]:hidden">{it.short}</span>
+                  <span className="relative hidden max-w-full truncate min-[360px]:block">{it.label}</span>
+                </>
+              ) : (
+                <span className="relative max-w-full truncate">{it.label}</span>
+              )}
             </motion.button>
           );
         })}

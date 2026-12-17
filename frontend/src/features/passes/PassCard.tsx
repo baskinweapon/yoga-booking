@@ -40,6 +40,11 @@ export function PassCard({ pass, children }: { pass: MembershipDto; children?: R
         </span>
       </div>
       <div className="min-w-0 flex-1">
+        {pass.status === 'active' && (
+          <span className="mb-1 inline-block rounded-full bg-sage-soft px-2 py-0.5 text-[10px] font-bold tracking-wide text-sage uppercase">
+            {t('status_active')}
+          </span>
+        )}
         <p className="font-bold leading-snug">
           {pass.kind === 'pack' ? t('packTitle', { n: total }) : t('unlimitedTitle')}
         </p>
@@ -53,11 +58,7 @@ export function PassCard({ pass, children }: { pass: MembershipDto; children?: R
         </p>
         {children}
       </div>
-      {pass.status === 'active' && (
-        <span className="shrink-0 self-start rounded-full bg-sage-soft px-2.5 py-1 text-[10.5px] font-bold tracking-wide text-sage uppercase">
-          {t('status_active')}
-        </span>
-      )}
+
     </div>
   );
 }
