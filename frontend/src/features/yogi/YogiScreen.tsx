@@ -2,21 +2,30 @@
  * Вкладка «Мой йог»: 3D-йог делает асаны, уровень растёт с практиками в студии.
  * Грузится лениво (React.lazy) — three.js не попадает в основной бандл.
  */
-import type { MeDto } from '@yoga/shared';
-import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useRef, useState } from 'react';
-import { useT } from '../../i18n/core';
-import { haptic } from '../../lib/telegram';
-import { levelFor, REWARDS } from './level';
-import { createMannequin } from './mannequin';
-import { yogiMsgs } from './messages';
-import { POSES } from './poses';
-import { YogiStage } from './stage';
-import { loadVrmRig } from './vrmRig';
+import type { MeDto } from "@yoga/shared";
+import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
+import { useT } from "../../i18n/core";
+import { haptic } from "../../lib/telegram";
+import { levelFor, REWARDS } from "./level";
+import { LookEditor } from "./LookEditor";
+import { resolveLook } from "./look";
+import { createMannequin } from "./mannequin";
+import { yogiMsgs } from "./messages";
+import { POSES } from "./poses";
+import { YogiStage } from "./stage";
+import { loadVrmRig } from "./vrmRig";
 
 type YogiKey = keyof typeof yogiMsgs.en;
 
 /** Аватар по умолчанию: положите VRM из VRoid Studio в frontend/public/avatars/yogi.vrm */
+/** Камера редактора внешности по вкладкам */
+const FOCUS = {
+  look: { y: 0.86, zoom: 0.42 },
+  clothes: { y: 0.5, zoom: 0.92 },
+  mat: { y: 0.2, zoom: 1.05 },
+} as const;
+
 const DEFAULT_VRM = `${import.meta.env.BASE_URL}avatars/yogi.vrm`;
 
 export default function YogiScreen({ me }: { me: MeDto }) {
@@ -28,11 +37,19 @@ export default function YogiScreen({ me }: { me: MeDto }) {
   const [error, setError] = useState<string | null>(null);
   const [hint, setHint] = useState(true);
   const lv = levelFor(me.stats.attended);
+  const savedLook = resolveLook(me.yogiLook, lv.level);
+  const [editing, setEditing] = useState(false);
   const chips = useRef(new Map<string, HTMLButtonElement>());
 
   // активная поза — в видимой части ленты
   useEffect(() => {
-    chips.current.get(poseId)?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    chips.current
+      .get(poseId)
+      ?.scrollIntoView({
+        behavior: "smooth",
+        inline: "center",
+        block: "nearest",
+      });
   }, [poseId]);
 
   useEffect(() => {
@@ -40,26 +57,39 @@ export default function YogiScreen({ me }: { me: MeDto }) {
     if (!el) return;
     let s: YogiStage;
     try {
-      s = new YogiStage(el, { onPose: setPoseId }, { timeZone: me.config.studioTz });
+      s = new YogiStage(
+        el,
+        { onPose: setPoseId },
+        { timeZone: me.config.studioTz },
+      );
     } catch {
-      setError(t('noWebgl'));
+      setError(t("noWebgl"));
       return;
     }
     stage.current = s;
-    if (import.meta.env.DEV) (window as unknown as { __yogi?: YogiStage }).__yogi = s;
+    if (import.meta.env.DEV)
+      (window as unknown as { __yogi?: YogiStage }).__yogi = s;
     // отладка: ?yogiHour=18.5 — сцена в заданный час
-    const forced = import.meta.env.DEV ? new URLSearchParams(location.search).get('yogiHour') : null;
+    const forced = import.meta.env.DEV
+      ? new URLSearchParams(location.search).get("yogiHour")
+      : null;
     if (forced) s.setHour(Number(forced));
     s.setRig(createMannequin());
+    s.setLook(savedLook);
 
     let cancelled = false;
     void (async () => {
       // есть ли аватар студии
-      const head = await fetch(DEFAULT_VRM, { method: 'HEAD' }).catch(() => null);
+      const head = await fetch(DEFAULT_VRM, { method: "HEAD" }).catch(
+        () => null,
+      );
       if (!head?.ok || cancelled) return;
       setLoading(0);
       try {
-        const rig = await loadVrmRig(DEFAULT_VRM, (r) => !cancelled && setLoading(r));
+        const rig = await loadVrmRig(
+          DEFAULT_VRM,
+          (r) => !cancelled && setLoading(r),
+        );
         if (cancelled) return rig.dispose();
         s.setRig(rig);
       } catch {
@@ -94,7 +124,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
       haptic.success();
     } catch {
       haptic.error();
-      setError(t('vrmError'));
+      setError(t("vrmError"));
     } finally {
       setLoading(null);
       URL.revokeObjectURL(url);
@@ -106,15 +136,42 @@ export default function YogiScreen({ me }: { me: MeDto }) {
   return (
     <div className="space-y-5">
       {/* сцена */}
-      <div className="yogi-sky relative h-[min(60vh,500px)] overflow-hidden rounded-[30px] shadow-soft ring-1 ring-line/50">
+      <div
+        className={`yogi-sky overflow-hidden rounded-[30px] shadow-soft ring-1 ring-line/50 transition-[height] duration-300 ${
+          editing ? 'sticky top-2 z-20 h-[min(42vh,360px)]' : 'relative h-[min(60vh,500px)]'
+        }`}
+      >
         {/* солнце */}
-        <div aria-hidden className="absolute top-[9%] right-[14%] size-24 rounded-full bg-[#fff1cf] opacity-80 blur-[2px]" />
-        <div aria-hidden className="absolute top-[4%] right-[8%] size-40 rounded-full bg-[#ffe2b0] opacity-40 blur-2xl" />
+        <div
+          aria-hidden
+          className="absolute top-[9%] right-[14%] size-24 rounded-full bg-[#fff1cf] opacity-80 blur-[2px]"
+        />
+        <div
+          aria-hidden
+          className="absolute top-[4%] right-[8%] size-40 rounded-full bg-[#ffe2b0] opacity-40 blur-2xl"
+        />
         <div ref={host} className="absolute inset-0" />
 
         <span className="absolute top-3.5 start-3.5 rounded-full bg-card/80 px-3 py-1 text-xs font-extrabold text-ink shadow-soft backdrop-blur">
-          {t('level', { n: lv.level })}
+          {t("level", { n: lv.level })}
         </span>
+        {!editing && loading === null && (
+          <button
+            type="button"
+            onClick={() => {
+              haptic.tap();
+              setEditing(true);
+              // стоим спокойно и смотрим поближе
+              stage.current?.setAuto(false);
+              stage.current?.setPose('tadasana', true);
+              stage.current?.setFocus(FOCUS.look);
+            }}
+            className="absolute top-3 end-3 flex items-center gap-1.5 rounded-full bg-ink/85 px-3 py-1.5 text-xs font-bold text-bg shadow-soft backdrop-blur"
+          >
+            <span aria-hidden>✦</span>
+            {t("editLook")}
+          </button>
+        )}
 
         <AnimatePresence>
           {loading !== null && (
@@ -124,7 +181,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
               exit={{ opacity: 0 }}
               className="absolute top-3.5 end-3.5 rounded-full bg-card/80 px-3 py-1 text-xs font-semibold text-ink/80 backdrop-blur"
             >
-              {t('waking')} {loading > 0 ? `${Math.round(loading * 100)}%` : ''}
+              {t("waking")} {loading > 0 ? `${Math.round(loading * 100)}%` : ""}
             </motion.span>
           )}
         </AnimatePresence>
@@ -140,8 +197,12 @@ export default function YogiScreen({ me }: { me: MeDto }) {
               transition={{ duration: 0.35 }}
               className="shrink-0 rounded-2xl bg-card/80 px-3.5 py-2 text-ink shadow-soft backdrop-blur"
             >
-              <p className="font-display text-[19px] leading-tight font-medium italic">{pose.sanskrit}</p>
-              <p className="text-xs font-semibold text-ink/65">{t(`pose_${pose.id}` as YogiKey)}</p>
+              <p className="font-display text-[19px] leading-tight font-medium italic">
+                {pose.sanskrit}
+              </p>
+              <p className="text-xs font-semibold text-ink/65">
+                {t(`pose_${pose.id}` as YogiKey)}
+              </p>
             </motion.div>
           </AnimatePresence>
           <AnimatePresence>
@@ -152,7 +213,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
                 exit={{ opacity: 0 }}
                 className="mb-1 max-w-[52%] rounded-2xl bg-black/50 px-2.5 py-1 text-center text-[11px] leading-snug font-semibold text-white backdrop-blur"
               >
-                ⟷ {t('swipeHint')}
+                ⟷ {t("swipeHint")}
               </motion.span>
             )}
           </AnimatePresence>
@@ -165,69 +226,124 @@ export default function YogiScreen({ me }: { me: MeDto }) {
         )}
       </div>
 
-      {/* позы */}
-      <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
-        {POSES.map((p) => {
-          const on = p.id === poseId;
-          return (
-            <button
-              key={p.id}
-              ref={(el) => {
-                if (el) chips.current.set(p.id, el);
-              }}
-              type="button"
-              onClick={() => pick(p.id)}
-              className={`relative shrink-0 rounded-full px-3.5 py-2 text-[13px] font-bold ring-1 transition-colors ${on ? 'text-bg ring-ink' : 'bg-card text-ink/75 ring-line'}`}
-            >
-              {on && <motion.span layoutId="yogi-pose" className="absolute inset-0 rounded-full bg-ink" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
-              <span className="relative">{t(`pose_${p.id}` as YogiKey)}</span>
-            </button>
-          );
-        })}
-      </div>
+      {editing && (
+        <LookEditor
+          initial={savedLook}
+          level={lv.level}
+          onChange={(l) => stage.current?.setLook(l)}
+          onTab={(tb) => stage.current?.setFocus(FOCUS[tb])}
+          onClose={() => {
+            setEditing(false);
+            stage.current?.setFocus(null);
+            stage.current?.setAuto(true);
+          }}
+        />
+      )}
 
-      {/* уровень и награды */}
-      <section className="rounded-[24px] bg-card p-4 shadow-soft ring-1 ring-line/60">
-        <div className="flex items-baseline justify-between">
-          <p className="font-display text-[22px] font-medium">{t('level', { n: lv.level })}</p>
-          <p className="text-xs font-semibold text-muted">{lv.nextReward ? t('toNext', { n: lv.toNext, level: lv.level + 1 }) : t('maxLevel')}</p>
-        </div>
-        <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-line/70">
-          <motion.div
-            className="h-full rounded-full bg-gradient-to-r from-sage to-[#c9b06b]"
-            initial={{ width: 0 }}
-            animate={{ width: `${Math.max(4, lv.progress * 100)}%` }}
-            transition={{ duration: 1, ease: [0.22, 1, 0.36, 1] }}
-          />
-        </div>
-        <ul className="mt-4 grid grid-cols-5 gap-2">
-          {REWARDS.map((r) => {
-            const open = lv.level >= r.level;
-            const next = lv.nextReward?.key === r.key;
-            return (
-              <li key={r.key} className="flex flex-col items-center gap-1 text-center">
-                <span
-                  className={`relative flex size-12 items-center justify-center rounded-2xl text-xl ring-1 ${
-                    open ? 'free-shine ring-sage/30' : next ? 'bg-bg ring-clay/40' : 'bg-bg ring-line grayscale opacity-55'
-                  }`}
+      {/* позы */}
+      {!editing && (
+        <>
+          <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
+            {POSES.map((p) => {
+              const on = p.id === poseId;
+              return (
+                <button
+                  key={p.id}
+                  ref={(el) => {
+                    if (el) chips.current.set(p.id, el);
+                  }}
+                  type="button"
+                  onClick={() => pick(p.id)}
+                  className={`relative shrink-0 rounded-full px-3.5 py-2 text-[13px] font-bold ring-1 transition-colors ${on ? "text-bg ring-ink" : "bg-card text-ink/75 ring-line"}`}
                 >
-                  {r.icon}
-                  {!open && <span className="absolute -end-1 -bottom-1 rounded-full bg-card px-1 text-[10px] font-bold text-muted ring-1 ring-line">{r.level}</span>}
-                </span>
-                <span className={`text-[10px] leading-tight font-semibold ${open ? 'text-sage' : 'text-muted'}`}>{t(r.key)}</span>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+                  {on && (
+                    <motion.span
+                      layoutId="yogi-pose"
+                      className="absolute inset-0 rounded-full bg-ink"
+                      transition={{
+                        type: "spring",
+                        stiffness: 500,
+                        damping: 38,
+                      }}
+                    />
+                  )}
+                  <span className="relative">
+                    {t(`pose_${p.id}` as YogiKey)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* уровень и награды */}
+          <section className="rounded-[24px] bg-card p-4 shadow-soft ring-1 ring-line/60">
+            <div className="flex items-baseline justify-between">
+              <p className="font-display text-[22px] font-medium">
+                {t("level", { n: lv.level })}
+              </p>
+              <p className="text-xs font-semibold text-muted">
+                {lv.nextReward
+                  ? t("toNext", { n: lv.toNext, level: lv.level + 1 })
+                  : t("maxLevel")}
+              </p>
+            </div>
+            <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-line/70">
+              <motion.div
+                className="h-full rounded-full bg-gradient-to-r from-sage to-[#c9b06b]"
+                initial={{ width: 0 }}
+                animate={{ width: `${Math.max(4, lv.progress * 100)}%` }}
+                transition={{ duration: 1, ease: [0.22, 1, 0.36, 1] }}
+              />
+            </div>
+            <ul className="mt-4 grid grid-cols-5 gap-2">
+              {REWARDS.map((r) => {
+                const open = lv.level >= r.level;
+                const next = lv.nextReward?.key === r.key;
+                return (
+                  <li
+                    key={r.key}
+                    className="flex flex-col items-center gap-1 text-center"
+                  >
+                    <span
+                      className={`relative flex size-12 items-center justify-center rounded-2xl text-xl ring-1 ${
+                        open
+                          ? "free-shine ring-sage/30"
+                          : next
+                            ? "bg-bg ring-clay/40"
+                            : "bg-bg ring-line grayscale opacity-55"
+                      }`}
+                    >
+                      {r.icon}
+                      {!open && (
+                        <span className="absolute -end-1 -bottom-1 rounded-full bg-card px-1 text-[10px] font-bold text-muted ring-1 ring-line">
+                          {r.level}
+                        </span>
+                      )}
+                    </span>
+                    <span
+                      className={`text-[10px] leading-tight font-semibold ${open ? "text-sage" : "text-muted"}`}
+                    >
+                      {t(r.key)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        </>
+      )}
 
       {/* свой VRM — для студии, проверить аватар из VRoid до публикации */}
       {me.isAdmin && (
         <label className="flex cursor-pointer items-center gap-3 rounded-[22px] bg-bg p-3.5 ring-1 ring-dashed ring-line">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-card text-lg ring-1 ring-line">🧍</span>
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-card text-lg ring-1 ring-line">
+            🧍
+          </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-bold">{t('customVrm')}</span>
-            <span className="block text-xs text-muted">{t('customVrmHint')}</span>
+            <span className="block text-sm font-bold">{t("customVrm")}</span>
+            <span className="block text-xs text-muted">
+              {t("customVrmHint")}
+            </span>
           </span>
           <input
             type="file"
@@ -236,7 +352,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
             onChange={(e) => {
               const f = e.target.files?.[0];
               if (f) void tryVrm(f);
-              e.target.value = '';
+              e.target.value = "";
             }}
           />
         </label>

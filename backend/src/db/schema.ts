@@ -1,3 +1,4 @@
+import type { YogiLook } from '@yoga/shared';
 import { relations, sql } from 'drizzle-orm';
 import {
   check,
@@ -38,6 +39,8 @@ export const users = sqliteTable('users', {
   /** Язык интерфейса, выбранный в приложении (null — по languageCode из Telegram) */
   uiLang: text('ui_lang', { enum: LANGS }),
   photoUrl: text('photo_url'),
+  /** Внешность йога (JSON YogiLook; null — по умолчанию) */
+  yogiLook: text('yogi_look', { mode: 'json' }).$type<YogiLook>(),
   /** Может ли бот писать в личку: /start или WebApp.requestWriteAccess(). Сбрасываем при 403. */
   canMessage: integer('can_message', { mode: 'boolean' }).notNull().default(false),
   /** student — ученик; teacher — ведёт свои занятия; admin — всё (выдаётся только через ADMIN_IDS). */

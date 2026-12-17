@@ -71,6 +71,13 @@
       "when": 1797240472207,
       "tag": "0009_price",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797504562133,
+      "tag": "0010_yogi_look",
+      "breakpoints": true
     }
   ]
 }

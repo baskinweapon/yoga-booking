@@ -1,0 +1,1 @@
+ALTER TABLE `users` ADD `yogi_look` text;

@@ -21,6 +21,7 @@ import type {
   TeacherDto,
   TeamMemberDto,
   WaitlistEntryDto,
+  YogiLook,
 } from '@yoga/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api } from './client';
@@ -65,6 +66,15 @@ export function useSetLanguage() {
       // названия и даты в кэше не зависят от языка, но сообщения сервера — да
       void qc.invalidateQueries({ queryKey: ['classes'] });
     },
+  });
+}
+
+/** Внешность йога: сохраняется в профиле, кэш /me обновляется сразу */
+export function useSaveYogiLook() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (look: YogiLook) => api<YogiLook>('PATCH', '/me/yogi', look),
+    onSuccess: (yogiLook) => qc.setQueryData<MeDto>(qk.me, (me) => (me ? { ...me, yogiLook } : me)),
   });
 }
 

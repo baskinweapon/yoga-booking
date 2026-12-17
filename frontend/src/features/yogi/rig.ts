@@ -1,3 +1,5 @@
+import type { YogiLook } from '@yoga/shared';
+import type { Parts } from './parts';
 /**
  * Общий «скелет» йога. Кости и оси — как у нормализованного гуманоида VRM 1.0
  * (three-vrm `getNormalizedBoneNode`): в покое T-поза, все повороты нулевые,
@@ -48,5 +50,7 @@ export interface Rig {
   lookAt(target: Object3D | null): void;
   /** Каждый кадр: физика волос и одежды, мимика */
   update(dt: number): void;
+  /** Внешность (только у манекена; у VRM-аватара игнорируется). parts — причёски и аксессуары, null — ещё грузятся */
+  setLook?(look: YogiLook, parts: Parts | null): void;
   dispose(): void;
 }

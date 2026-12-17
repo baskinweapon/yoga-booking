@@ -2,8 +2,10 @@
  * Манекен-заглушка: мягкая стилизованная фигура со скелетом нормализованного VRM.
  * Показывается, пока грузится VRM-аватар, или если файла аватара ещё нет.
  */
+import type { YogiLook } from '@yoga/shared';
 import {
   CapsuleGeometry,
+  CylinderGeometry,
   Group,
   Mesh,
   MeshStandardMaterial,
@@ -13,12 +15,10 @@ import {
   Vector3,
   type Material,
 } from 'three';
+import { colorOf, DEFAULT_LOOK } from './look';
+import type { Parts } from './parts';
 import type { BoneName, Rig } from './rig';
 
-const SKIN = '#e9c3a4';
-const TOP = '#8ea58f'; // шалфей
-const PANTS = '#3c3a36';
-const HAIR = '#3a2a22';
 
 type Def = { name: BoneName; parent: BoneName | null; at: [number, number, number] };
 
@@ -60,10 +60,21 @@ export function createMannequin(): Rig {
     mats.push(m);
     return m;
   };
-  const skin = mat(SKIN, 0.55);
-  const top = mat(TOP, 0.8);
-  const pants = mat(PANTS, 0.85);
-  const hair = mat(HAIR, 0.7);
+  const skin = mat(colorOf('skin', DEFAULT_LOOK.skin), 0.55);
+  const top = mat(colorOf('topColor', DEFAULT_LOOK.topColor), 0.8);
+  const pants = mat(colorOf('bottomColor', DEFAULT_LOOK.bottomColor), 0.85);
+  const hair = mat(colorOf('hairColor', DEFAULT_LOOK.hairColor), 0.7);
+
+  /** Сегменты, чей материал зависит от фасона: правило → skin / top / pants / null (скрыть) */
+  type Pick = (l: YogiLook) => Material | null;
+  const styled: { mesh: Mesh; pick: Pick }[] = [];
+  const style = (mesh: Mesh, pick: Pick) => {
+    styled.push({ mesh, pick });
+    return mesh;
+  };
+  const sleeve = (l: YogiLook) => (l.top === 'tee' || l.top === 'long' ? top : skin);
+  const longSleeve = (l: YogiLook) => (l.top === 'long' ? top : skin);
+  const shin = (l: YogiLook) => (l.bottom === 'shorts' ? skin : l.bottom === 'flare' ? null : pants);
 
   const add = (parent: Object3D, mesh: Mesh) => {
     mesh.castShadow = true;
@@ -95,7 +106,7 @@ export function createMannequin(): Rig {
 
   // корпус
   limb(B('hips'), [0, 0.08, 0], 0.115, pants, [1.18, 1, 0.9]);
-  limb(B('spine'), [0, 0.14, 0], 0.1, top, [1.08, 1, 0.82]);
+  style(limb(B('spine'), [0, 0.14, 0], 0.1, top, [1.08, 1, 0.82]), (l) => (l.top === 'crop' ? skin : top));
   limb(B('chest'), [0, 0.12, 0], 0.112, top, [1.22, 1, 0.86]);
   limb(B('upperChest'), [0, 0.06, 0], 0.1, top, [1.2, 1, 0.84]);
   limb(B('upperChest'), [0, 0.11, 0], 0.07, skin, [1.5, 1, 0.8]);
@@ -104,33 +115,73 @@ export function createMannequin(): Rig {
   const head = add(B('head'), new Mesh(new SphereGeometry(0.112, 28, 20), skin));
   head.position.set(0, 0.1, 0.005);
   head.scale.set(0.95, 1.05, 1);
+  const fallbackHair: Mesh[] = [];
   const cap = add(B('head'), new Mesh(new SphereGeometry(0.118, 28, 20, 0, Math.PI * 2, 0, Math.PI * 0.55), hair));
   cap.position.set(0, 0.112, -0.008);
   cap.rotation.x = -0.35;
   const bun = add(B('head'), new Mesh(new SphereGeometry(0.052, 20, 14), hair));
   bun.position.set(0, 0.22, -0.06);
+  fallbackHair.push(cap, bun);
 
   for (const s of ['left', 'right'] as const) {
     const k = s === 'left' ? 1 : -1;
-    limb(B(`${s}Shoulder`), [0.12 * k, 0, 0], 0.05, skin);
+    style(limb(B(`${s}Shoulder`), [0.12 * k, 0, 0], 0.05, skin), (l) => (l.top === 'tank' || l.top === 'crop' ? skin : top));
     // суставы — сферы, чтобы сгибы были плавными
     const joint = (b: Object3D, r: number, m: Material) => add(b, new Mesh(new SphereGeometry(r, 18, 12), m));
-    joint(B(`${s}UpperArm`), 0.05, skin);
-    joint(B(`${s}LowerArm`), 0.04, skin);
+    style(joint(B(`${s}UpperArm`), 0.05, skin), sleeve);
+    style(joint(B(`${s}LowerArm`), 0.04, skin), longSleeve);
     joint(B(`${s}Hand`), 0.034, skin);
     joint(B(`${s}UpperLeg`), 0.078, pants);
-    joint(B(`${s}LowerLeg`), 0.058, pants);
+    style(joint(B(`${s}LowerLeg`), 0.058, pants), (l) => (l.bottom === 'shorts' ? skin : pants));
     joint(B(`${s}Foot`), 0.042, skin);
-    limb(B(`${s}UpperArm`), [0.26 * k, 0, 0], 0.044, skin);
-    limb(B(`${s}LowerArm`), [0.24 * k, 0, 0], 0.037, skin);
+    style(limb(B(`${s}UpperArm`), [0.26 * k, 0, 0], 0.044, skin), sleeve);
+    style(limb(B(`${s}LowerArm`), [0.24 * k, 0, 0], 0.037, skin), longSleeve);
     limb(B(`${s}Hand`), [0.075 * k, 0, 0], 0.032, skin, [1, 1, 0.55]);
     limb(B(`${s}UpperLeg`), [0, -0.41, 0], 0.07, pants);
-    limb(B(`${s}LowerLeg`), [0, -0.41, 0], 0.052, pants);
+    style(limb(B(`${s}LowerLeg`), [0, -0.41, 0], 0.052, pants), shin);
+    // клёш: расширяется книзу
+    const flare = add(B(`${s}LowerLeg`), new Mesh(new CylinderGeometry(0.056, 0.092, 0.39, 18, 1), pants));
+    flare.position.set(0, -0.2, 0);
+    style(flare, (l) => (l.bottom === 'flare' ? pants : null));
     limb(B(`${s}Foot`), [0, -0.035, 0.13], 0.036, skin, [1.1, 1, 1]);
   }
 
+  // причёски и аксессуары из parts.glb — дочерние объекты кости головы (координаты уже в её системе)
+  let worn: Object3D[] = [];
+  const setLook = (look: YogiLook, parts: Parts | null) => {
+    skin.color.set(colorOf('skin', look.skin));
+    top.color.set(colorOf('topColor', look.topColor));
+    pants.color.set(colorOf('bottomColor', look.bottomColor));
+    hair.color.set(colorOf('hairColor', look.hairColor));
+    for (const { mesh, pick } of styled) {
+      const m = pick(look);
+      mesh.visible = m !== null;
+      if (m) mesh.material = m;
+    }
+    if (!parts) return;
+    for (const o of worn) o.removeFromParent();
+    worn = [];
+    for (const name of [`hair_${look.hair}`, look.accessory !== 'none' ? `acc_${look.accessory}` : '']) {
+      const src = name && parts.get(name);
+      if (!src) continue;
+      const o = src.clone();
+      o.traverse((n) => {
+        if (!(n instanceof Mesh)) return;
+        n.castShadow = true;
+        n.receiveShadow = true;
+        // «tint» — цвет волос; остальные материалы (золото, оправа, лепестки) — как в модели
+        if ((n.material as Material).name === 'tint') n.material = hair;
+      });
+      B('head').add(o);
+      worn.push(o);
+    }
+    for (const m of fallbackHair) m.visible = !worn.some((o) => o.name.startsWith('hair_'));
+  };
+  setLook(DEFAULT_LOOK, null);
+
   return {
     root,
+    setLook,
     bone: (n) => bones.get(n) ?? null,
     legLength: 0.82,
     height: 1.72,
@@ -139,6 +190,8 @@ export function createMannequin(): Rig {
     lookAt: () => {},
     update: () => {},
     dispose: () => {
+      // геометрии и материалы частей общие (кэш parts.ts) — их не освобождаем
+      for (const o of worn) o.removeFromParent();
       geos.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());
     },

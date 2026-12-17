@@ -1,3 +1,4 @@
+import type { YogiLook } from '@yoga/shared';
 import { and, eq, inArray, notInArray } from 'drizzle-orm';
 import { config } from '../config.js';
 import type { TelegramInitUser } from '../lib/init-data.js';
@@ -86,6 +87,10 @@ export function userLang(u: Pick<User, 'uiLang' | 'languageCode'> | undefined | 
   if (code.startsWith('ru') || code.startsWith('uk') || code.startsWith('be')) return 'ru';
   if (code.startsWith('he') || code.startsWith('iw')) return 'he';
   return 'en';
+}
+
+export function setYogiLook(userId: number, look: YogiLook): void {
+  db.update(users).set({ yogiLook: look }).where(eq(users.id, userId)).run();
 }
 
 export function setUiLang(userId: number, lang: Lang): void {

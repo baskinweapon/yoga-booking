@@ -1,14 +1,15 @@
 /** Уровень йога по числу практик (отметка «пришёл» или прошедшая запись). Без three.js — для превью. */
 
-export type RewardKey = 'rew_mat' | 'rew_outfit' | 'rew_beach' | 'rew_pose' | 'rew_aura';
+/** Награды = вещи гардероба, открывающиеся на уровне (уровни вариантов — в look.ts) */
+export type RewardKey = 'rew_mat' | 'rew_outfit' | 'rew_hair' | 'rew_jewel' | 'rew_gold';
 
 /** Награда открывается на уровне */
 export const REWARDS: { level: number; key: RewardKey; icon: string }[] = [
   { level: 2, key: 'rew_mat', icon: '🧘' },
   { level: 3, key: 'rew_outfit', icon: '👕' },
-  { level: 4, key: 'rew_beach', icon: '🏖️' },
-  { level: 5, key: 'rew_pose', icon: '💃' },
-  { level: 6, key: 'rew_aura', icon: '✨' },
+  { level: 4, key: 'rew_hair', icon: '💇' },
+  { level: 5, key: 'rew_jewel', icon: '🪷' },
+  { level: 6, key: 'rew_gold', icon: '✨' },
 ];
 
 /** Порог уровня L: 0, 1, 3, 6, 10, 15… практик */

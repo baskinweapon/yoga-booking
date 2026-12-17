@@ -1,4 +1,4 @@
-import type { ClassDto, MeDto, MembershipDto, MyBookingDto } from '@yoga/shared';
+import type { ClassDto, MeDto, MembershipDto, MyBookingDto, YogiLook } from '@yoga/shared';
 import { myMemberships } from '../services/memberships.js';
 import type { FastifyPluginAsync } from 'fastify';
 import { config } from '../config.js';
@@ -8,9 +8,23 @@ import { setCanMessage } from '../services/users.js';
 import { myWaitlistClassIds } from '../services/waitlist.js';
 import { LANGS } from '../db/schema.js';
 import { z } from 'zod';
-import { setUiLang, userLang } from '../services/users.js';
+import { setUiLang, setYogiLook, userLang } from '../services/users.js';
 
 const SettingsBody = z.object({ lang: z.enum(LANGS) });
+
+/** id вариантов из каталога фронтенда; уровни проверяет приложение (обход даёт только косметику) */
+const LookId = z.string().regex(/^[a-z0-9-]{1,24}$/);
+const YogiLookBody = z.object({
+  skin: LookId,
+  hair: LookId,
+  hairColor: LookId,
+  top: LookId,
+  topColor: LookId,
+  bottom: LookId,
+  bottomColor: LookId,
+  accessory: LookId,
+  mat: LookId,
+});
 
 export const meRoutes: FastifyPluginAsync = async (app) => {
   /** Профиль, роль и активные предстоящие записи. */
@@ -36,6 +50,7 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
       },
       bookings: listMyBookings(u.id),
       stats: practiceStats(u.id),
+      yogiLook: u.yogiLook ?? null,
     };
   });
 
@@ -44,6 +59,13 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
     const { lang } = SettingsBody.parse(req.body);
     setUiLang(req.user.id, lang);
     return { lang };
+  });
+
+  /** Внешность йога */
+  app.patch('/me/yogi', async (req): Promise<YogiLook> => {
+    const look = YogiLookBody.parse(req.body);
+    setYogiLook(req.user.id, look);
+    return look;
   });
 
   /** Мои абонементы (действующие, будущие и закончившиеся за месяц) */

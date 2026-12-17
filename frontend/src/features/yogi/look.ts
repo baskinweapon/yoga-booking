@@ -1,0 +1,76 @@
+/**
+ * Каталог внешности йога. id сохраняются на сервере (users.yogi_look), поэтому их не переименовываем.
+ * level — с какого уровня вариант открыт (уровни — см. level.ts).
+ */
+import type { YogiLook } from '@yoga/shared';
+
+export type LookSlot = keyof YogiLook;
+
+export interface LookOption {
+  id: string;
+  level: number;
+  /** Цвет (для образцов и материалов) */
+  color?: string;
+}
+
+const C = (id: string, color: string, level = 1): LookOption => ({ id, color, level });
+const S = (id: string, level = 1): LookOption => ({ id, level });
+
+const CLOTH: LookOption[] = [
+  C('sage', '#8ea58f'),
+  C('charcoal', '#3c3a36'),
+  C('sand', '#d9cbb3'),
+  C('white', '#f1ede6'),
+  C('clay', '#c47d5b', 3),
+  C('lavender', '#a99bc4', 3),
+  C('ocean', '#4f7d8c', 3),
+  C('gold', '#c9a14a', 6),
+];
+
+export const CATALOG: Record<LookSlot, LookOption[]> = {
+  skin: [C('porcelain', '#f3d7c2'), C('light', '#e9c3a4'), C('honey', '#d9a77f'), C('tan', '#b9825a'), C('brown', '#8d5a3b'), C('deep', '#5e3a26')],
+  hair: [S('bun'), S('ponytail'), S('short'), S('long'), S('braid', 4), S('curly', 4), S('twinbuns', 4)],
+  hairColor: [
+    C('espresso', '#3a2a22'),
+    C('black', '#1c1a19'),
+    C('chestnut', '#6b3f26'),
+    C('auburn', '#8c3b22'),
+    C('blonde', '#c9a46a'),
+    C('silver', '#c9c5bf', 4),
+    C('rose', '#d99aa8', 4),
+  ],
+  top: [S('tank'), S('tee'), S('long'), S('crop', 3)],
+  topColor: CLOTH,
+  bottom: [S('leggings'), S('shorts'), S('flare', 3)],
+  bottomColor: CLOTH,
+  accessory: [S('none'), S('glasses'), S('headband', 2), S('earrings', 5), S('flower', 5)],
+  mat: [C('sage', '#9db39b'), C('sand', '#d8c7a6'), C('charcoal', '#4a4842'), C('sunset', '#e39a7a', 2), C('lavender', '#b7a8d6', 2), C('gold', '#d4b25e', 6)],
+};
+
+export const DEFAULT_LOOK: YogiLook = {
+  skin: 'light',
+  hair: 'bun',
+  hairColor: 'espresso',
+  top: 'tank',
+  topColor: 'sage',
+  bottom: 'leggings',
+  bottomColor: 'charcoal',
+  accessory: 'none',
+  mat: 'sage',
+};
+
+export const SLOTS = Object.keys(DEFAULT_LOOK) as LookSlot[];
+
+export const option = (slot: LookSlot, id: string) => CATALOG[slot].find((o) => o.id === id);
+
+/** Сохранённое + значения по умолчанию; неизвестные и закрытые по уровню варианты — по умолчанию */
+export function resolveLook(saved: Partial<YogiLook> | null | undefined, level = Infinity): YogiLook {
+  const out = { ...DEFAULT_LOOK };
+  for (const slot of SLOTS) {
+    const o = saved?.[slot] ? option(slot, saved[slot]) : undefined;
+    if (o && o.level <= level) out[slot] = o.id;
+  }
+  return out;
+}
+
+export const colorOf = (slot: LookSlot, id: string) => option(slot, id)?.color ?? option(slot, DEFAULT_LOOK[slot])!.color!;

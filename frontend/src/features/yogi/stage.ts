@@ -20,6 +20,9 @@ import {
 import { poseById, POSES, type Pose, type Steps } from './poses';
 import { BONES, type BoneName, type Rig } from './rig';
 import { createEnvironment, type Environment } from './environment';
+import type { YogiLook } from '@yoga/shared';
+import { colorOf, DEFAULT_LOOK } from './look';
+import { loadParts, type Parts } from './parts';
 
 const TRANSITION_S = 2.0;
 const HOLD_S = 5.5;
@@ -158,6 +161,7 @@ export class YogiStage {
     rig.root.updateMatrixWorld(true);
     this.ankleRest = Math.max(0.02, rig.bone('leftFoot')?.getWorldPosition(this.tmpV).y ?? 0.05);
     rig.lookAt(this.camera);
+    rig.setLook?.(this.look, this.parts);
     // сразу в текущую позу, без перехода
     this.computeTargets(this.pose);
     for (const b of BONES) this.base.set(b, this.to.get(b)!.clone());
@@ -166,6 +170,37 @@ export class YogiStage {
     this.apply();
     this.resize();
   }
+
+  /* ---------------- внешность ---------------- */
+
+  private look: YogiLook = DEFAULT_LOOK;
+  private parts: Parts | null = null;
+  private partsRequested = false;
+
+  /** Внешность манекена и цвет коврика. Причёски/аксессуары подгружаются при первом вызове. */
+  setLook(look: YogiLook) {
+    this.look = look;
+    this.rig?.setLook?.(look, this.parts);
+    this.env.setMatColor(colorOf('mat', look.mat));
+    if (!this.partsRequested) {
+      this.partsRequested = true;
+      loadParts()
+        .then((p) => {
+          if (this.disposed) return;
+          this.parts = p;
+          this.rig?.setLook?.(this.look, p);
+        })
+        .catch(() => {
+          this.partsRequested = false; // останется процедурная причёска
+        });
+    }
+  }
+
+  /** Кадр редактора внешности: y — высота взгляда (доля роста), zoom — дистанция (1 — весь рост); null — обычный кадр позы */
+  setFocus(focus: { y: number; zoom: number } | null) {
+    this.focus = focus;
+  }
+  private focus: { y: number; zoom: number } | null = null;
 
   /* ---------------- позы ---------------- */
 
@@ -298,9 +333,9 @@ export class YogiStage {
     this.azimuth = this.pinnedAz ?? Math.sin(this.time * 0.18) * 0.22 + this.userAz;
     // кадр под позу: сидя — ниже и ближе
     const k = Math.min(1, dt * 1.6);
-    const wantY = this.pose.frame ? this.pose.frame.y * this.rigHeight : this.baseTargetY;
+    const wantY = this.focus ? this.focus.y * this.rigHeight : this.pose.frame ? this.pose.frame.y * this.rigHeight : this.baseTargetY;
     this.targetY += (wantY - this.targetY) * k;
-    this.zoom += ((this.pose.frame?.zoom ?? 1) - this.zoom) * k;
+    this.zoom += ((this.focus?.zoom ?? this.pose.frame?.zoom ?? 1) - this.zoom) * k;
     this.placeCamera();
 
     this.renderer.render(this.scene, this.camera);

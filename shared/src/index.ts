@@ -123,6 +123,21 @@ export interface MeDto {
   /** Активные предстоящие записи */
   bookings: MyBookingDto[];
   stats: PracticeStatsDto;
+  /** Внешность йога (null — по умолчанию) */
+  yogiLook: YogiLook | null;
+}
+
+/** Внешность йога: id вариантов из каталога фронтенда (features/yogi/look.ts) */
+export interface YogiLook {
+  skin: string;
+  hair: string;
+  hairColor: string;
+  top: string;
+  topColor: string;
+  bottom: string;
+  bottomColor: string;
+  accessory: string;
+  mat: string;
 }
 
 export interface PracticeStatsDto {
