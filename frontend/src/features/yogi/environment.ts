@@ -1,128 +1,148 @@
-/**
- * Окружение сцены йога: небо, солнце, свет, тени, пол, коврик, атмосферные частицы.
- *
- * ГРАНИЦА МОДУЛЯ (см. ENVIRONMENT_BRIEF.md): stage.ts вызывает только createEnvironment,
- * update и dispose. Персонаж стоит в начале координат на полу y = 0 и смотрит на +Z,
- * камера — со стороны +Z. Свет и тени для персонажа тоже создаются здесь.
- *
- * Сейчас — базовая версия (закатный свет, коврик, пылинки). Пляж, солнце по времени суток,
- * дерево и камни — задача из ENVIRONMENT_BRIEF.md.
- */
 import {
   AdditiveBlending,
-  BufferAttribute,
   BufferGeometry,
-  CanvasTexture,
+  Color,
   DirectionalLight,
+  Float32BufferAttribute,
+  FogExp2,
+  Group,
   HemisphereLight,
+  InstancedMesh,
+  MathUtils,
   Mesh,
   MeshStandardMaterial,
-  PlaneGeometry,
   Points,
-  PointsMaterial,
-  ShadowMaterial,
-  type Material,
+  ShaderMaterial,
   type Scene,
   type WebGLRenderer,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { atmosphere, type Uniforms } from './env/sky';
+import { beach, contacts } from './env/beach';
+import { randomSource, rocks, tree } from './env/grove';
 
 export interface EnvironmentOptions {
   renderer: WebGLRenderer;
-  /** Часовой пояс студии (IANA), например 'Asia/Jerusalem' — для солнца по времени суток */
   timeZone: string;
 }
 
 export interface Environment {
-  /** Каждый кадр. dt — секунды (≤ 0.05), now — текущее время (в отладке может быть подменено) */
   update(dt: number, now: Date): void;
-  /** Освободить всё, что создано: геометрии, материалы, текстуры, объекты в сцене */
+  setMatColor(color: string): void;
   dispose(): void;
 }
 
-export function createEnvironment(scene: Scene, _opts: EnvironmentOptions): Environment {
-  const owned: { dispose(): void }[] = [];
-  const own = <T extends { dispose(): void }>(x: T) => (owned.push(x), x);
-
-  const hemi = new HemisphereLight('#fff1e2', '#cdb9a5', 1.35);
-  scene.add(hemi);
-
-  const sun = new DirectionalLight('#ffd3ad', 2.4);
-  sun.position.set(2.2, 4.2, 2.8);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  Object.assign(sun.shadow.camera, { left: -1.6, right: 1.6, top: 2.2, bottom: -0.6, near: 1, far: 10 });
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.02;
-  sun.shadow.radius = 5;
-  scene.add(sun);
-
-  const rim = new DirectionalLight('#b9c9ff', 0.9);
-  rim.position.set(-3, 2.5, -3);
-  scene.add(rim);
-
-  // ловец тени (фон пока рисует CSS .yogi-sky за прозрачным canvas)
-  const ground = new Mesh(own(new PlaneGeometry(10, 10)), own(new ShadowMaterial({ opacity: 0.17 })));
-  ground.rotation.x = -Math.PI / 2;
-  ground.receiveShadow = true;
-  scene.add(ground);
-
-  // коврик 1.85 × 0.7 м
-  const mat = new Mesh(own(new RoundedBoxGeometry(1.85, 0.014, 0.7, 3, 0.006)), own(new MeshStandardMaterial({ color: '#9db39b', roughness: 0.92 })));
-  mat.position.y = 0.007;
-  mat.receiveShadow = true;
-  scene.add(mat);
-
-  // пылинки
-  const n = 70;
-  const pos = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) {
-    pos[i * 3] = (Math.random() - 0.5) * 3.2;
-    pos[i * 3 + 1] = Math.random() * 2.4;
-    pos[i * 3 + 2] = (Math.random() - 0.5) * 2;
-  }
-  const g = own(new BufferGeometry());
-  g.setAttribute('position', new BufferAttribute(pos, 3));
-  const c = document.createElement('canvas');
-  c.width = c.height = 32;
-  const ctx = c.getContext('2d')!;
-  const grd = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
-  grd.addColorStop(0, 'rgba(255,255,255,1)');
-  grd.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = grd;
-  ctx.fillRect(0, 0, 32, 32);
-  const dust = new Points(
-    g,
-    own(
-      new PointsMaterial({
-        size: 0.035,
-        map: own(new CanvasTexture(c)),
-        color: '#ffe8c2',
-        transparent: true,
-        opacity: 0.75,
-        depthWrite: false,
-        blending: AdditiveBlending,
-      }) as Material,
+function dust(u: Uniforms) {
+  const rand = randomSource();
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    'position',
+    new Float32BufferAttribute(
+      Array.from({ length: 66 * 3 }, () => rand()),
+      3,
     ),
   );
-  scene.add(dust);
+  return new Points(
+    geometry,
+    new ShaderMaterial({
+      transparent: true,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      uniforms: u,
+      vertexShader: `
+      uniform float clock, night;
+      varying float glow;
+      void main(){
+        vec3 p = position*vec3(4.,2.7,3.)-vec3(2.,0.,2.);
+        p.y = mod(p.y+clock*.045,2.7);
+        p.x += .13*sin(clock*.8+p.z*5.);
+        glow = (.55+.45*sin(clock*1.4+p.z*12.))*smoothstep(0.,.25,p.y);
+        gl_Position = projectionMatrix*modelViewMatrix*vec4(p,1.);
+        gl_PointSize = 4.+night*4.;
+      }`,
+      fragmentShader: `
+      varying float glow;
+      void main(){
+        float a = max(0.,1.-2.*length(gl_PointCoord-.5));
+        gl_FragColor = vec4(1.,.89,.59,glow*a*a);
+      }`,
+    }),
+  );
+}
 
-  let t = 0;
+export function createEnvironment(scene: Scene, _opts: EnvironmentOptions): Environment {
+  const { u, sky, update, ambient } = atmosphere();
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const previousFog = scene.fog;
+  const fog = new FogExp2(0xffffff, 0.047);
+  scene.fog = fog;
+  const root = new Group();
+  const hemi = new HemisphereLight(0xffffff, '#dbbfac');
+  const key = new DirectionalLight();
+  key.target.position.set(-0.72, 1.2, -1.3);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  Object.assign(key.shadow.camera, { left: -4.3, right: 4.3, top: 4.3, bottom: -4.3, near: 1, far: 15 });
+  key.shadow.camera.updateProjectionMatrix();
+  key.shadow.normalBias = 0.012;
+  key.shadow.bias = -0.00025;
+  key.shadow.radius = 3;
+  const fill = new DirectionalLight('#ffdfc3');
+  fill.position.set(2, 2, 3);
+
+  const mat = new Mesh(
+    new RoundedBoxGeometry(1.85, 0.014, 0.7, 2, 0.006),
+    new MeshStandardMaterial({ color: '#8ea58f', roughness: 0.94 }),
+  );
+  mat.receiveShadow = true;
+  mat.position.y = 0.007;
+  const { map, shade } = contacts();
+  root.add(hemi, key, key.target, fill, sky, ...beach(u, map), tree(u), rocks(shade, u), mat, dust(u));
+  scene.add(root);
+
+  const neutral = new Color('#fff8ec');
+  const lunar = new Color('#a3c7ff');
+  let last = -Infinity;
   return {
-    update(dt) {
-      t += dt;
-      const p = g.getAttribute('position') as BufferAttribute;
-      for (let i = 0; i < p.count; i++) {
-        let y = p.getY(i) + dt * 0.06;
-        if (y > 2.4) y = 0;
-        p.setY(i, y);
-        p.setX(i, p.getX(i) + Math.sin(t * 0.6 + i) * dt * 0.02);
-      }
-      p.needsUpdate = true;
+    setMatColor(color) {
+      mat.material.color.set(color);
+    },
+    update(dt, now) {
+      u.motion.value = reduce.matches ? 0.32 : 1;
+      u.clock.value += dt * u.motion.value;
+      if (Math.abs(now.getTime() - last) < 1000) return;
+      last = now.getTime();
+      const alt = update(now);
+      const day = MathUtils.smoothstep(alt, -5, 16);
+      const night = u.night.value;
+      fog.color.copy(u.horizon.value);
+      hemi.color.copy(ambient);
+      hemi.groundColor.set('#dfbba2').lerp(lunar, night);
+      hemi.intensity = 1.24 + 0.22 * day - 0.42 * night;
+      fill.intensity = 0.48 - 0.1 * night;
+      key.color.set('#ff994f').lerp(neutral, day).lerp(lunar, night);
+      key.intensity = (1.55 + day) * MathUtils.smoothstep(alt, -2, 2) + 0.87 * night;
+      // При смене источника тень гаснет. Ниже горизонта остаётся рассеянный свет.
+      key.position.copy(alt < -2 ? u.moon.value : u.sun.value);
+      key.position.y = Math.max(key.position.y, alt < -2 ? 0.36 : 0.01);
+      key.position.setLength(8).add(key.target.position);
     },
     dispose() {
-      scene.remove(hemi, sun, rim, ground, mat, dust);
-      owned.forEach((o) => o.dispose());
+      scene.remove(root);
+      if (scene.fog === fog) scene.fog = previousFog;
+      map.dispose();
+      key.dispose();
+      fill.dispose();
+      hemi.dispose();
+      root.traverse((obj) => {
+        if (obj instanceof InstancedMesh) obj.dispose();
+        if (obj instanceof Mesh || obj instanceof Points) {
+          obj.geometry.dispose();
+          obj.material.dispose();
+          obj.customDepthMaterial?.dispose();
+        }
+      });
+      root.clear();
     },
   };
 }
