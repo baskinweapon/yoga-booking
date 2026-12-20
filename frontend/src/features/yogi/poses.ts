@@ -19,6 +19,8 @@ export interface Pose {
   /** Смещение таза вниз/вперёд в долях длины ноги */
   hips?: { y?: number; z?: number };
   eyesClosed?: boolean;
+  /** Сгиб пальцев: 0 — ладонь прямая (упор в пол), 1 — почти кулак; по умолчанию 0.45 — расслабленная кисть */
+  curl?: number;
   smile?: boolean;
   /** Кадр: высота точки взгляда камеры (доля роста) и приближение (1 — обычное) */
   frame?: { y: number; zoom: number };
@@ -49,6 +51,7 @@ export const POSES: Pose[] = [
   },
   {
     id: 'urdhva-hastasana',
+    curl: 0.15,
     sanskrit: 'Urdhva Hastasana',
     hips: { y: 0.028 },
     bones: {
@@ -59,6 +62,7 @@ export const POSES: Pose[] = [
   },
   {
     id: 'vrksasana',
+    curl: 0.2,
     sanskrit: 'Vrksasana',
     eyesClosed: true,
     hips: { y: 0.023 },
@@ -76,6 +80,7 @@ export const POSES: Pose[] = [
   },
   {
     id: 'virabhadrasana-2',
+    curl: 0.12,
     sanskrit: 'Virabhadrasana II',
     hips: { y: -0.255 },
     frame: { y: 0.44, zoom: 1 },
@@ -93,6 +98,7 @@ export const POSES: Pose[] = [
   {
     // наклон вперёд: таз складывается над прямыми ногами, руки свисают к стопам
     id: 'uttanasana',
+    curl: 0.5,
     sanskrit: 'Uttanasana',
     eyesClosed: true,
     hips: { y: -0.044, z: -0.08 },
@@ -110,6 +116,7 @@ export const POSES: Pose[] = [
   {
     // собака мордой вниз: перевёрнутая V, пятки тянутся к полу
     id: 'adho-mukha-svanasana',
+    curl: 0,
     sanskrit: 'Adho Mukha Svanasana',
     hips: { y: -0.2 },
     frame: { y: 0.14, zoom: 1.05 },
@@ -125,6 +132,7 @@ export const POSES: Pose[] = [
   {
     // кобра: лёжа на животе, грудь поднимается на руках
     id: 'bhujangasana',
+    curl: 0.03,
     sanskrit: 'Bhujangasana',
     hips: { y: -1.01 },
     frame: { y: 0.06, zoom: 0.82 },
@@ -140,6 +148,7 @@ export const POSES: Pose[] = [
   },
   {
     id: 'sukhasana',
+    curl: 0.35,
     sanskrit: 'Sukhasana',
     eyesClosed: true,
     hips: { y: -0.97, z: -0.04 },

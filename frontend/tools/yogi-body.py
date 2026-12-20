@@ -418,6 +418,33 @@ for side, k in (("left", 1), ("right", -1)):
             p.matrix_basis = Matrix()
         bpy.context.view_layer.update()
 body.modifiers.remove(cs)
+# ---------- сгиб пальцев: каждый палец дугой к ладони (ладонь в T-позе смотрит вниз) ----------
+# мизинец сгибается сильнее указательного; большой палец не трогаем. В приложении сила — от позы.
+import math
+X0, Y0, RB = 0.722, 1.346, 0.05
+for side, k in (("leftHand", 1), ("rightHand", -1)):
+    delta = {}
+    for i, co in enumerate(rest_co):
+        x, y, z = co.x * k, co.z, -co.y  # Blender → three.js, зеркально для правой
+        d = x - X0
+        if d <= 0 or abs(y - Y0) > 0.03 or abs(z) > 0.045:
+            continue
+        wz = 1.0 - min(1.0, max(0.0, (abs(z) - 0.032) / 0.01))
+        if wz <= 0:
+            continue
+        Rr = RB / (1.0 + 0.5 * (0.026 - z) / 0.052)  # к мизинцу радиус меньше — сгиб сильнее
+        h = y - Y0
+        phi = min(d / Rr, 1.75)
+        r = Rr + h
+        nx = X0 + r * math.sin(phi)
+        ny = Y0 - Rr + r * math.cos(phi)
+        nx = x + (nx - x) * wz
+        ny = y + (ny - y) * wz
+        dv = Vector(((nx - x) * k, 0.0, ny - y))
+        if dv.length > 0.0003:
+            delta[i] = dv
+    shapes_out.append(("hand|%s|curl" % side, delta))
+    print("CURL", side, len(delta))
 body.shape_key_add(name="Basis", from_mix=False)
 for name, delta in shapes_out:
     sk = body.shape_key_add(name=name, from_mix=False)

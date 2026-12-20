@@ -46,7 +46,7 @@ export interface Rig {
   /** VRM 0.x: оси X и Z у нормализованных костей зеркальны */
   mirrored: boolean;
   /** Мимика: 0..1 (у манекена — нет) */
-  setExpression(name: 'blink' | 'relaxed' | 'happy', value: number): void;
+  setExpression(name: 'blink' | 'relaxed' | 'happy' | 'curl', value: number): void;
   /** Взгляд: на что смотрит (камера) */
   lookAt(target: Object3D | null): void;
   /** Каждый кадр: физика волос и одежды, мимика */

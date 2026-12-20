@@ -75,6 +75,7 @@ export class YogiStage {
   private blinkIn = 2.5;
   private blinkT = -1;
   private eyes = 0;
+  private curl = 0.45;
 
   // камера
   private azimuth = 0;
@@ -389,6 +390,7 @@ export class YogiStage {
       this.hipsFrom.copy(this.hipsTo);
       this.tPose = 1;
       this.eyes = this.pose.eyesClosed ? 1 : 0;
+      this.curl = this.pose.curl ?? 0.45;
       this.apply();
     }
     this.holdLeft = HOLD_S;
@@ -498,6 +500,8 @@ export class YogiStage {
       rig.setExpression('blink', Math.max(blink, this.eyes));
       rig.setExpression('relaxed', this.pose.eyesClosed ? 0.6 * this.eyes : 0);
       rig.setExpression('happy', this.pose.smile ? 0.35 : 0);
+      this.curl += ((this.pose.curl ?? 0.45) - this.curl) * Math.min(1, dt * 3);
+      rig.setExpression('curl', this.curl);
       rig.update(dt);
     }
 

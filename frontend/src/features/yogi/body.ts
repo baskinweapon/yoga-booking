@@ -226,7 +226,8 @@ export interface Body {
   /** Подсветка мышц: сила для каждой (порядок muscles), on — общий показ 0..1 */
   setHeat(heat: ArrayLike<number>, on: number, time: number): void;
   /** Выражение лица: глаза закрыты 0..1, улыбка 0..1 */
-  setFace(blink: number, happy: number): void;
+  /** curl — сгиб пальцев 0..1 */
+  setFace(blink: number, happy: number, curl?: number): void;
   dispose(): void;
 }
 
@@ -675,6 +676,10 @@ totalEmissiveRadiance += vec3(0.85, 0.08, 0.06) * heat * uMOn * (0.28 + 0.2 * fl
     const r0 = new Vector3(axis === 'x' ? 1 : 0, axis === 'y' ? 1 : 0, axis === 'z' ? 1 : 0).multiplyScalar(Number(ang));
     drivers.push({ i, bone: b, r0, len2: r0.lengthSq() });
   });
+  const curlIdx: number[] = [];
+  ((geo.userData.morphNames as string[] | undefined) ?? []).forEach((n, i) => {
+    if (n.startsWith('hand|')) curlIdx.push(i);
+  });
   const rv = new Vector3();
   const rotVec = (b: Bone) => {
     const q = b.quaternion;
@@ -726,7 +731,8 @@ totalEmissiveRadiance += vec3(0.85, 0.08, 0.06) * heat * uMOn * (0.28 + 0.2 * fl
       u.uMOn.value = on;
       u.uTime.value = time;
     },
-    setFace(blink, happy) {
+    setFace(blink, happy, curl = 0.45) {
+      for (const i of curlIdx) if (mesh.morphTargetInfluences) mesh.morphTargetInfluences[i] = curl;
       u.uBlink.value = blink;
       u.uHappy.value = happy;
     },

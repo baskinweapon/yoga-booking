@@ -43,7 +43,9 @@ export async function loadVrmRig(url: string, onProgress?: (ratio: number) => vo
     legLength,
     height,
     mirrored,
-    setExpression: (name, value) => vrm.expressionManager?.setValue(name, value),
+    setExpression: (name, value) => {
+      if (name !== 'curl') vrm.expressionManager?.setValue(name, value);
+    },
     lookAt: (target: Object3D | null) => {
       if (vrm.lookAt) vrm.lookAt.target = target ?? undefined;
     },

@@ -242,7 +242,7 @@ diffuseColor.rgb *= 0.8 + 0.28 * smoothstep(-0.9, 0.9, strand);`,
   };
   setLook(DEFAULT_LOOK, null);
 
-  const face = { blink: 0, happy: 0 };
+  const face = { blink: 0, happy: 0, curl: 0.45 };
 
   loadBody(bodyKind(current.body));
 
@@ -260,7 +260,8 @@ diffuseColor.rgb *= 0.8 + 0.28 * smoothstep(-0.9, 0.9, strand);`,
     setExpression: (name, value) => {
       if (name === 'blink') face.blink = value;
       else if (name === 'happy') face.happy = value;
-      body?.setFace(face.blink, face.happy);
+      else if (name === 'curl') face.curl = value;
+      body?.setFace(face.blink, face.happy, face.curl);
     },
     lookAt: () => {},
     update: () => {},
