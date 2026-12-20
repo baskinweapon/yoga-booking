@@ -17,6 +17,7 @@ import {
   type Material,
 } from 'three';
 import { bodyKind, createBody, HEAD_K, loadBodyGeometry, type Body, type BodyKind } from './body';
+import { buildJewelry, isJewelry } from './jewelry';
 import { colorOf, DEFAULT_LOOK } from './look';
 import { muscleInstances } from './muscles';
 import type { Parts } from './parts';
@@ -244,6 +245,13 @@ diffuseColor.rgb *= 0.8 + 0.28 * smoothstep(-0.9, 0.9, strand);`,
       o.scale.multiplyScalar(HEAD_K);
       B('head').add(o);
       worn.push(o);
+    }
+    // браслеты, мала, цепочки — строятся в коде и крепятся к своим костям
+    if (isJewelry(look.accessory)) {
+      for (const { bone, object } of buildJewelry(look.accessory, bodyKind(look.body))) {
+        B(bone).add(object);
+        worn.push(object);
+      }
     }
     for (const m of fallbackHair) m.visible = !worn.some((o) => o.name.startsWith('hair_'));
   };

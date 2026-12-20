@@ -102,10 +102,11 @@ export const en: Messages = {
       (unlocked.length ? `\n\n<b>New in the wardrobe:</b>\n` + unlocked.map((x) => `• ${x}`).join('\n') + `\n\nOpen the Yogi tab to try them on 🌿` : `\n\nKeep going 🌿`),
     yogiRewards: {
       2: 'Sunset and lavender mats, a headband',
-      3: 'Crop top, flared pants and new outfit colors',
+      3: 'Crop top, flared pants, new outfit colors and bead bracelets',
       4: 'A braid, curls, twin buns and new hair colors',
       5: 'Hoop earrings and a lotus flower',
-      6: 'The gold set',
+      6: 'The gold set and gold anklets',
+      7: 'Mala — meditation beads with a tassel',
     },
   },
 

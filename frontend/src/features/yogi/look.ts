@@ -44,7 +44,16 @@ export const CATALOG: Record<LookSlot, LookOption[]> = {
   topColor: CLOTH,
   bottom: [S('leggings'), S('shorts'), S('flare', 3)],
   bottomColor: CLOTH,
-  accessory: [S('none'), S('glasses'), S('headband', 2), S('earrings', 5), S('flower', 5)],
+  accessory: [
+    S('none'),
+    S('glasses'),
+    S('headband', 2),
+    S('bracelets', 3),
+    S('earrings', 5),
+    S('flower', 5),
+    S('anklets', 6),
+    S('mala', 7),
+  ],
   eyeColor: [
     C('brown', '#5a3820'),
     C('hazel', '#7a6230'),

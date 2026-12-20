@@ -1,7 +1,7 @@
 /** Уровень йога по числу практик (отметка «пришёл» или прошедшая запись). Без three.js — для превью. */
 
 /** Награды = вещи гардероба, открывающиеся на уровне (уровни вариантов — в look.ts) */
-export type RewardKey = 'rew_mat' | 'rew_outfit' | 'rew_hair' | 'rew_jewel' | 'rew_gold';
+export type RewardKey = 'rew_mat' | 'rew_outfit' | 'rew_hair' | 'rew_jewel' | 'rew_gold' | 'rew_mala';
 
 /** Награда открывается на уровне */
 export const REWARDS: { level: number; key: RewardKey; icon: string }[] = [
@@ -10,6 +10,7 @@ export const REWARDS: { level: number; key: RewardKey; icon: string }[] = [
   { level: 4, key: 'rew_hair', icon: '💇' },
   { level: 5, key: 'rew_jewel', icon: '🪷' },
   { level: 6, key: 'rew_gold', icon: '✨' },
+  { level: 7, key: 'rew_mala', icon: '📿' },
 ];
 
 /** Практики для уровня: посещённые занятия + дни с законченной медитацией */
