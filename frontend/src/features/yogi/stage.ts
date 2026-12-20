@@ -20,6 +20,7 @@ import {
 import { poseById, POSES, type Pose, type Steps } from './poses';
 import { BONES, type BoneName, type Rig } from './rig';
 import { createEnvironment, type Environment } from './environment';
+import { createPost, type Post } from './post';
 import type { YogiLook } from '@yoga/shared';
 import { colorOf, DEFAULT_LOOK } from './look';
 import { loadParts, type Parts } from './parts';
@@ -44,6 +45,9 @@ function stepsToQuat(steps: Steps, mirrored: boolean): Quaternion {
 export interface StageEvents {
   onPose?: (id: string) => void;
 }
+
+/** Отладка: ?post=0 — без постобработки (только dev) */
+const NO_POST = import.meta.env.DEV && new URLSearchParams(location.search).get("post") === "0";
 
 export class YogiStage {
   private renderer: WebGLRenderer;
@@ -91,6 +95,7 @@ export class YogiStage {
   private time = 0;
 
   private env: Environment;
+  private post: Post | null = null;
   /** Отладка: подменённое время суток (часы в поясе студии) */
   private hourOverride: number | null = null;
   private ro: ResizeObserver;
@@ -368,7 +373,8 @@ export class YogiStage {
       rig.root.updateMatrixWorld(true);
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
       this.resize();
-      this.renderer.render(this.scene, this.camera);
+      if (this.post) this.post.render(0);
+      else this.renderer.render(this.scene, this.camera);
     }
     return url;
   }
@@ -603,7 +609,22 @@ export class YogiStage {
     this.zoom += (this.wantZoom() - this.zoom) * k;
     this.placeCamera();
 
-    this.renderer.render(this.scene, this.camera);
+    // постобработка — только на мощных устройствах (уровень качества сцены выбирается по FPS)
+    const wantPost = this.env.quality === "high" && !NO_POST;
+    if (wantPost && !this.post) {
+      try {
+        this.post = createPost(this.renderer, this.scene, this.camera);
+        this.resize();
+      } catch {
+        this.post = null;
+      }
+    } else if (!wantPost && this.post) {
+      this.post.dispose();
+      this.post = null;
+      this.resize();
+    }
+    if (this.post) this.post.render(dt);
+    else this.renderer.render(this.scene, this.camera);
     if (this.visible && !document.hidden) this.raf = requestAnimationFrame(this.tick);
   };
 
@@ -641,7 +662,11 @@ export class YogiStage {
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
     if (!w || !h) return;
+    // на мощных устройствах — чётче (до 2× плотности экрана)
+    const ratio = Math.min(window.devicePixelRatio, this.post ? 2 : 1.75);
+    if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
+    this.post?.resize(w, h);
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
     const aspect = w / h;
@@ -742,6 +767,7 @@ export class YogiStage {
     this.io.disconnect();
     this.cleanup.forEach((f) => f());
     this.rig?.dispose();
+    this.post?.dispose();
     this.env.dispose();
     this.scene.traverse((o) => {
       const m = o as Mesh;

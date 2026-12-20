@@ -19,6 +19,7 @@ import {
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { atmosphere, type Uniforms } from './env/sky';
 import { beach, contacts } from './env/beach';
+import { fauna } from './env/fauna';
 import { randomSource, rocks, tree } from './env/grove';
 import { candidate, FrameBudget, preset, type Quality } from './env/quality';
 
@@ -164,7 +165,7 @@ function build(scene: Scene, detail?: Detail, time = 0): Environment & { readonl
   const key = new DirectionalLight();
   key.target.position.set(-0.72, 1.2, -1.3);
   key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.mapSize.setScalar(detail ? 2048 : 1024);
   Object.assign(key.shadow.camera, { left: -4.3, right: 4.3, top: 4.3, bottom: -4.3, near: 1, far: 15 });
   key.shadow.camera.updateProjectionMatrix();
   key.shadow.normalBias = 0.012;
@@ -183,7 +184,8 @@ function build(scene: Scene, detail?: Detail, time = 0): Environment & { readonl
   const [sand, water] = beach(u, map, !!detail);
   const { group: grove, trunk } = detail ? detail.sycamore(u) : tree(u);
   const stones = rocks(shade, u, !!detail);
-  root.add(hemi, key, key.target, fill, sky, sand, water, grove, stones, mat, dust(u));
+  const life = fauna(u, !!detail);
+  root.add(hemi, key, key.target, fill, sky, sand, water, grove, stones, mat, dust(u), life.group);
   const release = detail?.enhance({ root, u, sky, sand, water, trunk, stones, mat });
   scene.add(root);
 
@@ -201,6 +203,7 @@ function build(scene: Scene, detail?: Detail, time = 0): Environment & { readonl
     update(dt, now) {
       u.motion.value = reduce.matches ? 0.32 : 1;
       u.clock.value += dt * u.motion.value;
+      life.update(dt);
       if (Math.abs(now.getTime() - last) < 1000) return;
       last = now.getTime();
       const alt = update(now);
@@ -222,6 +225,7 @@ function build(scene: Scene, detail?: Detail, time = 0): Environment & { readonl
       scene.remove(root);
       if (scene.fog === fog) scene.fog = previousFog;
       release?.();
+      life.dispose();
       map.dispose();
       key.dispose();
       fill.dispose();
