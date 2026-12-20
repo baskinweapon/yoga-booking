@@ -55,6 +55,8 @@ export interface Rig {
   setLook?(look: YogiLook, parts: Parts | null): void;
   /** Загружено ли настоящее тело (а не временные капсулы) */
   isReady?(): boolean;
+  /** Взгляд глазами (только манекен): -1..1 */
+  setGaze?(x: number, y: number): void;
   /** Мышцы (только у цельного тела манекена): линии на костях и подсветка */
   muscles?: {
     list: MuscleInst[];

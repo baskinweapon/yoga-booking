@@ -7,9 +7,12 @@ import {
   ACESFilmicToneMapping,
   Clock,
   Euler,
+  MathUtils,
   Mesh,
   PCFSoftShadowMap,
   PerspectiveCamera,
+  Raycaster,
+  Vector2,
   Quaternion,
   Scene,
   SRGBColorSpace,
@@ -44,6 +47,8 @@ function stepsToQuat(steps: Steps, mirrored: boolean): Quaternion {
 
 export interface StageEvents {
   onPose?: (id: string) => void;
+  /** Тап попал в живность (черепаха спряталась) — для тактильного отклика */
+  onPoke?: () => void;
 }
 
 /** Отладка: ?post=0 — без постобработки (только dev) */
@@ -96,6 +101,7 @@ export class YogiStage {
 
   private env: Environment;
   private post: Post | null = null;
+  private ray = new Raycaster();
   /** Отладка: подменённое время суток (часы в поясе студии) */
   private hourOverride: number | null = null;
   private ro: ResizeObserver;
@@ -535,6 +541,50 @@ export class YogiStage {
     }
   }
 
+  /* ---------- взгляд: йог провожает глазами и головой пролетающую чайку ---------- */
+  private glanceW = 0;
+  private glanceYaw = 0;
+  private glancePitch = 0;
+  private glanceQ = new Quaternion();
+  private glanceV = new Vector3();
+
+  private glance(dt: number) {
+    const rig = this.rig;
+    const head = rig?.bone("head");
+    if (!rig || !head) return;
+    const target = this.focus || this.breathDriver || this.pose.eyesClosed ? null : this.env.attention();
+    let want = 0;
+    if (target) {
+      head.getWorldPosition(this.tmpV);
+      const d = this.glanceV.copy(target).sub(this.tmpV);
+      d.applyQuaternion(rig.root.getWorldQuaternion(this.glanceQ).invert());
+      const yaw = Math.atan2(d.x, d.z);
+      const pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
+      // голова стоит прямо (стоя или сидя), цель не за спиной
+      const up = this.glanceV.set(0, 1, 0).applyQuaternion(head.getWorldQuaternion(this.glanceQ));
+      if (up.y > 0.75 && Math.abs(yaw) < 2.0) {
+        want = 1;
+        this.glanceYaw = MathUtils.clamp(yaw, -1.2, 1.2);
+        this.glancePitch = MathUtils.clamp(pitch, -0.2, 0.55);
+      }
+    }
+    this.glanceW += (want - this.glanceW) * Math.min(1, dt * (want ? 2.5 : 1.5));
+    const w = this.glanceW;
+    if (w < 0.005) {
+      rig.setGaze?.(0, 0);
+      return;
+    }
+    // голова берёт большую часть поворота, остальное — глаза
+    const hy = this.glanceYaw * 0.65 * w;
+    const hp = this.glancePitch * 0.6 * w;
+    const sign = rig.mirrored ? -1 : 1;
+    head.quaternion.multiply(this.glanceQ.setFromEuler(this.tmpE.set(-hp * sign, hy * sign, 0)));
+    rig.setGaze?.(
+      MathUtils.clamp(((this.glanceYaw * w - hy) / 0.45) * sign, -1, 1),
+      MathUtils.clamp((this.glancePitch * w - hp) / 0.3, -1, 1),
+    );
+  }
+
   /** Стопы и колени не проваливаются в пол (например, в середине перехода «стоя → сидя») */
   private keepAboveFloor(hips: Object3D) {
     const rig = this.rig!;
@@ -563,6 +613,7 @@ export class YogiStage {
       if (this.holdLeft <= 0) this.nextPose();
     }
     this.apply();
+    this.glance(dt);
     this.updateMuscles(dt);
 
     // моргание / закрытые глаза / улыбка
@@ -716,7 +767,9 @@ export class YogiStage {
       this.drag = this.pointers.size === 1 && first ? { x: first.x, az: this.userAz } : null;
       this.pinch = this.pointers.size >= 2 ? { dist: Math.max(1, spread()), zoom: this.userZoom } : null;
     };
+    let tap: { x: number; y: number; t: number } | null = null;
     const down = (e: PointerEvent) => {
+      tap = this.pointers.size === 0 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       this.idle = 0;
       regrip();
@@ -736,6 +789,13 @@ export class YogiStage {
     };
     const up = (e: PointerEvent) => {
       if (!this.pointers.delete(e.pointerId)) return;
+      // короткое касание без сдвига — тап по сцене
+      if (tap && e.type === "pointerup" && performance.now() - tap.t < 350 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10) {
+        const r = el.getBoundingClientRect();
+        this.ray.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
+        if (this.env.poke(this.ray)) this.events.onPoke?.();
+      }
+      tap = null;
       regrip();
     };
     // трекпад на компьютере: щипок приходит как wheel с ctrlKey

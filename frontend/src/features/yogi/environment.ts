@@ -1,5 +1,7 @@
 import {
   AdditiveBlending,
+  type Raycaster,
+  type Vector3,
   BufferGeometry,
   Color,
   DirectionalLight,
@@ -34,6 +36,10 @@ export interface Environment {
   readonly quality: Quality;
   update(dt: number, now: Date): void;
   setMatColor(color: string): void;
+  /** Точка, на которую йогу стоит взглянуть (пролетающая чайка); null — нет */
+  attention(): Vector3 | null;
+  /** Тап по сцене: живность реагирует; true — во что-то попали */
+  poke(ray: Raycaster): boolean;
   dispose(): void;
 }
 
@@ -128,6 +134,8 @@ export function createEnvironment(scene: Scene, opts: EnvironmentOptions): Envir
       color = value;
       active.setMatColor(value);
     },
+    attention: () => active.attention(),
+    poke: (ray) => active.poke(ray),
     update(dt, now) {
       if (failed) {
         failed = false;
@@ -200,6 +208,8 @@ function build(scene: Scene, detail?: Detail, time = 0): Environment & { readonl
     setMatColor(color) {
       mat.material.color.set(color);
     },
+    attention: () => life.attention(),
+    poke: (ray) => life.poke(ray),
     update(dt, now) {
       u.motion.value = reduce.matches ? 0.32 : 1;
       u.clock.value += dt * u.motion.value;

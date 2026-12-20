@@ -7,7 +7,9 @@ import {
   MathUtils,
   Mesh,
   MeshStandardMaterial,
+  Raycaster,
   SphereGeometry,
+  Vector3,
   type Material,
   type MeshStandardMaterialParameters,
 } from 'three';
@@ -177,22 +179,48 @@ export function fauna(u: Uniforms, high: boolean) {
   }
 
   // одна из чаек иногда пролетает близко, прямо над пляжем
-  let flyIn = 12 + Math.random() * 10,
+  let flyIn = import.meta.env.DEV && location.search.includes("flyby") ? 1 : 12 + Math.random() * 10,
     flyT = -1,
     flyDir = 1;
   const FLY_S = 4.5;
 
+  // касание: черепаха прячет голову и ласты и замирает
+  let hide = 0,
+    tuck = 0;
+  const attn = new Vector3();
+
+  // сразу на маршрут: до первого кадра черепаха не должна стоять в центре сцены (в йоге)
+  turtle.position.set(tx, height(tx, Z) - 0.005, Z);
+  turtle.rotation.y = heading;
+
   let t = 0;
   return {
     group,
+    /** Куда стоит посмотреть йогу: чайка, пролетающая рядом; null — некуда */
+    attention(): Vector3 | null {
+      const b = gulls[0];
+      if (flyT < 0 || !b || !b.g.visible) return null;
+      return b.g.getWorldPosition(attn);
+    },
+    /** Тап по сцене: попали в черепаху — прячется. true — попали */
+    poke(ray: Raycaster): boolean {
+      turtle.updateMatrixWorld(true);
+      if (!ray.intersectObject(turtle, true).length) return false;
+      hide = 4 + Math.random() * 2;
+      return true;
+    },
     update(dt: number) {
       const mo = u.motion.value;
       t += dt * mo;
       const day = 1 - u.night.value;
 
       // черепаха: идёт, у края маршрута отдыхает и разворачивается
+      if (hide > 0) hide -= dt;
+      tuck += ((hide > 0 ? 1 : 0) - tuck) * Math.min(1, dt * (hide > 0 ? 9 : 2));
       if (rest > 0) rest -= dt;
-      else {
+      else if (hide > 0) {
+        /* спряталась — стоит */
+      } else {
         const want = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
         const turn = MathUtils.euclideanModulo(want - heading + Math.PI, Math.PI * 2) - Math.PI;
         if (Math.abs(turn) > 0.05) {
@@ -219,7 +247,10 @@ export function fauna(u: Uniforms, high: boolean) {
         f.g.rotation.z = f.side * (f.front ? 0.12 * Math.max(0, sw) : 0);
       }
       neck.rotation.y = 0.25 * Math.sin(t * 0.4);
-      neck.position.z = 0.17 + (rest > 0 ? 0.01 * Math.sin(t * 0.8) - 0.01 : 0.012 * sw);
+      neck.position.z = 0.17 + (rest > 0 ? 0.01 * Math.sin(t * 0.8) - 0.01 : 0.012 * sw) - 0.1 * tuck;
+      neck.scale.setScalar(1 - 0.35 * tuck);
+      for (const f of flippers) f.g.scale.setScalar(1 - 0.6 * tuck);
+      tail.scale.set(0.6, 0.5, 1.6).multiplyScalar(1 - 0.6 * tuck);
       shell.position.y = scutes[0] ? 0.035 + 0.004 * Math.abs(sw) : 0.035;
 
       // чайки: круги над морем, крылья машут сериями и планируют
@@ -240,7 +271,7 @@ export function fauna(u: Uniforms, high: boolean) {
             flyT = -1;
             flyIn = 22 + Math.random() * 18;
           } else {
-            b.g.position.set(flyDir * (-5.5 + 11 * k), 1.95 + 0.35 * Math.sin(k * Math.PI) + 0.06 * Math.sin(t * 3), -0.9 - 0.8 * k);
+            b.g.position.set(flyDir * (-5.5 + 11 * k), 1.95 + 0.35 * Math.sin(k * Math.PI) + 0.06 * Math.sin(t * 3), -0.35 - 0.5 * k);
             b.g.rotation.set(0, (flyDir * Math.PI) / 2 - flyDir * 0.12, flyDir * 0.12 * Math.sin(k * 6));
             const flap = Math.sin(t * 8.5) * 0.6;
             b.wings[0]!.rotation.z = flap;

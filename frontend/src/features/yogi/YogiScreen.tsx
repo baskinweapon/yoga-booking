@@ -170,7 +170,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
     try {
       s = new YogiStage(
         el,
-        { onPose: setPoseId },
+        { onPose: setPoseId, onPoke: () => haptic.select() },
         { timeZone: me.config.studioTz },
       );
     } catch {

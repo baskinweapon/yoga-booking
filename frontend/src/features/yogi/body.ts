@@ -20,6 +20,7 @@ import {
   RGBADepthPacking,
   Skeleton,
   SkinnedMesh,
+  Vector2,
   Vector3,
   Vector4,
   type Bone,
@@ -232,6 +233,8 @@ export interface Body {
   /** Выражение лица: глаза закрыты 0..1, улыбка 0..1 */
   /** curl — сгиб пальцев 0..1 */
   setFace(blink: number, happy: number, curl?: number): void;
+  /** Взгляд: -1..1 вбок (к левому плечу йога +) и вверх */
+  setGaze(x: number, y: number): void;
   dispose(): void;
 }
 
@@ -333,6 +336,7 @@ export function createBody(
     uMOn: { value: 0 },
     uTime: { value: 0 },
     uBlink: { value: 0 },
+    uGaze: { value: new Vector2() },
     uHappy: { value: 0 },
     uBrow: { value: new Color() },
     uFace: { value: new Vector3() },
@@ -384,6 +388,7 @@ uniform float uBlink;
 uniform float uHappy;
 uniform vec3 uBrow;
 uniform vec3 uFace;
+uniform vec2 uGaze;
 uniform vec3 uIris;
 uniform float uFacial;
 uniform vec3 uJ[6];
@@ -592,7 +597,7 @@ if (vBind.z > 0.06 && y > 1.47 && y < 1.64) {
   cloth = mix(cloth, mix(vec3(0.86, 0.45, 0.45), vec3(0.42, 0.13, 0.14), smoothstep(0.0012, 0.0035, m.y - (-0.0105 + 60.0 * m.x * m.x))), mouthFill);
   cloth = mix(cloth, lip, mouthA);
   // глаз: белок с тенью от века, радужка с тёмным ободком и светлым низом, зрачок, линия ресниц сверху
-  vec2 ic = vec2(0.0, -0.0008);
+  vec2 ic = vec2(uGaze.x * sign(f.x) * 0.0036, -0.0008 + uGaze.y * 0.0024);
   float ri = min(er.y * 0.74, er.x * 0.7);
   float id = length(e - ic);
   float irisA = (1.0 - smoothstep(ri - px * 1.2, ri + px * 1.2, id)) * eyeA;
@@ -762,6 +767,9 @@ totalEmissiveRadiance += vec3(0.85, 0.08, 0.06) * heat * uMOn * (0.28 + 0.2 * fl
       for (const i of curlIdx) if (mesh.morphTargetInfluences) mesh.morphTargetInfluences[i] = curl;
       u.uBlink.value = blink;
       u.uHappy.value = happy;
+    },
+    setGaze(x, y) {
+      u.uGaze.value.set(x, y);
     },
     dispose() {
       geo.dispose();
