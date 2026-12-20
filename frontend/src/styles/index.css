@@ -28,6 +28,7 @@
   --neu-light: 255 255 255;
   --neu-dark-a: 0.42;
   --neu-light-a: 0.92;
+  --neu-in-a: 0.38;
   color-scheme: light;
 }
 
@@ -51,6 +52,7 @@
   --neu-light: 255 255 255;
   --neu-dark-a: 0.6;
   --neu-light-a: 0.045;
+  --neu-in-a: 0.55;
   color-scheme: dark;
 }
 
@@ -97,13 +99,13 @@
 /* вдавленное: выбранное, поля ввода, дорожки */
 @utility neu-in {
   box-shadow:
-    inset 4px 4px 9px rgb(var(--neu-dark) / calc(var(--neu-dark-a) * 0.9)),
+    inset 4px 4px 9px rgb(var(--neu-dark) / var(--neu-in-a)),
     inset -4px -4px 9px rgb(var(--neu-light) / var(--neu-light-a));
 }
 
 @utility neu-in-sm {
   box-shadow:
-    inset 2px 2px 5px rgb(var(--neu-dark) / calc(var(--neu-dark-a) * 0.9)),
+    inset 2px 2px 5px rgb(var(--neu-dark) / var(--neu-in-a)),
     inset -2px -2px 5px rgb(var(--neu-light) / var(--neu-light-a));
 }
 
@@ -213,4 +215,10 @@
 }
 [data-theme="dark"] .yogi-sky {
   background: linear-gradient(180deg, #1e2b2b 0%, #1b2523 60%, #26261f 100%);
+}
+
+/* Telegram WebView рисует белую рамку фокуса после тапа — оставляем её только для клавиатуры */
+button:focus:not(:focus-visible),
+a:focus:not(:focus-visible) {
+  outline: none;
 }

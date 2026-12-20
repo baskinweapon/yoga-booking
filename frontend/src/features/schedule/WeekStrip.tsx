@@ -56,7 +56,7 @@ export function WeekStrip({ days, selected, onSelect, busy, booked, today }: Pro
               <motion.span
                 layoutId="day-indicator"
                 transition={spring}
-                className="neu-in absolute inset-0 rounded-[20px] bg-bg"
+                className="neu-in absolute inset-0 rounded-[20px] bg-sage-soft/50 ring-1 ring-sage/25 ring-inset"
               />
             )}
             <span
