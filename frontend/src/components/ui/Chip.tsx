@@ -18,8 +18,8 @@ export function Chip({ active, onClick, children, color, group }: ChipProps) {
       whileTap={{ scale: 0.95 }}
       onClick={onClick}
       className={[
-        'relative flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-semibold transition-colors duration-200',
-        active ? (color ? 'text-white' : 'text-bg') : 'bg-card text-ink/80 ring-1 ring-line',
+        'relative flex h-10 shrink-0 items-center gap-2 rounded-full px-3.5 text-[14px] font-medium transition-colors duration-200',
+        active ? 'text-bg' : 'text-ink ring-1 ring-line',
       ].join(' ')}
     >
       {active && (
@@ -27,10 +27,9 @@ export function Chip({ active, onClick, children, color, group }: ChipProps) {
           layoutId={`chip-${group}`}
           transition={spring}
           className="absolute inset-0 rounded-full bg-ink"
-          style={color ? { backgroundColor: color } : undefined}
         />
       )}
-      {color && !active && <span className="relative size-2 rounded-full" style={{ backgroundColor: color }} />}
+      {color && <span className="relative size-2 rounded-full" style={{ backgroundColor: color }} />}
       <span className="relative">{children}</span>
     </motion.button>
   );

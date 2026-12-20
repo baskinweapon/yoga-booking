@@ -284,7 +284,7 @@ function AddPassForm({ tz, onDone }: { tz: string; onDone: () => void }) {
         type="button"
         disabled={create.isPending || !student}
         onClick={submit}
-        className="w-full rounded-2xl bg-sage py-3 font-bold text-white disabled:opacity-50"
+        className="w-full rounded-2xl bg-sage py-3 font-bold text-on-sage disabled:opacity-50"
       >
         {t('savePass')}
       </button>

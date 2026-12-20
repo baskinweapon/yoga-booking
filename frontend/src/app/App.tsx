@@ -72,12 +72,8 @@ function Shell({ me }: { me: MeDto }) {
   useBackButton(sheets.length > 0 ? back : null);
 
   return (
-    <div className="relative mx-auto min-h-dvh max-w-md px-5 pt-[max(env(safe-area-inset-top),22px)] pb-36">
-      {/* мягкое органическое свечение в шапке */}
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-28 -z-10 h-80 overflow-hidden">
-        <div className="absolute -left-20 top-8 size-72 rounded-full bg-sage/15 blur-3xl" />
-        <div className="absolute -right-16 top-0 size-60 rounded-full bg-clay/12 blur-3xl" />
-      </div>
+    // снизу — высота бара (56) + safe-area + воздух, чтобы последняя карточка не уходила под бар
+    <div className="relative mx-auto min-h-dvh max-w-md px-4 pt-[max(env(safe-area-inset-top),16px)] pb-[calc(96px+env(safe-area-inset-bottom))]">
 
       <Header me={me} />
 
@@ -87,7 +83,7 @@ function Shell({ me }: { me: MeDto }) {
           {tab === 'asanas' && <AsanaLabScreen />}
           {tab === 'practice' && <MyPracticeScreen me={me} />}
           {tab === 'yogi' && (
-            <Suspense fallback={<div className="yogi-sky h-[min(60vh,500px)] animate-pulse rounded-[30px]" />}>
+            <Suspense fallback={<div className="yogi-sky h-[min(50vh,420px)] animate-pulse rounded-[24px]" />}>
               <YogiScreen me={me} />
             </Suspense>
           )}
@@ -154,10 +150,10 @@ function Header({ me }: { me: MeDto }) {
   const titles = TITLES[tab];
   const t = titles && { title: tr(titles.title), sub: tr(titles.sub) };
   return (
-    <header className="mb-6">
-      <div className="flex items-center gap-2 text-sage">
-        <LotusIcon width={18} height={18} />
-        <span className="text-[11.5px] font-bold tracking-[0.24em] uppercase">{STUDIO}</span>
+    <header className="mb-5 px-1">
+      <div className="flex items-center gap-2 text-muted">
+        <LotusIcon width={16} height={16} className="text-sage" />
+        <span className="text-[11px] font-semibold tracking-[0.18em] uppercase">{STUDIO}</span>
         <LanguageMenu />
       </div>
       <AnimatePresence mode="wait" initial={false}>
@@ -168,13 +164,14 @@ function Header({ me }: { me: MeDto }) {
           exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.25 }}
         >
-          <h1 className="mt-2 font-display text-[32px] leading-[1.08] font-medium tracking-[-0.01em]">
+          <h1 className="mt-1 font-display text-[34px] leading-[1.1] font-normal tracking-[-0.01em]">
             {t ? (
               t.title
             ) : (
               <>
-                {greeting(me.config.studioTz)},<br />
-                <span className="text-sage italic">{me.firstName}</span>
+                {greeting(me.config.studioTz)},{" "}
+                {/* имя может быть на иврите — изолируем направление, чтобы не ломать строку */}
+                <bdi dir="auto" className="text-sage">{me.firstName}</bdi>
               </>
             )}
           </h1>
@@ -220,7 +217,7 @@ function LanguageMenu() {
           haptic.tap();
           setOpen((v) => !v);
         }}
-        className="flex items-center gap-1 rounded-full bg-card/70 px-2.5 py-1 text-[11px] font-bold tracking-wider text-ink/70 ring-1 ring-line"
+        className="flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-ink ring-1 ring-line"
       >
         <GlobeIcon />
         {LANG_SHORT[lang]}

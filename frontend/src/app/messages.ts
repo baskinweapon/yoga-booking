@@ -8,6 +8,7 @@ export const appMsgs = defineMessages({
     goodAfternoon: 'Good afternoon',
     goodEvening: 'Good evening',
     tabSchedule: 'Schedule',
+    mainNav: "Main menu",
     tabScheduleShort: 'Schedule',
     tabAsanas: 'Asana Lab',
     tabPractice: 'Practice',
@@ -31,6 +32,7 @@ export const appMsgs = defineMessages({
     goodAfternoon: 'Добрый день',
     goodEvening: 'Добрый вечер',
     tabSchedule: 'Расписание',
+    mainNav: "Главное меню",
     /** на узких экранах (<360px) */
     tabScheduleShort: 'Занятия',
     tabAsanas: 'Асаны',
@@ -55,6 +57,7 @@ export const appMsgs = defineMessages({
     goodAfternoon: 'צהריים טובים',
     goodEvening: 'ערב טוב',
     tabSchedule: 'מערכת',
+    mainNav: "תפריט ראשי",
     tabScheduleShort: 'מערכת',
     tabAsanas: 'אסאנות',
     tabPractice: 'תרגול',

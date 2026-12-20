@@ -33,7 +33,7 @@ export function WeekStrip({ days, selected, onSelect, busy, booked, today }: Pro
   }, [selected]);
 
   return (
-    <div ref={scroller} role="tablist" aria-label={t('chooseDay')} className="no-scrollbar -mx-5 flex gap-1 overflow-x-auto px-5 py-1">
+    <div ref={scroller} role="tablist" aria-label={t('chooseDay')} className="fade-x -mx-4 flex gap-2 overflow-x-auto px-4 py-1">
       {days.map((day) => {
         const active = day === selected;
         // Израиль: выходные — пятница и суббота (Шаббат)
@@ -50,13 +50,13 @@ export function WeekStrip({ days, selected, onSelect, busy, booked, today }: Pro
               if (day !== selected) haptic.select();
               onSelect(day);
             }}
-            className="relative flex h-[74px] w-[52px] shrink-0 flex-col items-center justify-center rounded-[20px]"
+            className={`relative flex h-[72px] w-[48px] shrink-0 flex-col items-center justify-center rounded-2xl ${active ? '' : 'ring-1 ring-line/70 ring-inset'}`}
           >
             {active && (
               <motion.span
                 layoutId="day-indicator"
                 transition={spring}
-                className="absolute inset-0 rounded-[20px] bg-ink shadow-float"
+                className="absolute inset-0 rounded-2xl bg-elev ring-1 ring-sage ring-inset"
               />
             )}
             <span
@@ -65,21 +65,21 @@ export function WeekStrip({ days, selected, onSelect, busy, booked, today }: Pro
                 day === today && tc('today').length > 5
                   ? 'relative text-[9px] font-bold tracking-normal uppercase transition-colors'
                   : 'relative text-[10.5px] font-bold tracking-wider uppercase transition-colors',
-                active ? 'text-bg/65' : weekend ? 'text-clay' : 'text-muted',
+                weekend ? 'text-clay' : active ? 'text-ink' : 'text-muted',
               ].join(' ')}
             >
               {day === today ? tc('today') : weekdayShort(day)}
             </span>
             <span
-              className={`relative mt-1 font-display text-[22px] leading-none font-medium tabular-nums transition-colors ${active ? 'text-bg' : busy.has(day) ? 'text-ink' : 'text-muted/75'}`}
+              className={`relative mt-1 font-display text-[22px] leading-none font-normal tabular-nums transition-colors ${active || busy.has(day) ? 'text-ink' : 'text-muted/75'}`}
             >
               {dayNumber(day)}
             </span>
             <span className="relative mt-1.5 flex h-1.5 items-center">
               {booked.has(day) ? (
-                <motion.span layout className={`size-1.5 rounded-full ${active ? 'bg-clay' : 'bg-sage'}`} />
+                <motion.span layout className={`size-1.5 rounded-full bg-sage`} />
               ) : busy.has(day) ? (
-                <span className={`size-1 rounded-full ${active ? 'bg-bg/40' : 'bg-muted/35'}`} />
+                <span className={`size-1 rounded-full bg-muted/45`} />
               ) : null}
             </span>
           </motion.button>

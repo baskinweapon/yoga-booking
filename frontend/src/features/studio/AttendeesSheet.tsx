@@ -382,7 +382,7 @@ function MarkButton({
   onClick: () => void;
   children: React.ReactNode;
 }) {
-  const on = tone === 'sage' ? 'bg-sage text-white ring-sage' : 'bg-clay text-white ring-clay';
+  const on = tone === 'sage' ? 'bg-sage text-on-sage ring-sage' : 'bg-clay text-white ring-clay';
   return (
     <motion.button
       type="button"

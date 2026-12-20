@@ -7,7 +7,7 @@ import { useT } from '../i18n/core';
 import { appMsgs } from './messages';
 import { useNav, type Tab } from './nav';
 
-/** Вкладка Studio появляется для ролей teacher и admin. Плавающий таб-бар со стеклом (backdrop-blur) и перетекающей подложкой активной вкладки. */
+/** Вкладка Studio появляется для ролей teacher и admin. Нижний бар закреплён у края экрана с отступом под safe-area; активная вкладка — тонкая линия сверху. */
 /** Фигурка в позе дерева */
 function YogiIcon() {
   return (
@@ -30,13 +30,11 @@ export function TabBar({ isStaff, bookedCount }: { isStaff: boolean; bookedCount
   ];
 
   return (
-    <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(env(safe-area-inset-bottom),14px)]">
-      <motion.div
-        initial={{ y: 40, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ ...spring, delay: 0.15 }}
-        className="glass pointer-events-auto mx-auto flex max-w-md gap-0.5 rounded-[24px] p-1.5 shadow-float"
-      >
+    <nav
+      aria-label={t('mainNav')}
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-line/70 bg-bg/95 pb-[max(env(safe-area-inset-bottom),12px)] backdrop-blur-xl"
+    >
+      <div className="mx-auto flex max-w-md px-2">
         {items.map((it) => {
           const active = tab === it.id;
           return (
@@ -49,9 +47,10 @@ export function TabBar({ isStaff, bookedCount }: { isStaff: boolean; bookedCount
                 setTab(it.id);
               }}
               aria-current={active ? 'page' : undefined}
-              className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-[18px] py-2 text-[10px] font-bold tracking-[-0.01em] transition-[flex-grow,color] duration-300 min-[380px]:text-[10.5px] ${active ? 'flex-[1.35] text-bg' : 'flex-1 text-muted'}`}
+              className={`relative flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[11px] transition-colors duration-200 ${active ? 'font-semibold text-ink' : 'font-medium text-muted'}`}
             >
-              {active && <motion.span layoutId="tab-pill" transition={spring} className="absolute inset-0 rounded-[18px] bg-ink" />}
+              {/* активный таб — тонкая линия сверху, без массивной подложки */}
+              {active && <motion.span layoutId="tab-line" transition={spring} className="absolute top-0 h-0.5 w-5 rounded-full bg-sage" />}
               <span className="relative">
                 {it.icon}
                 {!!it.badge && (
@@ -60,7 +59,7 @@ export function TabBar({ isStaff, bookedCount }: { isStaff: boolean; bookedCount
                     initial={{ scale: 0.4 }}
                     animate={{ scale: 1 }}
                     transition={spring}
-                    className="absolute -top-1.5 -end-3 flex h-4 min-w-4 items-center justify-center rounded-full bg-clay px-1 text-[10px] text-white"
+                    className="absolute -top-1.5 -end-3 flex h-4 min-w-4 items-center justify-center rounded-full bg-clay px-1 text-[10px] font-semibold text-on-sage"
                   >
                     {it.badge}
                   </motion.span>
@@ -68,16 +67,16 @@ export function TabBar({ isStaff, bookedCount }: { isStaff: boolean; bookedCount
               </span>
               {it.short && it.short !== it.label ? (
                 <>
-                  <span className="relative max-w-full truncate min-[360px]:hidden">{it.short}</span>
-                  <span className="relative hidden max-w-full truncate min-[360px]:block">{it.label}</span>
+                  <span className="relative max-w-full truncate px-0.5 min-[360px]:hidden">{it.short}</span>
+                  <span className="relative hidden max-w-full truncate px-0.5 min-[360px]:block">{it.label}</span>
                 </>
               ) : (
-                <span className="relative max-w-full truncate">{it.label}</span>
+                <span className="relative max-w-full truncate px-0.5">{it.label}</span>
               )}
             </motion.button>
           );
         })}
-      </motion.div>
+      </div>
     </nav>
   );
 }

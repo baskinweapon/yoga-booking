@@ -19,7 +19,7 @@ export function PrimaryAction(props: MainButtonOptions) {
         disabled={disabled || loading}
         onClick={onClick}
         className={[
-          'flex h-[52px] w-full items-center justify-center rounded-2xl text-[15px] font-bold text-white transition-opacity',
+          'flex h-[52px] w-full items-center justify-center rounded-2xl text-[15px] font-bold text-on-sage transition-opacity',
           tone === 'danger' ? 'bg-clay' : 'bg-sage',
           disabled ? 'opacity-45' : '',
         ].join(' ')}

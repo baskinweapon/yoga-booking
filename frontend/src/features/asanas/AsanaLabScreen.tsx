@@ -72,7 +72,7 @@ export function AsanaLabScreen() {
         </AnimatePresence>
       </div>
 
-      <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 py-0.5">
+      <div className="fade-x -mx-4 flex gap-2 overflow-x-auto px-4 py-0.5">
         <Chip group="asana-level" active={level === null} onClick={() => { haptic.select(); setLevel(null); }}>
           {t('allPoses')}
         </Chip>

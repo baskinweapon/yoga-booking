@@ -5,7 +5,7 @@ import { SCHEDULE_DAYS, useClasses, useStyles } from '../../api/hooks';
 import { CardSkeleton, EmptyState } from '../../components/EmptyState';
 import { Chip } from '../../components/ui/Chip';
 import { useBookingActions } from '../../hooks/useBookingActions';
-import { addDays, dayKey, dayTitle, todayKey } from '../../lib/dates';
+import { addDays, dayKey, dayNumber, dayTitle, todayKey, weekdayShort } from '../../lib/dates';
 import { listVariants } from '../../lib/motion';
 import { haptic } from '../../lib/telegram';
 import { common } from '../../i18n/common';
@@ -14,6 +14,7 @@ import { scheduleMsgs } from './messages';
 import { ClassCard } from './ClassCard';
 import { WeekStrip } from './WeekStrip';
 import { YogiPreviewCard } from '../yogi/YogiPreviewCard';
+import { useNav } from '../../app/nav';
 
 export function ScheduleScreen({ me }: { me: MeDto }) {
   const tz = me.config.studioTz;
@@ -104,7 +105,7 @@ export function ScheduleScreen({ me }: { me: MeDto }) {
       <WeekStrip days={days} selected={day} onSelect={selectDay} busy={busy} booked={booked} today={today} />
 
       {styles.data && styles.data.length > 0 && (
-        <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 py-0.5">
+        <div className="fade-x -mx-4 flex gap-2 overflow-x-auto px-4 py-0.5">
           <Chip group="style" active={styleId === null} onClick={() => pickStyle(null)}>
             {t('allStyles')}
           </Chip>
@@ -117,7 +118,7 @@ export function ScheduleScreen({ me }: { me: MeDto }) {
       )}
 
       {(langsInSchedule.length > 1 || langFilter) && (
-        <div className="no-scrollbar -mx-5 -mt-2 flex gap-2 overflow-x-auto px-5 py-0.5" aria-label={tc('classLanguage')}>
+        <div className="fade-x -mx-4 -mt-2 flex gap-2 overflow-x-auto px-4 py-0.5" aria-label={tc('classLanguage')}>
           <Chip group="lang" active={langFilter === null} onClick={() => pickLang(null)}>
             {tc('allLanguages')}
           </Chip>
@@ -130,7 +131,7 @@ export function ScheduleScreen({ me }: { me: MeDto }) {
       )}
 
       <section>
-        <div className="mb-3 flex items-baseline justify-between">
+        <div className="mb-3 flex items-baseline justify-between gap-3 px-1">
           <AnimatePresence mode="wait" initial={false}>
             <motion.h2
               key={day}
@@ -138,7 +139,7 @@ export function ScheduleScreen({ me }: { me: MeDto }) {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.2 }}
-              className="font-display text-[22px] font-medium"
+              className="font-display text-[24px] leading-tight font-normal"
             >
               {dayTitle(day)}
             </motion.h2>
@@ -165,7 +166,16 @@ export function ScheduleScreen({ me }: { me: MeDto }) {
               exit="exit"
               className="space-y-3"
             >
-              {list.length === 0 ? (
+              {list.length === 0 && styleId === null && langFilter === null ? (
+                <RestDayCard
+                  day={day}
+                  next={days.find((d) => d > day && busy.has(d)) ?? null}
+                  onNext={(d) => {
+                    haptic.select();
+                    selectDay(d);
+                  }}
+                />
+              ) : list.length === 0 ? (
                 <EmptyState title={t('restTitle')} text={emptyText} />
               ) : (
                 <LayoutGroup id={`day-${day}`}>
@@ -201,4 +211,50 @@ function savedLangFilter(): Lang | null {
   } catch {
     return null;
   }
+}
+
+/** День без занятий: не пустота посреди экрана, а спокойная карточка с короткой практикой и переходом к ближайшему дню */
+function RestDayCard({ day, next, onNext }: { day: string; next: string | null; onNext: (d: string) => void }) {
+  const t = useT(scheduleMsgs);
+  const { setTab } = useNav();
+  const shabbat = new Date(`${day}T12:00:00Z`).getUTCDay() === 6;
+  return (
+    <section className="rounded-[20px] bg-card p-5 ring-1 ring-line/70">
+      <p className="flex items-center gap-2 text-[13px] font-medium text-clay">
+        <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} aria-hidden>
+          <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
+        </svg>
+        {t(shabbat ? 'shabbatKicker' : 'restKicker')}
+      </p>
+      <h3 className="mt-2.5 font-display text-[26px] leading-tight font-normal">{t(shabbat ? 'shabbatTitle' : 'restTitle')}</h3>
+      <p className="mt-1.5 text-sm text-muted">{t(shabbat ? 'shabbatText' : 'restText')}</p>
+      <div className="mt-4 flex gap-2">
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.97 }}
+          onClick={() => {
+            haptic.tap();
+            setTab('yogi');
+          }}
+          className="flex h-12 flex-1 items-center justify-center gap-2 rounded-[14px] bg-sage text-[15px] font-semibold text-on-sage"
+        >
+          <svg width={18} height={18} viewBox="0 0 24 24" fill="currentColor" aria-hidden className="rtl:-scale-x-100">
+            <path d="M8 5.5v13l10.5-6.5z" />
+          </svg>
+          {t('restCta')}
+        </motion.button>
+        {next && (
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.97 }}
+            onClick={() => onNext(next)}
+            aria-label={t('nextDayAria')}
+            className="h-12 shrink-0 rounded-[14px] px-4 text-[15px] font-medium text-ink ring-1 ring-line"
+          >
+            {weekdayShort(next)} {dayNumber(next)}
+          </motion.button>
+        )}
+      </div>
+    </section>
+  );
 }

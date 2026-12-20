@@ -101,7 +101,7 @@ export function BookButton({
               initial={{ scale: 0, rotate: -45 }}
               animate={{ scale: 1, rotate: 0 }}
               transition={{ ...spring, delay: 0.08 }}
-              className="flex size-5 items-center justify-center rounded-full bg-sage text-white"
+              className="flex size-5 items-center justify-center rounded-full bg-sage text-on-sage"
             >
               <CheckIcon width={12} height={12} strokeWidth={3} />
             </motion.span>

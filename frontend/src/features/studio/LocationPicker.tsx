@@ -71,7 +71,7 @@ export function LocationPicker({ value, onChange, current }: { value: number | n
               }}
               className={`relative flex w-full items-start gap-3 rounded-2xl p-3.5 text-start ring-1 transition-colors ${active ? 'bg-sage-soft ring-sage' : 'bg-bg ring-line'}`}
             >
-              <span className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full ${active ? 'bg-sage text-white' : 'bg-card text-muted ring-1 ring-line'}`}>
+              <span className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full ${active ? 'bg-sage text-on-sage' : 'bg-card text-muted ring-1 ring-line'}`}>
                 <PinIcon width={16} height={16} />
               </span>
               <span className="min-w-0 flex-1">

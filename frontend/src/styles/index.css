@@ -17,24 +17,26 @@
   --app-sage-soft: #e5ebe3;
   --app-clay: #c47d5b;
   --app-clay-soft: #f5e6dc;
+  --app-on-sage: #ffffff;
   --app-glass: 253 252 249;
   --app-shadow: 30 36 32;
   color-scheme: light;
 }
 
 [data-theme="dark"] {
-  --app-bg: #161a17;
-  --app-card: #1e231f;
-  --app-elev: #262c27;
-  --app-sand: #2a2f2a;
-  --app-ink: #eeebe3;
-  --app-muted: #9a9e96;
-  --app-line: #313831;
-  --app-sage: #93a896;
-  --app-sage-soft: #29322b;
-  --app-clay: #d9946f;
-  --app-clay-soft: #3a2b22;
-  --app-glass: 30 35 31;
+  --app-bg: #0f1311;
+  --app-card: #171c19;
+  --app-elev: #1f2521;
+  --app-sand: #232a25;
+  --app-ink: #edebe6;
+  --app-muted: #a3aba4;
+  --app-line: #2a312c;
+  --app-sage: #a9c7a1;
+  --app-sage-soft: #1f2a22;
+  --app-clay: #e0b48a;
+  --app-clay-soft: #3a2e22;
+  --app-on-sage: #0f1311;
+  --app-glass: 15 19 17;
   --app-shadow: 0 0 0;
   color-scheme: dark;
 }
@@ -51,9 +53,11 @@
   --color-sage-soft: var(--app-sage-soft);
   --color-clay: var(--app-clay);
   --color-clay-soft: var(--app-clay-soft);
+  --color-on-sage: var(--app-on-sage);
   --radius-card: 24px;
-  --font-display: "Fraunces", "Lora", "Frank Ruhl Libre", Georgia, serif;
-  --font-sans: "Manrope", "Heebo", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  /* editorial serif — приветствия, даты, названия асан; спокойный sans — интерфейс и цифры. Иврит — парные Frank Ruhl Libre / Heebo */
+  --font-display: "Newsreader", "Frank Ruhl Libre", Georgia, serif;
+  --font-sans: "Inter", "Heebo", ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
 @utility shadow-soft {
@@ -81,6 +85,20 @@
   &::-webkit-scrollbar {
     display: none;
   }
+}
+
+/* Горизонтальная лента: без скроллбара, края плавно растворяются (справа шире — видно, что есть ещё) */
+@utility fade-x {
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 32px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 32px), transparent 100%);
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+[dir="rtl"] .fade-x {
+  -webkit-mask-image: linear-gradient(270deg, transparent 0, #000 16px, #000 calc(100% - 32px), transparent 100%);
+  mask-image: linear-gradient(270deg, transparent 0, #000 16px, #000 calc(100% - 32px), transparent 100%);
 }
 
 @layer base {
@@ -159,7 +177,5 @@
     linear-gradient(180deg, #f7d3bd 0%, #f2c6b5 38%, #e9d3e4 72%, #efe6dc 100%);
 }
 [data-theme="dark"] .yogi-sky {
-  background:
-    radial-gradient(60% 45% at 78% 18%, rgb(255 200 150 / 0.35), transparent 70%),
-    linear-gradient(180deg, #3b2b3a 0%, #4a3040 40%, #2c2a3a 75%, #22221f 100%);
+  background: linear-gradient(180deg, #1e2b2b 0%, #1b2523 60%, #26261f 100%);
 }
