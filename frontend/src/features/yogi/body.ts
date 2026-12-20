@@ -117,7 +117,13 @@ function computeSkin(geo: BufferGeometry, segs: Seg[], index: Map<BoneName, numb
     for (let j = 0; j < S; j++) {
       const sg = segs[j]!;
       // таз ниже паха почти не тянет: внутренняя сторона бедра целиком идёт за ногой
-      const r = sg.bone === 'hips' && p.y < sg.a.y ? sg.r * (1 - 0.6 * Math.min(1, (sg.a.y - p.y) / 0.06)) : sg.r;
+      // (пах и ягодицы остаются на тазу — иначе провисают в широкой стойке)
+      let r = sg.r;
+      if (sg.bone === 'hips') {
+        const below = Math.min(1, Math.max(0, (sg.a.y - 0.03 - p.y) / 0.05));
+        const front = Math.min(1, Math.max(0, (p.z + 0.02) / 0.03));
+        r *= 1 - 0.6 * below * front;
+      }
       d[j] = distToSeg(p, sg.a, abs[j]!, tmp) / r;
       min = Math.min(min, d[j]!);
     }
