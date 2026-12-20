@@ -115,7 +115,10 @@ function computeSkin(geo: BufferGeometry, segs: Seg[], index: Map<BoneName, numb
     p.fromBufferAttribute(pos, i);
     let min = Infinity;
     for (let j = 0; j < S; j++) {
-      d[j] = distToSeg(p, segs[j]!.a, abs[j]!, tmp) / segs[j]!.r;
+      const sg = segs[j]!;
+      // таз ниже паха почти не тянет: внутренняя сторона бедра целиком идёт за ногой
+      const r = sg.bone === 'hips' && p.y < sg.a.y ? sg.r * (1 - 0.6 * Math.min(1, (sg.a.y - p.y) / 0.06)) : sg.r;
+      d[j] = distToSeg(p, sg.a, abs[j]!, tmp) / r;
       min = Math.min(min, d[j]!);
     }
     let sum = 0;
