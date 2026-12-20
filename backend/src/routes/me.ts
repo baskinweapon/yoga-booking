@@ -32,6 +32,7 @@ const YogiLookBody = z.object({
   accessory: LookId,
   mat: LookId,
   eyes: LookId.optional(),
+  eyeColor: LookId.optional(),
   brows: LookId.optional(),
   mouth: LookId.optional(),
   body: LookId.optional(),

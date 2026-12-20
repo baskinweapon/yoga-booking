@@ -18,7 +18,7 @@ export type LookTab = 'look' | 'face' | 'clothes' | 'mat';
 
 const TABS: { id: LookTab; slots: LookSlot[] }[] = [
   { id: 'look', slots: ['body', 'skin', 'hair', 'hairColor', 'accessory'] },
-  { id: 'face', slots: ['eyes', 'brows', 'mouth', 'facial'] },
+  { id: 'face', slots: ['eyes', 'eyeColor', 'brows', 'mouth', 'facial'] },
   { id: 'clothes', slots: ['top', 'topColor', 'bottom', 'bottomColor'] },
   { id: 'mat', slots: ['mat'] },
 ];

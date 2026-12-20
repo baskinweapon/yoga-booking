@@ -176,6 +176,12 @@ export function fauna(u: Uniforms, high: boolean) {
     flies.push({ g, wings, c: [i === 0 ? -0.9 : 0.9, 1.0 + i * 0.15, -1.4 - i * 0.3], ph: i * 2.7 });
   }
 
+  // одна из чаек иногда пролетает близко, прямо над пляжем
+  let flyIn = 12 + Math.random() * 10,
+    flyT = -1,
+    flyDir = 1;
+  const FLY_S = 4.5;
+
   let t = 0;
   return {
     group,
@@ -217,9 +223,31 @@ export function fauna(u: Uniforms, high: boolean) {
       shell.position.y = scutes[0] ? 0.035 + 0.004 * Math.abs(sw) : 0.035;
 
       // чайки: круги над морем, крылья машут сериями и планируют
-      for (const b of gulls) {
+      if (flyT < 0) {
+        flyIn -= dt * mo;
+        if (flyIn <= 0 && day > 0.3) {
+          flyT = 0;
+          flyDir = Math.random() < 0.5 ? 1 : -1;
+        }
+      }
+      for (const [i, b] of gulls.entries()) {
         b.g.visible = day > 0.3;
         if (!b.g.visible) continue;
+        if (i === 0 && flyT >= 0) {
+          flyT += dt * mo;
+          const k = flyT / FLY_S;
+          if (k >= 1) {
+            flyT = -1;
+            flyIn = 22 + Math.random() * 18;
+          } else {
+            b.g.position.set(flyDir * (-5.5 + 11 * k), 1.95 + 0.35 * Math.sin(k * Math.PI) + 0.06 * Math.sin(t * 3), -0.9 - 0.8 * k);
+            b.g.rotation.set(0, (flyDir * Math.PI) / 2 - flyDir * 0.12, flyDir * 0.12 * Math.sin(k * 6));
+            const flap = Math.sin(t * 8.5) * 0.6;
+            b.wings[0]!.rotation.z = flap;
+            b.wings[1]!.rotation.z = -flap;
+            continue;
+          }
+        }
         const a = t * b.w + b.ph;
         b.g.position.set(b.cx + Math.cos(a) * b.r, b.h + 0.4 * Math.sin(a * 2.3), b.cz + Math.sin(a) * b.r * 0.6);
         b.g.rotation.set(0, Math.atan2(-Math.sin(a) * b.r * b.w, Math.cos(a) * 0.6 * b.r * b.w), b.w > 0 ? -0.3 : 0.3);

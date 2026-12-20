@@ -140,6 +140,8 @@ export interface YogiLook {
   mat: string;
   /** Лицо (необязательные: старые сохранённые образы их не содержат) */
   eyes?: string;
+  /** Цвет глаз */
+  eyeColor?: string;
   brows?: string;
   mouth?: string;
   /** Тип тела: female | male */

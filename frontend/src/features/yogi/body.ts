@@ -336,6 +336,7 @@ export function createBody(
     uHappy: { value: 0 },
     uBrow: { value: new Color() },
     uFace: { value: new Vector3() },
+    uIris: { value: new Color('#5a3820') },
     uFacial: { value: 0 },
     // складки на сгибах: сустав (T-поза), ось нижнего сегмента, куда и насколько согнут
     uJ: { value: FOLDS.map(([j]) => rest.get(j)!.clone()) },
@@ -383,6 +384,7 @@ uniform float uBlink;
 uniform float uHappy;
 uniform vec3 uBrow;
 uniform vec3 uFace;
+uniform vec3 uIris;
 uniform float uFacial;
 uniform vec3 uJ[6];
 uniform vec3 uAx[6];
@@ -597,8 +599,8 @@ if (vBind.z > 0.06 && y > 1.47 && y < 1.64) {
   float pupilA = (1.0 - smoothstep(ri * 0.46 - px, ri * 0.46 + px, id)) * eyeA;
   float ny = e.y / max(er.y * open, 1e-4);
   vec3 sclera = vec3(0.96, 0.94, 0.91) * (1.0 - 0.22 * smoothstep(0.1, 0.95, ny));
-  vec3 iris = mix(vec3(0.09, 0.055, 0.035), vec3(0.3, 0.18, 0.09), smoothstep(0.15, 0.95, -(e.y - ic.y) / ri * 0.5 + 0.55));
-  iris = mix(iris, vec3(0.1, 0.06, 0.04), smoothstep(0.72, 1.0, id / ri)); // ободок
+  vec3 iris = mix(uIris * 0.32, uIris * 1.15, smoothstep(0.15, 0.95, -(e.y - ic.y) / ri * 0.5 + 0.55));
+  iris = mix(iris, uIris * 0.22, smoothstep(0.72, 1.0, id / ri)); // ободок
   iris *= 1.0 - 0.3 * smoothstep(0.2, 0.9, ny);                              // тень века
   float lashTop = smoothstep(0.78, 0.9, eo) * (1.0 - smoothstep(1.14, 1.22, eo)) * smoothstep(-0.35, 0.15, ny) * smoothstep(0.08, 0.3, open);
   cloth = mix(cloth, sclera, eyeA);
@@ -746,6 +748,7 @@ totalEmissiveRadiance += vec3(0.85, 0.08, 0.06) * heat * uMOn * (0.28 + 0.2 * fl
       u.uPantsLow.value = c.pantsLow;
       u.uFlare.value = c.flare;
       // брови — цвета волос, чуть темнее
+      u.uIris.value.set(colorOf('eyeColor', look.eyeColor));
       u.uFace.value.set(optionIndex('eyes', look.eyes), optionIndex('brows', look.brows), optionIndex('mouth', look.mouth));
       u.uFacial.value = optionIndex('facial', look.facial);
       u.uBrow.value.set(colorOf('hairColor', look.hairColor)).multiplyScalar(0.8);
