@@ -152,8 +152,8 @@ function Header({ me }: { me: MeDto }) {
   return (
     <header className="mb-5 px-1">
       <div className="flex items-center gap-2 text-muted">
-        <LotusIcon width={16} height={16} className="text-sage" />
-        <span className="text-[11px] font-semibold tracking-[0.18em] uppercase">{STUDIO}</span>
+        <LotusIcon width={16} height={16} className="text-gold" />
+        <span className="text-[11px] font-semibold tracking-[0.18em] text-ink/85 uppercase">{STUDIO}</span>
         <LanguageMenu />
       </div>
       <AnimatePresence mode="wait" initial={false}>
@@ -171,7 +171,7 @@ function Header({ me }: { me: MeDto }) {
               <>
                 {greeting(me.config.studioTz)},{" "}
                 {/* имя может быть на иврите — изолируем направление, чтобы не ломать строку */}
-                <bdi dir="auto" className="text-sage">{me.firstName}</bdi>
+                <bdi dir="auto" className="text-gold">{me.firstName}</bdi>
               </>
             )}
           </h1>

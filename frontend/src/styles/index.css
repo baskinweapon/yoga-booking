@@ -18,6 +18,8 @@
   --app-clay: #c47d5b;
   --app-clay-soft: #f5e6dc;
   --app-on-sage: #ffffff;
+  /* золото — имя, лотос, прогресс и уровень йога */
+  --app-gold: #8a6529;
   --app-glass: 253 252 249;
   --app-shadow: 30 36 32;
   color-scheme: light;
@@ -36,6 +38,7 @@
   --app-clay: #e0b48a;
   --app-clay-soft: #3a2e22;
   --app-on-sage: #0f1311;
+  --app-gold: #d6b67c;
   --app-glass: 15 19 17;
   --app-shadow: 0 0 0;
   color-scheme: dark;
@@ -54,6 +57,7 @@
   --color-clay: var(--app-clay);
   --color-clay-soft: var(--app-clay-soft);
   --color-on-sage: var(--app-on-sage);
+  --color-gold: var(--app-gold);
   --radius-card: 24px;
   /* editorial serif — приветствия, даты, названия асан; спокойный sans — интерфейс и цифры. Иврит — парные Frank Ruhl Libre / Heebo */
   --font-display: "Newsreader", "Frank Ruhl Libre", Georgia, serif;

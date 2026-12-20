@@ -65,17 +65,6 @@ export default function YogiScreen({ me }: { me: MeDto }) {
   );
   const [stretch, setStretch] = useState<{ id: string; heat: number }[]>([]);
   const [music, setMusic] = useState(musicOn);
-  // вторичные настройки сцены (звук, мышцы) — в одном меню, чтобы не загромождать вьюпорт
-  const [menu, setMenu] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!menu) return;
-    const close = (e: PointerEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) setMenu(false);
-    };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, [menu]);
 
   // фоновая музыка вкладки (океан); во время медитации музыкой управляет она
   useEffect(() => {
@@ -246,48 +235,39 @@ export default function YogiScreen({ me }: { me: MeDto }) {
         />
         <div ref={host} className="absolute inset-0" />
 
-        <span className="absolute top-3 start-3 flex h-9 items-center gap-2 rounded-full bg-card/85 ps-2 pe-3 text-[13px] font-medium text-ink backdrop-blur">
+        <div className="absolute top-3 start-3 flex items-center gap-2">
+        <span className="flex h-9 items-center gap-2 rounded-full bg-black/45 ps-2 pe-3 text-[13px] font-medium text-white backdrop-blur">
           <svg width={20} height={20} viewBox="0 0 20 20" aria-hidden className="-rotate-90">
-            <circle cx="10" cy="10" r="8" fill="none" stroke="var(--app-line)" strokeWidth="2.5" />
-            <circle cx="10" cy="10" r="8" fill="none" stroke="var(--app-sage)" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={`${Math.max(0.06, lv.progress) * 50.3} 60`} />
+            <circle cx="10" cy="10" r="8" fill="none" stroke="rgb(255 255 255 / 0.25)" strokeWidth="2.5" />
+            <circle cx="10" cy="10" r="8" fill="none" stroke="var(--app-gold)" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={`${Math.max(0.06, lv.progress) * 50.3} 60`} />
           </svg>
           {t("level", { n: lv.level })}
         </span>
+        {!editing && loading === null && (
+          <button
+            type="button"
+            onClick={toggleMuscles}
+            aria-pressed={muscles}
+            className={`flex h-9 items-center gap-2 rounded-full px-3 text-[13px] font-medium backdrop-blur transition-colors ${muscles ? "bg-gold text-on-sage" : "bg-black/45 text-white"}`}
+          >
+            <span aria-hidden className={`size-1.5 rounded-full ${muscles ? "bg-on-sage" : "bg-gold"}`} />
+            {t("muscles")}
+          </button>
+        )}
+        </div>
         {!editing && (
-          <div ref={menuRef} className="absolute top-2 end-2 z-10">
-            <button
-              type="button"
-              aria-label={t("viewSettings")}
-              aria-expanded={menu}
-              onClick={() => {
-                haptic.tap();
-                setMenu((v) => !v);
-              }}
-              className="flex size-11 items-center justify-center rounded-[14px] bg-card/85 text-ink backdrop-blur"
-            >
-              <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden>
-                <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
-                <circle cx="16" cy="7" r="2" />
-                <circle cx="10" cy="17" r="2" />
-              </svg>
-            </button>
-            <AnimatePresence>
-              {menu && (
-                <motion.div
-                  role="group"
-                  aria-label={t("viewSettings")}
-                  initial={{ opacity: 0, y: -4, scale: 0.97 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -4, scale: 0.97 }}
-                  transition={{ duration: 0.15 }}
-                  className="absolute end-0 top-full mt-2 w-56 rounded-2xl bg-card p-1.5 shadow-float ring-1 ring-line"
-                >
-                  <MenuSwitch label={t("sound")} on={music} onFlip={toggleMusic} />
-                  {loading === null && <MenuSwitch label={t("showMuscles")} on={muscles} onFlip={toggleMuscles} />}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+          <button
+            type="button"
+            onClick={toggleMusic}
+            aria-label={music ? tm("musicOn") : tm("musicOff")}
+            aria-pressed={music}
+            className="absolute top-2 end-2 z-10 flex size-11 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur"
+          >
+            <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" />
+              {music ? <path d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10" /> : <path d="M16 10l4 4M20 10l-4 4" />}
+            </svg>
+          </button>
         )}
 
         <AnimatePresence>
@@ -303,8 +283,24 @@ export default function YogiScreen({ me }: { me: MeDto }) {
           )}
         </AnimatePresence>
 
+        <AnimatePresence>
+          {hint && (
+            <motion.span
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="pointer-events-none absolute top-[54px] start-3 flex max-w-[70%] items-center gap-1.5 rounded-full bg-black/45 px-3 py-1.5 text-[12px] leading-snug font-medium text-white/90 backdrop-blur"
+            >
+              <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden className="shrink-0">
+                <path d="M7 12h10M7 12l3-3M7 12l3 3M17 12l-3-3M17 12l-3 3" />
+              </svg>
+              {t("swipeHint")}
+            </motion.span>
+          )}
+        </AnimatePresence>
+
         {/* название позы */}
-        <div className="pointer-events-none absolute inset-x-3.5 bottom-3.5 flex items-end justify-between gap-3">
+        <div className="pointer-events-none absolute inset-x-3 bottom-3">
           <AnimatePresence mode="wait">
             <motion.div
               key={pose.id}
@@ -312,12 +308,12 @@ export default function YogiScreen({ me }: { me: MeDto }) {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.35 }}
-              className="max-w-[68%] min-w-0 rounded-2xl bg-card/85 px-3.5 py-2.5 text-ink backdrop-blur"
+              className="min-w-0 rounded-2xl bg-black/45 px-4 py-3 text-white backdrop-blur-md"
             >
               <p className="font-display text-[24px] leading-none font-normal italic">
                 {pose.sanskrit}
               </p>
-              <p className="mt-1 text-xs font-medium text-muted">
+              <p className="mt-1 text-[13px] font-medium text-white/75">
                 {t(`pose_${pose.id}` as YogiKey)}
               </p>
               <AnimatePresence initial={false}>
@@ -328,7 +324,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
                     exit={{ height: 0, opacity: 0 }}
                     className="overflow-hidden"
                   >
-                    <div className="mt-1.5 border-t border-line/60 pt-1.5">
+                    <div className="mt-1.5 border-t border-white/15 pt-1.5">
                       {stretch.length ? (
                         <>
                           <p className="text-[10px] font-extrabold tracking-wider text-[#c8372d] uppercase">
@@ -338,7 +334,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
                             {stretch.slice(0, 3).map((m) => (
                               <li
                                 key={m.id}
-                                className="flex items-center gap-1.5 text-xs leading-snug font-semibold text-ink/80"
+                                className="flex items-center gap-1.5 text-xs leading-snug font-semibold text-white/85"
                               >
                                 <span
                                   aria-hidden
@@ -351,7 +347,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
                           </ul>
                         </>
                       ) : (
-                        <p className="text-[11px] leading-snug font-semibold text-ink/60">
+                        <p className="text-[11px] leading-snug font-semibold text-white/65">
                           {t("stretchNone")}
                         </p>
                       )}
@@ -360,21 +356,6 @@ export default function YogiScreen({ me }: { me: MeDto }) {
                 )}
               </AnimatePresence>
             </motion.div>
-          </AnimatePresence>
-          <AnimatePresence>
-            {hint && (
-              <motion.span
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="mb-1 flex max-w-[52%] items-center gap-1.5 rounded-2xl bg-black/50 px-2.5 py-1 text-[11px] leading-snug font-medium text-white backdrop-blur"
-              >
-                <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden className="shrink-0">
-                  <path d="M7 12h10M7 12l3-3M7 12l3 3M17 12l-3-3M17 12l-3 3" />
-                </svg>
-                {t("swipeHint")}
-              </motion.span>
-            )}
           </AnimatePresence>
         </div>
 
@@ -475,7 +456,6 @@ export default function YogiScreen({ me }: { me: MeDto }) {
                   whileTap={{ scale: 0.97 }}
                   onClick={() => {
                     haptic.tap();
-                    setMenu(false);
                     setEditing(true);
                     // стоим спокойно и смотрим поближе
                     stage.current?.setAuto(false);
@@ -564,20 +544,3 @@ function pageColor() {
   return "#f5f2eb";
 }
 
-/** Переключатель в меню настроек сцены */
-function MenuSwitch({ label, on, onFlip }: { label: string; on: boolean; onFlip: () => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      onClick={onFlip}
-      className="flex h-11 w-full items-center justify-between gap-3 rounded-xl px-2.5 text-start text-sm font-medium text-ink"
-    >
-      {label}
-      <span className={`relative h-[22px] w-9 shrink-0 rounded-full transition-colors ${on ? "bg-sage" : "bg-line"}`}>
-        <span className={`absolute top-[3px] size-4 rounded-full transition-all ${on ? "start-[17px] bg-on-sage" : "start-[3px] bg-muted"}`} />
-      </span>
-    </button>
-  );
-}

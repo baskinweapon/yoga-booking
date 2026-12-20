@@ -21,7 +21,7 @@ export function YogiPreviewCard({ me }: { me: MeDto }) {
       }}
       className="relative flex w-full items-center gap-3.5 rounded-[20px] bg-card py-3.5 ps-4 pe-3.5 text-start ring-1 ring-line/70"
     >
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-elev text-sage">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-elev text-gold">
         <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden>
           <circle cx="12" cy="5" r="2" />
           <path d="M12 8v7M7 10l5 1.5 5-1.5M9.5 21l2.5-6 2.5 6" />
@@ -33,7 +33,7 @@ export function YogiPreviewCard({ me }: { me: MeDto }) {
         </span>
         <span className="mt-2 block h-1 overflow-hidden rounded-full bg-line">
           <motion.span
-            className="block h-full rounded-full bg-sage"
+            className="block h-full rounded-full bg-gold"
             initial={{ width: 0 }}
             animate={{ width: `${Math.max(6, lv.progress * 100)}%` }}
             transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
