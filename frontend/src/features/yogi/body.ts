@@ -582,8 +582,21 @@ if (vBind.z > 0.06 && y > 1.47 && y < 1.64) {
   cloth = mix(cloth, lash, max(max(eyeA, closedA), lid));
   cloth = mix(cloth, vec3(1.0), glint);
 }
-diffuseColor.rgb = cloth;
 float clothM = max(topM, botM);
+float skinM = 1.0 - clothM;
+// кожа: там, где она тоньше и кровь ближе, — теплее и розовее (уши, нос, щёки, пальцы, колени, локти)
+{
+  float warm = 0.0;
+  warm += (1.0 - smoothstep(0.004, 0.02, abs(ax - 0.104))) * (1.0 - smoothstep(0.02, 0.04, abs(y - 1.552))); // уши
+  warm += (1.0 - smoothstep(0.006, 0.02, length(vec2(vBind.x, y - 1.538)))) * smoothstep(0.1, 0.118, vBind.z) * 0.8; // кончик носа
+  warm += (1.0 - smoothstep(0.01, 0.035, length(vec2(ax - 0.05, y - 1.53)))) * step(0.06, vBind.z) * 0.45; // щёки
+  warm += smoothstep(0.69, 0.76, ax) * step(1.2, y) * 0.7; // пальцы рук
+  warm += (1.0 - smoothstep(0.015, 0.05, length(vec2(ax - 0.085, y - 0.46)))) * smoothstep(0.0, 0.04, vBind.z) * 0.5; // колени
+  warm += (1.0 - smoothstep(0.012, 0.04, length(vec2(ax - 0.415, y - 1.345)))) * 0.35; // локти
+  warm += (1.0 - smoothstep(0.0, 0.03, y)) * 0.5 + smoothstep(0.1, 0.16, vBind.z) * step(y, 0.06) * 0.4; // пятки, пальцы ног
+  cloth = mix(cloth, cloth * vec3(1.04, 0.8, 0.78), clamp(warm, 0.0, 1.0) * 0.55 * skinM);
+}
+diffuseColor.rgb = cloth;
 // мышцы: тело светлеет, растянутые мышцы наливаются красным
 float heat = 0.0;
 float flow = 0.0;
@@ -613,7 +626,7 @@ if (uMOn > 0.001) {
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-roughnessFactor = mix(0.55, 0.82, clothM);`,
+roughnessFactor = mix(0.5, 0.82, clothM);`,
       )
       .replace(
         '#include <lights_fragment_begin>',
@@ -621,6 +634,8 @@ roughnessFactor = mix(0.55, 0.82, clothM);`,
 {
   float fr = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0);
   totalEmissiveRadiance += diffuseColor.rgb * fr * 0.16 * max(topM, botM);
+  // кожа: свет рассеивается под поверхностью — тени тёплые, край силуэта чуть просвечивает красным
+  totalEmissiveRadiance += diffuseColor.rgb * vec3(0.95, 0.42, 0.3) * (0.09 + pow(fr, 0.7) * 0.3) * skinM * (1.0 - uMOn);
 }
 #include <lights_fragment_begin>`,
       )
@@ -630,7 +645,7 @@ roughnessFactor = mix(0.55, 0.82, clothM);`,
 totalEmissiveRadiance += vec3(0.85, 0.08, 0.06) * heat * uMOn * (0.28 + 0.2 * flow);`,
       );
   };
-  mat.customProgramCacheKey = () => `yogi-body-v7-${NM}`;
+  mat.customProgramCacheKey = () => `yogi-body-v8-${NM}`;
 
   const mesh = new SkinnedMesh(geo, mat);
   mesh.name = 'body';
