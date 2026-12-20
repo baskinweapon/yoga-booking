@@ -5,12 +5,15 @@ import { useT } from '../../i18n/core';
 import { haptic } from '../../lib/telegram';
 import { levelFor, practicesOf } from './level';
 import { yogiMsgs } from './messages';
+import { readThumb } from './thumb';
 
 /** Превью на главной: уровень и прогресс; открывает вкладку «Мой йог». three.js не грузит. */
 export function YogiPreviewCard({ me }: { me: MeDto }) {
   const t = useT(yogiMsgs);
   const { setTab } = useNav();
   const lv = levelFor(practicesOf(me.stats));
+  // портрет снимается на вкладке «Мой йог»; до первого визита — значок
+  const thumb = readThumb()?.url;
   return (
     <motion.button
       type="button"
@@ -21,12 +24,16 @@ export function YogiPreviewCard({ me }: { me: MeDto }) {
       }}
       className="relative flex w-full items-center gap-3.5 rounded-[20px] bg-card py-3.5 ps-4 pe-3.5 text-start ring-1 ring-line/70"
     >
+      {thumb ? (
+        <img src={thumb} alt="" className="-my-3 -ms-1 size-[76px] shrink-0 object-contain" />
+      ) : (
       <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-elev text-gold">
         <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden>
           <circle cx="12" cy="5" r="2" />
           <path d="M12 8v7M7 10l5 1.5 5-1.5M9.5 21l2.5-6 2.5 6" />
         </svg>
       </span>
+      )}
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2 text-[14px] font-semibold">
           <span className="truncate">{t('previewTitle')} · {t('level', { n: lv.level })}</span>

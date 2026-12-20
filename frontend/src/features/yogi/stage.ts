@@ -295,6 +295,84 @@ export class YogiStage {
     return [...best].map(([id, heat]) => ({ id, heat })).filter((m) => m.heat > 0.25).sort((a, b) => b.heat - a.heat);
   }
 
+  /** Портрет йога в позе на прозрачном фоне (без пейзажа) — превью на главной. Кадр не мигает: холст возвращается до отрисовки браузером */
+  /** Тело, причёски и аксессуары загружены — можно снимать портрет */
+  get ready() {
+    return !!this.rig && (this.rig.isReady?.() ?? true) && this.parts !== null;
+  }
+
+  thumbnail(poseId: string, size = 256): string | null {
+    const rig = this.rig;
+    if (!rig || this.disposed) return null;
+    const p = poseById(poseId);
+    const saved = BONES.map((b) => rig.bone(b)?.quaternion.clone());
+    const hips = rig.bone("hips");
+    const hipsSaved = hips?.position.clone();
+    const mirrored = rig.mirrored;
+    for (const b of BONES) rig.bone(b)?.quaternion.copy(p.bones[b] ? stepsToQuat(p.bones[b]!, mirrored) : new Quaternion());
+    if (hips) {
+      const leg = rig.legLength ?? 0.82;
+      hips.position.copy(this.hipsRest).add(new Vector3(0, (p.hips?.y ?? 0) * leg, (p.hips?.z ?? 0) * leg * (mirrored ? -1 : 1)));
+      this.keepAboveFloor(hips);
+    }
+    rig.root.updateMatrixWorld(true);
+    // рамка по суставам + запас на голову и кисти
+    const lo = new Vector3(Infinity, Infinity, Infinity);
+    const hi = new Vector3(-Infinity, -Infinity, -Infinity);
+    for (const b of BONES) {
+      const n = rig.bone(b);
+      if (!n) continue;
+      n.getWorldPosition(this.tmpV);
+      lo.min(this.tmpV);
+      hi.max(this.tmpV);
+    }
+    hi.y += 0.3 * (this.rigHeight / 1.7);
+    lo.y = Math.max(0, lo.y - 0.08);
+    const c = lo.clone().add(hi).multiplyScalar(0.5);
+    const half = Math.max(hi.y - lo.y, hi.x - lo.x + 0.2) * 0.55;
+    const cam = new PerspectiveCamera(26, 1, 0.1, 50);
+    const dist = half / Math.tan((13 * Math.PI) / 180);
+    const az = 0.42;
+    cam.position.set(c.x + Math.sin(az) * dist, c.y + dist * 0.12, c.z + Math.cos(az) * dist);
+    cam.lookAt(c);
+    // только йог и свет
+    const hidden: Object3D[] = [];
+    const own = new Set<Object3D>();
+    rig.root.traverse((o) => own.add(o));
+    this.scene.traverse((o) => {
+      const shape = o as { isMesh?: boolean; isPoints?: boolean; isLine?: boolean; isSprite?: boolean };
+      if (own.has(o) || !o.visible || !(shape.isMesh || shape.isPoints || shape.isLine || shape.isSprite)) return;
+      hidden.push(o);
+    });
+    for (const o of hidden) o.visible = false;
+    const bg = this.scene.background;
+    const fog = this.scene.fog;
+    this.scene.background = null;
+    this.scene.fog = null;
+    const shadows = this.renderer.shadowMap.enabled;
+    let url: string | null = null;
+    try {
+      this.renderer.shadowMap.enabled = false;
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(size, size, false);
+      this.renderer.render(this.scene, cam);
+      url = this.renderer.domElement.toDataURL("image/webp", 0.85);
+      if (!url.startsWith("data:image/webp")) url = this.renderer.domElement.toDataURL("image/png");
+    } finally {
+      for (const o of hidden) o.visible = true;
+      this.scene.background = bg;
+      this.scene.fog = fog;
+      this.renderer.shadowMap.enabled = shadows;
+      BONES.forEach((b, j) => saved[j] && rig.bone(b)?.quaternion.copy(saved[j]!));
+      if (hips && hipsSaved) hips.position.copy(hipsSaved);
+      rig.root.updateMatrixWorld(true);
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+      this.resize();
+      this.renderer.render(this.scene, this.camera);
+    }
+    return url;
+  }
+
   private updateMuscles(dt: number) {
     const rig = this.rig;
     const ms = rig?.muscles;
@@ -551,6 +629,14 @@ export class YogiStage {
   private rigHeight = 1.7;
   private zoom = 1;
 
+  /** Сверху и снизу кадр закрыт плашками (px): йог целиком помещается между ними */
+  private safe = { top: 0, bottom: 0 };
+  setSafeArea(top: number, bottom: number) {
+    if (top === this.safe.top && bottom === this.safe.bottom) return;
+    this.safe = { top, bottom };
+    this.resize();
+  }
+
   private resize() {
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
@@ -562,7 +648,10 @@ export class YogiStage {
     this.camera.aspect = aspect;
     const height = this.rig?.height ?? 1.7;
     const tanV = Math.tan(((this.camera.fov / 2) * Math.PI) / 180);
-    const needV = (height * 1.22) / 2 / tanV;
+    const usable = Math.max(0.5, 1 - (this.safe.top + this.safe.bottom) / h);
+    // руки вверх (дерево, руки вверх) — ~1.25 роста; сверху и снизу — плашки
+    const needV = (height * 1.25) / 2 / tanV / usable;
+    this.shift = (this.safe.bottom - this.safe.top) / h;
     const needH = 1.95 / 2 / (tanV * aspect); // ширина: воин с раскинутыми руками
     this.dist = Math.max(needV, needH) + 0.4;
     this.baseTargetY = height * 0.5;
@@ -571,14 +660,20 @@ export class YogiStage {
     this.placeCamera();
   }
 
+  /** Сдвиг кадра вверх (доля высоты), чтобы центр йога пришёлся на середину свободной зоны */
+  private shift = 0;
+
   private placeCamera() {
     const el = 0.1;
+    const d = this.dist * this.zoom * this.userZoom;
+    // опустить точку взгляда: фигура поднимется в кадре над нижней плашкой
+    const lift = this.focus ? 0 : this.shift * d * Math.tan(((this.camera.fov / 2) * Math.PI) / 180);
     this.camera.position.set(
       Math.sin(this.azimuth) * Math.cos(el) * this.dist * this.zoom * this.userZoom,
-      this.targetY + Math.sin(el) * this.dist * this.zoom * this.userZoom,
+      this.targetY - lift + Math.sin(el) * d,
       Math.cos(this.azimuth) * Math.cos(el) * this.dist * this.zoom * this.userZoom,
     );
-    this.camera.lookAt(0, this.targetY, 0);
+    this.camera.lookAt(0, this.targetY - lift, 0);
   }
 
   /** Один палец по горизонтали — вращение по кругу (360°), два пальца — приближение. Вертикальный свайп листает страницу. */

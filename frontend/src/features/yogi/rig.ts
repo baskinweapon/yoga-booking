@@ -53,6 +53,8 @@ export interface Rig {
   update(dt: number): void;
   /** Внешность (только у манекена; у VRM-аватара игнорируется). parts — причёски и аксессуары, null — ещё грузятся */
   setLook?(look: YogiLook, parts: Parts | null): void;
+  /** Загружено ли настоящее тело (а не временные капсулы) */
+  isReady?(): boolean;
   /** Мышцы (только у цельного тела манекена): линии на костях и подсветка */
   muscles?: {
     list: MuscleInst[];

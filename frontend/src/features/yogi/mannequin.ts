@@ -254,6 +254,7 @@ diffuseColor.rgb *= 0.8 + 0.28 * smoothstep(-0.9, 0.9, strand);`,
   loadBody(bodyKind(current.body));
 
   return {
+    isReady: () => body !== null && shownKind === wantKind,
     root,
     setLook,
     muscles: {

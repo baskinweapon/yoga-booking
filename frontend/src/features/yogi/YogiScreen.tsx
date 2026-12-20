@@ -28,6 +28,7 @@ import { resolveLook } from "./look";
 import { createMannequin } from "./mannequin";
 import { yogiMsgs } from "./messages";
 import { POSES } from "./poses";
+import { readThumb, THUMB_KEY } from "./thumb";
 import { LotusIcon } from "../../components/ui/Icons";
 import { YogiStage } from "./stage";
 import { loadVrmRig } from "./vrmRig";
@@ -55,6 +56,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
   const [hint, setHint] = useState(true);
   const lv = levelFor(practicesOf(me.stats));
   const savedLook = resolveLook(me.yogiLook, lv.level);
+  const lookKey = JSON.stringify(savedLook);
   const [editing, setEditing] = useState(false);
   const tm = useT(medMsgs);
   const [medOpen, setMedOpen] = useState(false);
@@ -127,6 +129,32 @@ export default function YogiScreen({ me }: { me: MeDto }) {
   const chips = useRef(new Map<string, HTMLButtonElement>());
 
   // активная поза — в видимой части ленты
+  // кадр: йог целиком между чипами сверху и плашкой асаны снизу (в редакторе плашек нет)
+  useEffect(() => {
+    stage.current?.setSafeArea(editing ? 0 : 52, editing ? 0 : 90);
+  }, [editing]);
+
+  // портрет йога в позе лотоса для главной — снимаем, когда тело и причёска загрузились; заново после смены внешности
+  useEffect(() => {
+    if (editing || loading !== null || readThumb()?.k === lookKey) return;
+    let tries = 0;
+    const id = window.setInterval(() => {
+      const s = stage.current;
+      if (!s || ++tries > 30) return window.clearInterval(id);
+      if (!s.ready) return;
+      window.clearInterval(id);
+      const url = s.thumbnail("sukhasana");
+      if (url) {
+        try {
+          localStorage.setItem(THUMB_KEY, JSON.stringify({ k: lookKey, url }));
+        } catch {
+          /* нет места — превью останется иконкой */
+        }
+      }
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [editing, loading, lookKey]);
+
   useEffect(() => {
     chips.current.get(poseId)?.scrollIntoView({
       behavior: "smooth",
@@ -150,6 +178,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
       return;
     }
     stage.current = s;
+    s.setSafeArea(52, 90);
     if (import.meta.env.DEV)
       (window as unknown as { __yogi?: YogiStage }).__yogi = s;
       if (import.meta.env.DEV) (window as unknown as { __poses?: unknown }).__poses = POSES;
