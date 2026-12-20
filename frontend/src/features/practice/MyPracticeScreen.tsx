@@ -13,6 +13,7 @@ import { common } from '../../i18n/common';
 import { useT } from '../../i18n/core';
 import { haptic } from '../../lib/telegram';
 import { ClassCard } from '../schedule/ClassCard';
+import { MeditationStats } from './MeditationStats';
 import { practiceMsgs } from './messages';
 
 type PracticeKey = keyof typeof practiceMsgs.en;
@@ -43,6 +44,8 @@ export function MyPracticeScreen({ me }: { me: MeDto }) {
       {me.stats.attended > 0 && (
         <p className="-mt-2 text-sm text-muted">{t(milestone(me.stats.attended))}</p>
       )}
+
+      <MeditationStats stats={me.stats} tz={me.config.studioTz} />
 
       {PASSES_ENABLED && passes.length > 0 && (
         <section>

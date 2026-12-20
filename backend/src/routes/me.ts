@@ -119,5 +119,11 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
 
 function meditationsDto(userId: number) {
   const m = meditationStats(userId);
-  return { meditationDays: m.days, meditationMinutes: m.minutes };
+  return {
+    meditationDays: m.days,
+    meditationMinutes: m.minutes,
+    meditationStreak: m.streak,
+    meditationBestStreak: m.bestStreak,
+    meditationWeek: m.week,
+  };
 }

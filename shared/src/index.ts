@@ -221,6 +221,12 @@ export interface PracticeStatsDto {
   meditationDays: number;
   /** Минут медитации всего */
   meditationMinutes: number;
+  /** Дней подряд с медитацией (по сегодня или по вчера) */
+  meditationStreak: number;
+  /** Лучшая серия дней */
+  meditationBestStreak: number;
+  /** Минуты медитации по дням за 7 дней, от старого к сегодня */
+  meditationWeek: number[];
 }
 
 export interface MeditationStartDto {
