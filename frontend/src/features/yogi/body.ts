@@ -47,7 +47,17 @@ export function loadBodyGeometry(kind: BodyKind = 'female'): Promise<BufferGeome
       gltf.scene.updateMatrixWorld(true);
       let geo: BufferGeometry | null = null;
       gltf.scene.traverse((o) => {
-        if (!geo && o instanceof Mesh) geo = (o.geometry as BufferGeometry).clone().applyMatrix4(o.matrixWorld);
+        if (geo || !(o instanceof Mesh)) return;
+        const g = (o.geometry as BufferGeometry).clone().applyMatrix4(o.matrixWorld);
+        // веса кожи из Blender (bone heat): номера костей в файле → имена, переназначим на скелет манекена
+        if (o instanceof SkinnedMesh && g.getAttribute('skinIndex')) g.userData.boneNames = o.skeleton.bones.map((b) => b.name);
+        // корректирующие формы суставов: имена «cs|кость|ось|угол» по порядку целей
+        if (o.morphTargetDictionary) {
+          const names: string[] = [];
+          for (const [n, i] of Object.entries(o.morphTargetDictionary)) names[i] = n;
+          g.userData.morphNames = names;
+        }
+        geo = g;
       });
       if (!geo) throw new Error('body.glb: no mesh');
       return geo;
@@ -99,6 +109,25 @@ function segments(rest: Map<BoneName, Vector3>): Seg[] {
 function distToSeg(p: Vector3, a: Vector3, ab: Vector3, tmp: Vector3) {
   const t = Math.min(1, Math.max(0, tmp.subVectors(p, a).dot(ab) / ab.lengthSq()));
   return tmp.copy(a).addScaledVector(ab, t).distanceTo(p);
+}
+
+/** Веса из файла: индексы костей файла → индексы скелета манекена (по имени) */
+function remapSkin(geo: BufferGeometry, names: string[], index: Map<BoneName, number>) {
+  const si = geo.getAttribute('skinIndex');
+  const sw = geo.getAttribute('skinWeight');
+  const map = names.map((n) => index.get(n as BoneName) ?? 0);
+  const outI = new Uint16Array(si.count * 4);
+  const outW = new Float32Array(si.count * 4);
+  for (let i = 0; i < si.count; i++) {
+    let sum = 0;
+    for (let k = 0; k < 4; k++) sum += sw.getComponent(i, k);
+    for (let k = 0; k < 4; k++) {
+      outI[i * 4 + k] = map[si.getComponent(i, k)] ?? 0;
+      outW[i * 4 + k] = sum > 0 ? sw.getComponent(i, k) / sum : k === 0 ? 1 : 0;
+    }
+  }
+  geo.setAttribute('skinIndex', new BufferAttribute(outI, 4));
+  geo.setAttribute('skinWeight', new BufferAttribute(outW, 4));
 }
 
 /** Веса 4 ближайших костей для каждой вершины */
@@ -281,7 +310,9 @@ export function createBody(
   const geo = src.clone();
   const list = [...bones.values()];
   const index = new Map([...bones.keys()].map((name, i) => [name, i]));
-  computeSkin(geo, segments(rest), index);
+  const names = geo.userData.boneNames as string[] | undefined;
+  if (names && geo.getAttribute('skinIndex')) remapSkin(geo, names, index);
+  else computeSkin(geo, segments(rest), index);
 
   const u = {
     uSkin: { value: new Color() },
@@ -620,9 +651,35 @@ totalEmissiveRadiance += vec3(0.85, 0.08, 0.06) * heat * uMOn * (0.28 + 0.2 * fl
     return new Matrix4().makeTranslation(-r.x, -r.y, -r.z);
   });
   mesh.bind(new Skeleton(list, inverses), new Matrix4());
+  // корректирующие формы: включаются по углу сустава в направлении, для которого слеплены
+  const drivers: { i: number; bone: Bone; r0: Vector3; len2: number }[] = [];
+  ((geo.userData.morphNames as string[] | undefined) ?? []).forEach((n, i) => {
+    const [tag, bone, axis, ang] = n.split('|');
+    const b = bones.get(bone as BoneName);
+    if (tag !== 'cs' || !b || !axis) return;
+    const r0 = new Vector3(axis === 'x' ? 1 : 0, axis === 'y' ? 1 : 0, axis === 'z' ? 1 : 0).multiplyScalar(Number(ang));
+    drivers.push({ i, bone: b, r0, len2: r0.lengthSq() });
+  });
+  const rv = new Vector3();
+  const rotVec = (b: Bone) => {
+    const q = b.quaternion;
+    const sgn = q.w < 0 ? -1 : 1;
+    const w = Math.min(1, Math.abs(q.w));
+    const ang = 2 * Math.acos(w);
+    const sn = Math.sqrt(1 - w * w);
+    if (sn < 1e-5) return rv.set(0, 0, 0);
+    return rv.set(q.x * sgn, q.y * sgn, q.z * sgn).multiplyScalar(ang / sn);
+  };
   // каждый кадр: насколько согнуты локти, колени, бёдра — и в какую сторону (для складок ткани)
   const qv = new Vector3();
   mesh.onBeforeRender = () => {
+    const inf = mesh.morphTargetInfluences;
+    if (inf) {
+      for (const d of drivers) {
+        const t = Math.min(1, Math.max(0, rotVec(d.bone).dot(d.r0) / d.len2));
+        inf[d.i] = t * t * (3 - 2 * t);
+      }
+    }
     FOLDS.forEach(([j], i) => {
       const bone = bones.get(j);
       const out = u.uIn.value[i]!;

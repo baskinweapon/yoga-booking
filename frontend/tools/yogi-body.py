@@ -274,6 +274,146 @@ mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.8
 mat.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.6
 body.data.materials.append(mat)
 
+# ---------- риг: скелет манекена, веса кожи считает Blender (bone heat) ----------
+# суставы T-позы как в mannequin.ts (three.js: Y вверх, лицо +Z, левая сторона +X)
+J = {"hips": (0, 0.92, 0), "spine": (0, 1.0, 0), "chest": (0, 1.14, 0), "upperChest": (0, 1.26, 0),
+     "neck": (0, 1.39, 0), "head": (0, 1.46, 0)}
+for side, k in (("left", 1), ("right", -1)):
+    J[side + "Shoulder"] = (0.035 * k, 1.345, 0)
+    J[side + "UpperArm"] = (0.155 * k, 1.345, 0)
+    J[side + "LowerArm"] = (0.415 * k, 1.345, 0)
+    J[side + "Hand"] = (0.655 * k, 1.345, 0)
+    J[side + "UpperLeg"] = (0.085 * k, 0.87, 0)
+    J[side + "LowerLeg"] = (0.085 * k, 0.46, 0)
+    J[side + "Foot"] = (0.085 * k, 0.05, 0)
+# кости только для расчёта весов: [голова, хвост] — от сустава к следующему (у таза — от паха до поясницы)
+SEG = {"hips": ((0, 0.83, -0.01), J["spine"]), "spine": (J["spine"], J["chest"]), "chest": (J["chest"], J["upperChest"]),
+       "upperChest": (J["upperChest"], J["neck"]), "neck": (J["neck"], J["head"]), "head": (J["head"], (0, 1.66, 0))}
+for side, k in (("left", 1), ("right", -1)):
+    n = lambda b: side + b
+    SEG[n("Shoulder")] = (J[n("Shoulder")], J[n("UpperArm")])
+    SEG[n("UpperArm")] = (J[n("UpperArm")], J[n("LowerArm")])
+    SEG[n("LowerArm")] = (J[n("LowerArm")], J[n("Hand")])
+    SEG[n("Hand")] = (J[n("Hand")], (0.76 * k, 1.345, 0))
+    SEG[n("UpperLeg")] = (J[n("UpperLeg")], J[n("LowerLeg")])
+    SEG[n("LowerLeg")] = (J[n("LowerLeg")], J[n("Foot")])
+    SEG[n("Foot")] = (J[n("Foot")], (0.087 * k, 0.015, 0.15))
+PARENT = {"spine": "hips", "chest": "spine", "upperChest": "chest", "neck": "upperChest", "head": "neck"}
+for side in ("left", "right"):
+    PARENT.update({side + "Shoulder": "upperChest", side + "UpperArm": side + "Shoulder", side + "LowerArm": side + "UpperArm",
+                   side + "Hand": side + "LowerArm", side + "UpperLeg": "hips", side + "LowerLeg": side + "UpperLeg",
+                   side + "Foot": side + "LowerLeg"})
+
+arm_data = bpy.data.armatures.new("rig")
+rig = bpy.data.objects.new("rig", arm_data)
+scene.collection.objects.link(rig)
+bpy.context.view_layer.objects.active = rig
+bpy.ops.object.mode_set(mode="EDIT")
+eb = {}
+for name, (h, t) in SEG.items():
+    b = arm_data.edit_bones.new(name)
+    b.head = B(*h)
+    b.tail = B(*t)
+    eb[name] = b
+for name, par in PARENT.items():
+    eb[name].parent = eb[par]
+bpy.ops.object.mode_set(mode="OBJECT")
+bpy.ops.object.select_all(action="DESELECT")
+body.select_set(True)
+rig.select_set(True)
+bpy.context.view_layer.objects.active = rig
+bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+# сгладить веса по соседям и оставить 4 сильнейших кости на вершину
+bpy.ops.object.select_all(action="DESELECT")
+body.select_set(True)
+bpy.context.view_layer.objects.active = body
+bpy.ops.object.mode_set(mode="WEIGHT_PAINT")
+bpy.ops.object.vertex_group_smooth(group_select_mode="ALL", factor=0.5, repeat=3)
+bpy.ops.object.vertex_group_limit_total(group_select_mode="ALL", limit=4)
+bpy.ops.object.vertex_group_normalize_all(lock_active=False)
+bpy.ops.object.mode_set(mode="OBJECT")
+empty = sum(1 for v in body.data.vertices if not any(g.weight > 1e-4 for g in v.groups))
+print("RIG groups", len(body.vertex_groups), "unweighted verts", empty)
+
+# ---------- корректирующие формы: как кожа должна выглядеть на сильном сгибе ----------
+# Сустав ставится в позу, кожа после скиннинга (дуальные кватернионы, как в приложении) сглаживается
+# Corrective Smooth — он убирает сплющивания и бугры, сохраняя рельеф. Разница, переведённая обратно
+# в T-позу, — форма (shape key). В приложении она включается по углу сустава.
+# [кость, ось three.js, угол] — для левой стороны; правая — зеркально (y и z с обратным знаком)
+CORR = [("UpperLeg", "x", -1.6), ("UpperLeg", "z", 1.0), ("LowerLeg", "x", 2.4),
+        ("UpperArm", "z", -1.3), ("UpperArm", "z", 1.4), ("LowerArm", "y", -2.0)]
+from mathutils import Matrix, Quaternion
+arm_mod = next(m for m in body.modifiers if m.type == "ARMATURE")
+arm_mod.use_deform_preserve_volume = True
+cs = body.modifiers.new("cs", "CORRECTIVE_SMOOTH")
+cs.smooth_type = "LENGTH_WEIGHTED"
+cs.iterations = 12
+cs.factor = 0.5
+cs.rest_source = "ORCO"
+cs.use_pin_boundary = False
+C = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))  # three.js → Blender
+rest_co = [v.co.copy() for v in body.data.vertices]
+gname = {g.index: g.name for g in body.vertex_groups}
+vweights = [[(gname[g.group], g.weight) for g in v.groups if g.weight > 1e-4] for v in body.data.vertices]
+shapes_out = []
+for side, k in (("left", 1), ("right", -1)):
+    for bn, axis, ang in CORR:
+        bone = side + bn
+        a = ang if axis == "x" else ang * k
+        ax3 = Vector({"x": (1, 0, 0), "y": (0, 1, 0), "z": (0, 0, 1)}[axis])
+        Rb = (C @ Matrix.Rotation(a, 3, ax3) @ C.inverted()).to_4x4()
+        pb = rig.pose.bones[bone]
+        h = pb.bone.head_local
+        pb.matrix = Matrix.Translation(h) @ Rb @ Matrix.Translation(-h) @ pb.bone.matrix_local
+        bpy.context.view_layer.update()
+        dg = bpy.context.evaluated_depsgraph_get()
+        ev = body.evaluated_get(dg)
+        tgt = [v.co.copy() for v in ev.data.vertices]
+        # матрицы деформации костей (пространство арматуры = мир, арматура в нуле)
+        dm = {p.name: p.matrix @ p.bone.matrix_local.inverted() for p in rig.pose.bones}
+        dq = {}
+        for nm, m in dm.items():
+            q = m.to_quaternion()
+            t = m.translation
+            d = Quaternion((0.0, t.x, t.y, t.z)) @ q
+            dq[nm] = (q, Quaternion((0.5 * d.w, 0.5 * d.x, 0.5 * d.y, 0.5 * d.z)))
+        near = {bone, PARENT.get(bone, "")}
+        delta = {}
+        for i, ws in enumerate(vweights):
+            if not any(n in near and w > 0.01 for n, w in ws):
+                continue
+            r0 = dq[ws[0][0]][0]
+            qr = Quaternion((0, 0, 0, 0))
+            qd = Quaternion((0, 0, 0, 0))
+            for n, w in ws:
+                q, d = dq[n]
+                if q.dot(r0) < 0:
+                    w = -w
+                qr = Quaternion((qr.w + q.w * w, qr.x + q.x * w, qr.y + q.y * w, qr.z + q.z * w))
+                qd = Quaternion((qd.w + d.w * w, qd.x + d.x * w, qd.y + d.y * w, qd.z + d.z * w))
+            ln = qr.magnitude
+            qr = Quaternion((qr.w / ln, qr.x / ln, qr.y / ln, qr.z / ln))
+            qd = Quaternion((qd.w / ln, qd.x / ln, qd.y / ln, qd.z / ln))
+            tq = qd @ qr.conjugated()
+            t = Vector((2 * tq.x, 2 * tq.y, 2 * tq.z))
+            back = qr.conjugated() @ (tgt[i] - t)
+            dv = back - rest_co[i]
+            if dv.length > 0.0006:
+                delta[i] = dv
+        name = "cs|%s|%s|%.3f" % (bone, axis, a)
+        shapes_out.append((name, delta))
+        print("CORR", name, "verts", len(delta), "max", round(max((d.length for d in delta.values()), default=0), 4))
+        pb.matrix = pb.bone.matrix_local
+        for p in rig.pose.bones:
+            p.matrix_basis = Matrix()
+        bpy.context.view_layer.update()
+body.modifiers.remove(cs)
+body.shape_key_add(name="Basis", from_mix=False)
+for name, delta in shapes_out:
+    sk = body.shape_key_add(name=name, from_mix=False)
+    for i, dv in delta.items():
+        sk.data[i].co = rest_co[i] + dv
+
 body.data.calc_loop_triangles()
 bb = [body.matrix_world @ Vector(c) for c in body.bound_box]
 print("BODY verts", len(body.data.vertices), "tris", len(body.data.loop_triangles),
@@ -281,15 +421,18 @@ print("BODY verts", len(body.data.vertices), "tris", len(body.data.loop_triangle
 
 bpy.ops.object.select_all(action="DESELECT")
 body.select_set(True)
+rig.select_set(True)
 bpy.ops.export_scene.gltf(
     filepath=OUT,
     export_format="GLB",
     use_selection=True,
-    export_apply=True,
+    export_apply=False,
     export_yup=True,
     export_animations=False,
-    export_skins=False,
-    export_morph=False,
+    export_skins=True,
+    export_def_bones=False,
+    export_morph=True,
+    export_morph_normal=False,
     export_cameras=False,
     export_lights=False,
     export_texcoords=False,
