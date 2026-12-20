@@ -36,6 +36,10 @@ const URL_BODY: Record<BodyKind, string> = {
 };
 const caches = new Map<BodyKind, Promise<BufferGeometry>>();
 
+/** Канон Дорифора: голова = 1/7 роста. Модель тела строит голову в прежних мерах ×HEAD_K вокруг сустава head (y=1.46); тот же масштаб — в tools/yogi-body.py */
+export const HEAD_K = 1.06;
+export const HEAD_Y = 1.46;
+
 export const bodyKind = (id: string | undefined): BodyKind => (id === 'male' ? 'male' : 'female');
 
 export function loadBodyGeometry(kind: BodyKind = 'female'): Promise<BufferGeometry> {
@@ -350,6 +354,8 @@ export function createBody(
         '#include <begin_vertex>',
         `#include <begin_vertex>
 vBind = position;
+// голова увеличена вокруг сустава head: лицо и щёки рисуем в прежних мерах
+vBind = mix(position, vec3(0.0, ${HEAD_Y}, 0.0) + (position - vec3(0.0, ${HEAD_Y}, 0.0)) / ${HEAD_K.toFixed(3)}, smoothstep(1.43, 1.47, position.y));
 // клёш: штанина расширяется книзу
 if (uFlare > 0.5 && position.y < 0.48 && position.y > 0.02) {
   vec2 axis = vec2(0.085 * sign(position.x), 0.0);
@@ -591,7 +597,7 @@ float skinM = 1.0 - clothM;
   warm += (1.0 - smoothstep(0.004, 0.02, abs(ax - 0.104))) * (1.0 - smoothstep(0.02, 0.04, abs(y - 1.552))); // уши
   warm += (1.0 - smoothstep(0.006, 0.02, length(vec2(vBind.x, y - 1.538)))) * smoothstep(0.1, 0.118, vBind.z) * 0.8; // кончик носа
   warm += (1.0 - smoothstep(0.01, 0.035, length(vec2(ax - 0.05, y - 1.53)))) * step(0.06, vBind.z) * 0.45; // щёки
-  warm += smoothstep(0.69, 0.76, ax) * step(1.2, y) * 0.7; // пальцы рук
+  warm += smoothstep(0.7, 0.79, ax) * step(1.2, y) * 0.7; // пальцы рук
   warm += (1.0 - smoothstep(0.015, 0.05, length(vec2(ax - 0.085, y - 0.46)))) * smoothstep(0.0, 0.04, vBind.z) * 0.5; // колени
   warm += (1.0 - smoothstep(0.012, 0.04, length(vec2(ax - 0.415, y - 1.345)))) * 0.35; // локти
   warm += (1.0 - smoothstep(0.0, 0.03, y)) * 0.5 + smoothstep(0.1, 0.16, vBind.z) * step(y, 0.06) * 0.4; // пятки, пальцы ног

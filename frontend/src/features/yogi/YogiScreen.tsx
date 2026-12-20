@@ -300,7 +300,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
         </AnimatePresence>
 
         {/* название позы */}
-        <div className="pointer-events-none absolute inset-x-3 bottom-3">
+        <div className={`pointer-events-none absolute inset-x-3 bottom-3 transition-opacity ${editing ? "opacity-0" : ""}`}>
           <AnimatePresence mode="wait">
             <motion.div
               key={pose.id}

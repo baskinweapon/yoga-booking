@@ -11,11 +11,12 @@
 Координаты ниже — как в three.js: Y вверх, лицо смотрит на +Z, левая сторона персонажа — +X.
 """
 import math
+import os
 import sys
 
 import bmesh
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OUT = argv[0] if argv else "body.glb"
@@ -153,6 +154,10 @@ for s in (1, -1):
         ellipsoid((0.075 * s, 1.24, -0.05), (0.055, 0.08, 0.035))  # лопатки
         ellipsoid((0.16 * s, 1.34, 0), (0.058, 0.052, 0.052))  # дельта
 cone((0, 1.33, -0.01), (0, 1.5, 0.0), 0.064 if MALE else 0.056, 0.052 if MALE else 0.047)  # шея
+# канон Дорифора: голова = 1/7 роста. Голову строим в прежних мерах и масштабируем вокруг сустава head
+HEAD_K = float(os.environ.get("YOGI_HEAD_K", "1.06"))  # = HEAD_K в body.ts)
+HEAD_PIVOT = B(0, 1.46, 0)
+_head0 = len(bucket)
 ellipsoid((0, 1.56, 0.005), (0.1064, 0.1176, 0.112), 32, 20)  # голова (как у манекена — причёски садятся так же)
 if MALE:
     ellipsoid((0, 1.5, 0.03), (0.084, 0.062, 0.074))  # челюсть шире и ниже
@@ -171,6 +176,9 @@ ellipsoid((0, 1.507, 0.101), (0.0135, 0.0058, 0.009))  # нижняя губа
 ellipsoid((0, 1.484, 0.084), (0.022 * M, 0.017 * M, 0.017))  # подбородок
 for s in (1, -1):
     ellipsoid((0.104 * s, 1.552, -0.004), (0.011, 0.027, 0.017))  # уши
+_S = Matrix.Translation(HEAD_PIVOT) @ Matrix.Scale(HEAD_K, 4) @ Matrix.Translation(-HEAD_PIVOT)
+for o in bucket[_head0:]:
+    o.matrix_world = _S @ o.matrix_world
 
 # ---------- руки ----------
 A = 1.14 if MALE else 1.0  # толщина рук
@@ -200,11 +208,13 @@ for s in (1, -1):
 # ---------- кисти: ладонь вниз (как в T-позе VRM), пальцы вдоль +X ----------
 hands = []
 bucket = hands
+FINGER_K = 1.15  # пальцы длиннее: размах рук ≈ росту, как у Дорифора
 for s in (1, -1):
-    ellipsoid((0.69 * s, 1.345, 0.002), (0.046, 0.0155, 0.037))  # ладонь
+    ellipsoid((0.694 * s, 1.345, 0.002), (0.051, 0.0155, 0.037))  # ладонь (канон: кисть = 1/10 роста)
     # пальцы: (сдвиг вперёд по z, длина), чуть согнуты вниз
     for z, ln, r in ((0.026, 0.072, 0.0082), (0.0085, 0.08, 0.0086), (-0.009, 0.075, 0.0082), (-0.026, 0.06, 0.0074)):
-        x0 = 0.722
+        x0 = 0.73
+        ln *= FINGER_K
         mid = (x0 + ln * 0.55) * s
         cone((x0 * s, 1.346, z), (mid, 1.344, z * 1.04), r, r * 0.92)
         cone((mid, 1.344, z * 1.04), ((x0 + ln) * s, 1.336, z * 1.06), r * 0.92, r * 0.8)
@@ -278,6 +288,15 @@ bpy.ops.object.join()
 body = bpy.context.active_object
 bpy.ops.object.shade_smooth()
 
+# ---------- мерки: сверка с каноном (голова 1/7 роста, пупок на H/φ, пах на H/2, размах рук = росту) ----------
+_v = [Vector((p.co.x, p.co.z, -p.co.y)) for p in body.data.vertices]  # обратно в оси three.js
+_top = max(p.y for p in _v)
+_chin = min((p.y for p in _v if abs(p.x) < 0.015 and p.z > 0.072 and 1.38 < p.y < 1.55), default=0)
+_crotch = min((p.y for p in _v if abs(p.x) < 0.006 and 0.5 < p.y < 1.0), default=0)
+_span = max(abs(p.x) for p in _v) * 2
+print("MEASURE H=%.3f head=%.3f heads=%.2f crotch/H=%.3f span/H=%.3f navel(H/phi)=%.3f" % (
+    _top, _top - _chin, _top / (_top - _chin), _crotch / _top, _span / _top, _top / 1.618034))
+
 mat = bpy.data.materials.new("skin")
 mat.use_nodes = True
 mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.82, 0.6, 0.46, 1)
@@ -298,13 +317,13 @@ for side, k in (("left", 1), ("right", -1)):
     J[side + "Foot"] = (0.085 * k, 0.05, 0)
 # кости только для расчёта весов: [голова, хвост] — от сустава к следующему (у таза — от паха до поясницы)
 SEG = {"hips": ((0, 0.83, -0.01), J["spine"]), "spine": (J["spine"], J["chest"]), "chest": (J["chest"], J["upperChest"]),
-       "upperChest": (J["upperChest"], J["neck"]), "neck": (J["neck"], J["head"]), "head": (J["head"], (0, 1.66, 0))}
+       "upperChest": (J["upperChest"], J["neck"]), "neck": (J["neck"], J["head"]), "head": (J["head"], (0, 1.46 + 0.2 * HEAD_K, 0))}
 for side, k in (("left", 1), ("right", -1)):
     n = lambda b: side + b
     SEG[n("Shoulder")] = (J[n("Shoulder")], J[n("UpperArm")])
     SEG[n("UpperArm")] = (J[n("UpperArm")], J[n("LowerArm")])
     SEG[n("LowerArm")] = (J[n("LowerArm")], J[n("Hand")])
-    SEG[n("Hand")] = (J[n("Hand")], (0.76 * k, 1.345, 0))
+    SEG[n("Hand")] = (J[n("Hand")], (0.78 * k, 1.345, 0))
     SEG[n("UpperLeg")] = (J[n("UpperLeg")], J[n("LowerLeg")])
     SEG[n("LowerLeg")] = (J[n("LowerLeg")], J[n("Foot")])
     SEG[n("Foot")] = (J[n("Foot")], (0.087 * k, 0.015, 0.15))
@@ -421,7 +440,7 @@ body.modifiers.remove(cs)
 # ---------- сгиб пальцев: каждый палец дугой к ладони (ладонь в T-позе смотрит вниз) ----------
 # мизинец сгибается сильнее указательного; большой палец не трогаем. В приложении сила — от позы.
 import math
-X0, Y0, RB = 0.722, 1.346, 0.05
+X0, Y0, RB = 0.73, 1.346, 0.05 * FINGER_K
 for side, k in (("leftHand", 1), ("rightHand", -1)):
     delta = {}
     for i, co in enumerate(rest_co):

@@ -16,7 +16,7 @@ import {
   Vector3,
   type Material,
 } from 'three';
-import { bodyKind, createBody, loadBodyGeometry, type Body, type BodyKind } from './body';
+import { bodyKind, createBody, HEAD_K, loadBodyGeometry, type Body, type BodyKind } from './body';
 import { colorOf, DEFAULT_LOOK } from './look';
 import { muscleInstances } from './muscles';
 import type { Parts } from './parts';
@@ -150,6 +150,11 @@ diffuseColor.rgb *= 0.8 + 0.28 * smoothstep(-0.9, 0.9, strand);`,
   const bun = add(B('head'), new Mesh(new SphereGeometry(0.052, 20, 14), hair));
   bun.position.set(0, 0.22, -0.06);
   fallbackHair.push(cap, bun);
+  // голова по канону (×HEAD_K от сустава head) — заглушка и причёски того же размера
+  for (const m of [head, cap, bun]) {
+    m.position.multiplyScalar(HEAD_K);
+    m.scale.multiplyScalar(HEAD_K);
+  }
   capsules.splice(capsules.indexOf(cap), 1);
   capsules.splice(capsules.indexOf(bun), 1);
 
@@ -235,6 +240,8 @@ diffuseColor.rgb *= 0.8 + 0.28 * smoothstep(-0.9, 0.9, strand);`,
         // «tint» — цвет волос; остальные материалы (золото, оправа, лепестки) — как в модели
         if ((n.material as Material).name === 'tint') n.material = hair;
       });
+      o.position.multiplyScalar(HEAD_K);
+      o.scale.multiplyScalar(HEAD_K);
       B('head').add(o);
       worn.push(o);
     }
