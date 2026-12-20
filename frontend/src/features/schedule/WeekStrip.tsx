@@ -50,7 +50,7 @@ export function WeekStrip({ days, selected, onSelect, busy, booked, today }: Pro
               if (day !== selected) haptic.select();
               onSelect(day);
             }}
-            className={`relative flex h-[72px] w-[48px] shrink-0 flex-col items-center justify-center rounded-[20px] bg-bg ${active ? '' : 'neu-sm'}`}
+            className={`relative flex h-[72px] w-14 shrink-0 flex-col items-center justify-center rounded-[20px] bg-bg px-1.5 ${active ? '' : 'neu-sm'}`}
           >
             {active && (
               <motion.span
@@ -61,9 +61,9 @@ export function WeekStrip({ days, selected, onSelect, busy, booked, today }: Pro
             )}
             <span
               className={[
-                // «Сегодня» длиннее «Today» — мельче и без разрядки, чтобы влезло в ячейку
-                day === today && tc('today').length > 5
-                  ? 'relative text-[9px] font-bold tracking-normal uppercase transition-colors'
+                // «Сегодня»/«Today» длиннее дня недели — мельче и почти без разрядки, чтобы по краям оставался отступ
+                day === today && tc('today').length > 3
+                  ? 'relative max-w-full text-[8.5px] font-bold tracking-[0.02em] uppercase transition-colors'
                   : 'relative text-[10.5px] font-bold tracking-wider uppercase transition-colors',
                 weekend ? 'text-clay' : active ? 'text-ink' : 'text-muted',
               ].join(' ')}
