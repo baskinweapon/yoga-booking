@@ -34,7 +34,7 @@ export function EventsStrip({ me }: { me: MeDto }) {
                 haptic.tap();
                 open({ kind: 'event', cls: e });
               }}
-              className={`${list.length === 1 ? "w-full" : "w-[264px]"} shrink-0 snap-start overflow-hidden rounded-[22px] bg-card text-start shadow-soft ring-1 ${e.isBookedByMe ? 'ring-sage/50' : 'ring-line/60'}`}
+              className={`${list.length === 1 ? "w-full" : "w-[264px]"} shrink-0 snap-start overflow-hidden rounded-[22px] bg-card text-start shadow-soft ring-1 ${e.isBookedByMe ? 'ring-sage/50' : 'ring-transparent'}`}
             >
               <EventCover cls={e} className="aspect-[16/9] w-full" />
               <div className="space-y-1 p-3.5 pt-2">

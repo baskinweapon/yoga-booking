@@ -88,7 +88,7 @@ export function MeditationSheet({
                   onClick={() => set({ track: tr.id })}
                   aria-pressed={on}
                   className={`flex items-center gap-2.5 rounded-2xl px-3 py-3 text-start ring-1 transition-colors ${
-                    on ? "bg-sage text-on-sage ring-sage" : "bg-bg text-ink ring-line"
+                    on ? "bg-sage text-on-sage ring-sage" : "bg-bg text-ink ring-transparent neu-sm"
                   }`}
                 >
                   <span className="text-xl" aria-hidden>
@@ -138,7 +138,7 @@ export function MeditationSheet({
               </Chip>
             ))}
           </div>
-          <label className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-bg px-3.5 py-3 ring-1 ring-line">
+          <label className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-bg px-3.5 py-3 neu-sm">
             <span className="text-[13px] font-bold text-ink">
               🌬️ {t("breathSound")}
             </span>

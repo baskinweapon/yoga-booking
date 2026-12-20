@@ -26,7 +26,7 @@ export function EmptyState({ title, text, action }: { title: string; text?: stri
 
 export function CardSkeleton() {
   return (
-    <div className="flex gap-4 rounded-3xl bg-card p-4 ring-1 ring-line/60">
+    <div className="flex gap-4 rounded-3xl bg-card p-4 shadow-soft">
       <div className="w-14 space-y-2">
         <div className="h-5 w-12 animate-pulse rounded-md bg-line" />
         <div className="h-3 w-10 animate-pulse rounded-md bg-line/70" />

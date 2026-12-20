@@ -69,9 +69,9 @@ export function LocationPicker({ value, onChange, current }: { value: number | n
                 haptic.select();
                 onChange(active ? null : l.id);
               }}
-              className={`relative flex w-full items-start gap-3 rounded-2xl p-3.5 text-start ring-1 transition-colors ${active ? 'bg-sage-soft ring-sage' : 'bg-bg ring-line'}`}
+              className={`relative flex w-full items-start gap-3 rounded-2xl p-3.5 text-start ring-1 transition-colors ${active ? 'neu-in bg-sage-soft ring-sage/40' : 'neu-sm bg-bg ring-transparent'}`}
             >
-              <span className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full ${active ? 'bg-sage text-on-sage' : 'bg-card text-muted ring-1 ring-line'}`}>
+              <span className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full ${active ? 'bg-sage text-on-sage' : 'bg-card text-muted neu-in-sm'}`}>
                 <PinIcon width={16} height={16} />
               </span>
               <span className="min-w-0 flex-1">
@@ -118,7 +118,7 @@ export function LocationPicker({ value, onChange, current }: { value: number | n
                 className={`${inputCls} resize-none`}
               />
               <div className="flex gap-2 pt-1">
-                <button type="button" onClick={() => setAdding(false)} className="flex-1 rounded-2xl bg-card py-3 text-sm font-bold text-muted ring-1 ring-line">
+                <button type="button" onClick={() => setAdding(false)} className="flex-1 rounded-2xl bg-card py-3 text-sm font-bold text-muted neu-sm">
                   {t('cancel')}
                 </button>
                 <button

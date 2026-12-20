@@ -26,7 +26,7 @@ export function Chip({ active, onClick, children, color, group }: ChipProps) {
         <motion.span
           layoutId={`chip-${group}`}
           transition={spring}
-          className="neu-in absolute inset-0 rounded-full bg-bg"
+          className="neu-in absolute inset-0 rounded-full bg-sage-soft ring-1 ring-sage/45 ring-inset"
         />
       )}
       {color && <span className="relative size-2 rounded-full" style={{ backgroundColor: color }} />}

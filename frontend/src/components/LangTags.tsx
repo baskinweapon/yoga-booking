@@ -6,7 +6,7 @@ export function LangTags({ langs, className = '' }: { langs: Lang[]; className?:
   if (!langs.length) return null;
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-0.5 rounded-md bg-bg px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-muted ring-1 ring-line ${className}`}
+      className={`inline-flex shrink-0 items-center gap-0.5 rounded-md bg-bg px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-muted neu-in-sm ${className}`}
       title={langs.map((l) => LANG_NATIVE[l]).join(' · ')}
       aria-label={langs.map((l) => LANG_NATIVE[l]).join(', ')}
     >

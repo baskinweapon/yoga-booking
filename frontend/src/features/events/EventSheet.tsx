@@ -167,7 +167,7 @@ export function EventSheet({ initial, me, depth, isTop }: { initial: ClassDto; m
 
 function Pill({ children }: { children: React.ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-bg px-3 py-1.5 text-xs font-semibold text-ink/75 ring-1 ring-line/70">
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-bg px-3 py-1.5 text-xs font-semibold text-ink/75 neu-in-sm">
       {children}
     </span>
   );

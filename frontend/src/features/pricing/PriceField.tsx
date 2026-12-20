@@ -89,7 +89,7 @@ export function PriceField({
                       onAmount(String(n));
                     }}
                     className={`shrink-0 rounded-full px-2 py-1.5 text-xs font-bold tabular-nums ring-1 transition-colors ${
-                      amount === String(n) ? 'bg-sage text-on-sage ring-sage' : 'bg-card text-ink/70 ring-line'
+                      amount === String(n) ? 'bg-sage text-on-sage ring-sage' : 'bg-card text-ink/70 ring-transparent neu-sm'
                     }`}
                   >
                     ₪{n}

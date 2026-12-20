@@ -156,7 +156,7 @@ function Form({ initial, depth, isTop, header }: { initial: TeacherProfileEditDt
               fileRef.current?.click();
             }}
             disabled={upload.isPending}
-            className="flex items-center gap-2 rounded-full bg-bg px-4 py-2.5 text-[14px] font-semibold ring-1 ring-line"
+            className="flex items-center gap-2 rounded-full bg-bg px-4 py-2.5 text-[14px] font-semibold neu-sm"
           >
             <CameraIcon width={17} height={17} />
             {photoUrl ? t('changePhoto') : t('addPhoto')}
@@ -192,7 +192,7 @@ function Form({ initial, depth, isTop, header }: { initial: TeacherProfileEditDt
                   type="button"
                   aria-pressed={on}
                   onClick={() => toggleLang(l)}
-                  className={`rounded-full px-4 py-2 text-[14px] font-semibold ring-1 transition-colors ${on ? 'bg-sage text-on-sage ring-sage' : 'bg-bg text-ink/80 ring-line'}`}
+                  className={`rounded-full px-4 py-2 text-[14px] font-semibold ring-1 transition-colors ${on ? 'bg-sage text-on-sage ring-sage' : 'bg-bg text-ink/80 ring-transparent neu-sm'}`}
                 >
                   <span dir={l === 'he' ? 'rtl' : 'ltr'}>{LANG_NATIVE[l]}</span>
                 </button>

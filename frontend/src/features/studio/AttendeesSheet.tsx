@@ -133,7 +133,7 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
     >
       <div className="space-y-5 pb-6">
         {!cancelled && (
-          <div className="rounded-[24px] bg-bg p-4 ring-1 ring-line/70">
+          <div className="rounded-[24px] bg-bg p-4 neu-in">
             <div className="mb-2 flex items-baseline justify-between">
               <span className="font-display text-3xl font-medium tabular-nums">
                 {cls.bookedCount}
@@ -160,7 +160,7 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
                 haptic.tap();
                 open({ kind: 'class-form', classId: cls.id, initial: cls });
               }}
-              className="flex items-center justify-center gap-2 rounded-2xl bg-card py-3 text-sm font-bold ring-1 ring-line"
+              className="flex items-center justify-center gap-2 rounded-2xl bg-card py-3 text-sm font-bold neu-sm"
             >
               <PencilIcon width={16} height={16} /> {t('edit')}
             </button>
@@ -170,7 +170,7 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
                 haptic.tap();
                 setConfirming((v) => !v);
               }}
-              className={`flex items-center justify-center gap-2 rounded-2xl py-3 text-sm font-bold ring-1 transition-colors ${confirming ? 'bg-clay text-white ring-clay' : 'bg-card text-clay ring-line'}`}
+              className={`flex items-center justify-center gap-2 rounded-2xl py-3 text-sm font-bold ring-1 transition-colors ${confirming ? 'bg-clay text-white ring-clay' : 'bg-card text-clay ring-transparent neu-sm'}`}
             >
               <CloseIcon width={16} height={16} /> {cls.bookedCount > 0 ? t('cancelClass') : t('delete')}
             </button>
@@ -180,14 +180,14 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
                 haptic.tap();
                 open({ kind: 'class-form', initial: cls });
               }}
-              className="flex items-center justify-center gap-2 rounded-2xl bg-card py-3 text-sm font-bold ring-1 ring-line"
+              className="flex items-center justify-center gap-2 rounded-2xl bg-card py-3 text-sm font-bold neu-sm"
             >
               <CopyIcon width={16} height={16} /> {t('duplicate')}
             </button>
             <button
               type="button"
               onClick={share}
-              className="flex items-center justify-center gap-2 rounded-2xl bg-card py-3 text-sm font-bold ring-1 ring-line"
+              className="flex items-center justify-center gap-2 rounded-2xl bg-card py-3 text-sm font-bold neu-sm"
             >
               <ShareIcon width={16} height={16} /> {t('shareClass')}
             </button>
@@ -221,7 +221,7 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
             >
               <div className="space-y-2 rounded-[24px] bg-clay-soft/60 p-4 text-sm">
                 {cls.seriesId && (
-                  <div className="grid grid-cols-2 gap-1 rounded-2xl bg-card p-1 ring-1 ring-line">
+                  <div className="grid grid-cols-2 gap-1 rounded-2xl bg-card p-1 neu-in">
                     {[
                       { v: false, label: t('onlyThisClass') },
                       { v: true, label: t('thisAndFollowing') },
@@ -460,7 +460,7 @@ function MarkButton({
       aria-pressed={active}
       whileTap={{ scale: 0.88 }}
       onClick={onClick}
-      className={`flex size-9 items-center justify-center rounded-full ring-1 transition-colors ${active ? on : 'bg-card text-muted ring-line'}`}
+      className={`flex size-9 items-center justify-center rounded-full ring-1 transition-colors ${active ? on : 'bg-card text-muted ring-transparent neu-sm'}`}
     >
       {children}
     </motion.button>
@@ -507,7 +507,7 @@ function MessageComposer({ classId, onDone }: { classId: number; onDone: () => v
               haptic.select();
               setText((cur) => (cur.trim() ? `${cur.trimEnd()}\n${tpl}` : tpl));
             }}
-            className="rounded-full bg-card px-2.5 py-1 text-xs font-semibold ring-1 ring-line"
+            className="rounded-full bg-card px-2.5 py-1 text-xs font-semibold neu-sm"
           >
             {tpl.trim()}
           </button>

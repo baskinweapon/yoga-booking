@@ -132,17 +132,17 @@ export function TeamPanel() {
               exit={{ opacity: 0, height: 0 }}
               className="overflow-hidden"
             >
-              <div className="flex items-center gap-2 rounded-2xl bg-bg p-2.5 ps-3.5 ring-1 ring-line">
+              <div className="flex items-center gap-2 rounded-2xl bg-bg p-2.5 ps-3.5 neu-in">
                 <div className="min-w-0 flex-1">
                   <p dir="ltr" className="truncate text-start font-mono text-[11.5px] text-ink/80">{inv.link.replace(/^https:\/\//, '')}</p>
                   <p className="text-[10.5px] text-muted">
                     {t('expires', { date: new Date(inv.expiresAt).toLocaleDateString(currentLocale(), { day: 'numeric', month: 'short' }) })}
                   </p>
                 </div>
-                <button type="button" onClick={() => void copy(inv)} className="rounded-full bg-card px-3 py-1.5 text-xs font-bold text-sage ring-1 ring-line">
+                <button type="button" onClick={() => void copy(inv)} className="rounded-full bg-card px-3 py-1.5 text-xs font-bold text-sage neu-sm">
                   {t('copy')}
                 </button>
-                <button type="button" onClick={() => shareInvite(inv)} className="rounded-full bg-card px-3 py-1.5 text-xs font-bold text-sage ring-1 ring-line">
+                <button type="button" onClick={() => shareInvite(inv)} className="rounded-full bg-card px-3 py-1.5 text-xs font-bold text-sage neu-sm">
                   {t('share')}
                 </button>
                 <button
@@ -205,7 +205,7 @@ export function TeamPanel() {
                     <button
                       type="button"
                       onClick={() => void onRevoke(m)}
-                      className="shrink-0 rounded-full bg-bg px-3 py-1.5 text-xs font-bold text-clay ring-1 ring-line"
+                      className="shrink-0 rounded-full bg-bg px-3 py-1.5 text-xs font-bold text-clay neu-sm"
                     >
                       {t('remove')}
                     </button>

@@ -22,7 +22,7 @@ export function YogiPreviewCard({ me }: { me: MeDto }) {
         haptic.tap();
         setTab('yogi');
       }}
-      className="relative flex w-full items-center gap-3.5 rounded-[20px] bg-card py-3.5 ps-4 pe-3.5 text-start ring-1 ring-line/70"
+      className="relative flex w-full items-center gap-3.5 rounded-[20px] bg-card py-3.5 ps-4 pe-3.5 text-start shadow-soft"
     >
       {thumb ? (
         <img src={thumb} alt="" className="-my-3 -ms-1 size-[76px] shrink-0 object-contain" />

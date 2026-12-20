@@ -225,7 +225,7 @@ function RestDayCard({ day, next, onNext }: { day: string; next: string | null; 
   const { setTab } = useNav();
   const shabbat = new Date(`${day}T12:00:00Z`).getUTCDay() === 6;
   return (
-    <section className="rounded-[20px] bg-card p-5 ring-1 ring-line/70">
+    <section className="rounded-[20px] bg-card p-5 shadow-soft">
       <p className="flex items-center gap-2 text-[13px] font-medium text-clay">
         <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} aria-hidden>
           <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
@@ -255,7 +255,7 @@ function RestDayCard({ day, next, onNext }: { day: string; next: string | null; 
             whileTap={{ scale: 0.97 }}
             onClick={() => onNext(next)}
             aria-label={t('nextDayAria')}
-            className="h-12 shrink-0 rounded-[14px] px-4 text-[15px] font-medium text-ink ring-1 ring-line"
+            className="h-12 shrink-0 rounded-[14px] px-4 text-[15px] font-medium text-ink bg-bg neu-sm"
           >
             {weekdayShort(next)} {dayNumber(next)}
           </motion.button>

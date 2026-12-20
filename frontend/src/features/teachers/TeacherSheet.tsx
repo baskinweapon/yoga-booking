@@ -73,7 +73,7 @@ function Profile({ p, me, onEdit }: { p: TeacherProfileDto; me: MeDto; onEdit?: 
         {p.tagline && <p className="mt-1 max-w-[300px] text-[14.5px] leading-snug text-muted">{p.tagline}</p>}
 
         {stats.length > 0 && (
-          <dl className="mt-5 flex w-full justify-center divide-x divide-line rounded-2xl bg-bg/70 py-3 ring-1 ring-line/60 rtl:divide-x-reverse">
+          <dl className="mt-5 flex w-full justify-center divide-x divide-line rounded-2xl bg-bg py-3 neu-in rtl:divide-x-reverse">
             {stats.map((s) => (
               <div key={s.label} className="min-w-0 flex-1 px-2">
                 <dt className="sr-only">{s.label}</dt>
@@ -95,7 +95,7 @@ function Profile({ p, me, onEdit }: { p: TeacherProfileDto; me: MeDto; onEdit?: 
                 onEdit();
               }}
               aria-label={t('editProfile')}
-              className="flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-[14px] px-4 text-[14px] font-semibold text-ink ring-1 ring-line"
+              className="flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-[14px] px-4 text-[14px] font-semibold text-ink bg-bg neu-sm"
             >
               <PencilIcon width={16} height={16} /> {t('editProfile')}
             </motion.button>
@@ -154,7 +154,7 @@ function Profile({ p, me, onEdit }: { p: TeacherProfileDto; me: MeDto; onEdit?: 
             haptic.tap();
             openExternal(`https://instagram.com/${p.instagram}`);
           }}
-          className="flex w-full items-center gap-3 rounded-2xl bg-bg/70 p-3 text-start ring-1 ring-line/60"
+          className="flex w-full items-center gap-3 rounded-2xl bg-bg p-3 text-start neu-sm"
         >
           <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-clay-soft text-clay">
             <InstagramIcon />
@@ -258,7 +258,7 @@ function Upcoming({ p, me }: { p: TeacherProfileDto; me: MeDto }) {
     <section>
       <h3 className="mb-3 font-display text-[22px] leading-tight font-normal">{t('upcoming')}</h3>
       {p.upcoming.length === 0 ? (
-        <p className="rounded-2xl bg-bg/70 p-4 text-[14px] leading-relaxed text-muted ring-1 ring-line/60">{t('noUpcoming')}</p>
+        <p className="rounded-2xl bg-bg p-4 text-[14px] leading-relaxed text-muted neu-in">{t('noUpcoming')}</p>
       ) : (
         <div className="space-y-3">
           {p.upcoming.map((c) => (
@@ -294,7 +294,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 function Tag({ children }: { children: React.ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-bg px-3 py-1.5 text-[13px] font-semibold text-ink/80 ring-1 ring-line/70">
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-bg px-3 py-1.5 text-[13px] font-semibold text-ink/80 neu-in-sm">
       {children}
     </span>
   );

@@ -247,7 +247,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
     <div className="space-y-5">
       {/* сцена */}
       <div
-        className={`yogi-sky overflow-hidden rounded-[24px] ring-1 ring-line/60 transition-[height] duration-300 ${
+        className={`yogi-sky overflow-hidden rounded-[24px] shadow-soft transition-[height] duration-300 ${
           editing
             ? "sticky top-2 z-20 h-[min(42vh,360px)]"
             : "relative h-[min(50vh,420px)]"
@@ -442,12 +442,12 @@ export default function YogiScreen({ me }: { me: MeDto }) {
                   }}
                   type="button"
                   onClick={() => pick(p.id)}
-                  className={`relative h-10 shrink-0 rounded-full px-3.5 text-[14px] font-medium ring-1 transition-colors ${on ? "text-bg ring-ink" : "bg-card text-ink/75 ring-line"}`}
+                  className={`relative h-10 shrink-0 rounded-full px-3.5 text-[14px] font-medium ring-1 transition-colors ${on ? "font-semibold text-sage ring-transparent" : "bg-card text-ink/75 ring-transparent neu-sm"}`}
                 >
                   {on && (
                     <motion.span
                       layoutId="yogi-pose"
-                      className="absolute inset-0 rounded-full bg-ink"
+                      className="neu-in absolute inset-0 rounded-full bg-bg"
                       transition={{
                         type: "spring",
                         stiffness: 500,
@@ -491,7 +491,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
                     stage.current?.setPose("tadasana", true);
                     stage.current?.setFocus(FOCUS.look);
                   }}
-                  className="flex h-11 w-full items-center justify-center gap-2 rounded-[14px] text-[14px] font-medium text-ink ring-1 ring-line"
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-[14px] text-[14px] font-medium text-ink bg-bg neu-sm"
                 >
                   <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} aria-hidden>
                     <path d="M4 20l4-1 10-10-3-3L5 16z" />
@@ -537,7 +537,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
                           ? "free-shine ring-sage/30"
                           : next
                             ? "bg-bg ring-clay/40"
-                            : "bg-bg ring-line grayscale opacity-55"
+                            : "bg-bg ring-transparent neu-in-sm grayscale opacity-55"
                       }`}
                     >
                       {r.icon}

@@ -168,7 +168,7 @@ function ClassesView({ me, scope }: { me: MeDto; scope: StudioScope }) {
                   haptic.tap();
                   open({ kind: 'class-form', day });
                 }}
-                className="flex size-8 items-center justify-center rounded-full bg-card text-sage ring-1 ring-line"
+                className="flex size-8 items-center justify-center rounded-full bg-card text-sage neu-sm"
                 aria-label={t('addClassOnDay')}
               >
                 <PlusIcon width={16} height={16} />
@@ -232,7 +232,7 @@ function StudioClassRow({ cls, tz, showTeacher, onOpen }: { cls: ClassDto; tz: s
         )}
       </div>
       <span className="flex shrink-0 flex-col items-end gap-1">
-        <span className="flex items-center gap-1 rounded-full bg-bg px-2.5 py-1.5 text-xs font-bold text-ink/80 ring-1 ring-line tabular-nums">
+        <span className="flex items-center gap-1 rounded-full bg-bg px-2.5 py-1.5 text-xs font-bold text-ink/80 neu-in-sm tabular-nums">
           <UsersIcon width={14} height={14} />
           {cls.bookedCount}/{cls.capacity}
         </span>

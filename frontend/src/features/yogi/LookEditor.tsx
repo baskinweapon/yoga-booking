@@ -61,7 +61,7 @@ export function LookEditor({
 
   return (
     <section className="rounded-[24px] bg-card p-4 shadow-soft">
-      <div className="flex gap-1 rounded-full bg-bg p-1 ring-1 ring-line/70">
+      <div className="flex gap-1 rounded-full bg-bg p-1 neu-in">
         {TABS.map((tb) => (
           <button
             key={tb.id}
@@ -70,9 +70,9 @@ export function LookEditor({
               setTab(tb.id);
               onTab?.(tb.id);
             }}
-            className={`relative flex-1 rounded-full py-1.5 text-[13px] font-bold transition-colors ${tab === tb.id ? 'text-bg' : 'text-muted'}`}
+            className={`relative flex-1 rounded-full py-1.5 text-[13px] font-bold transition-colors ${tab === tb.id ? 'text-sage' : 'text-muted'}`}
           >
-            {tab === tb.id && <motion.span layoutId="look-tab" className="absolute inset-0 rounded-full bg-ink" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
+            {tab === tb.id && <motion.span layoutId="look-tab" className="neu-in-sm absolute inset-0 rounded-full bg-bg" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
             <span className="relative">{t(`tab_${tb.id}` as YogiKey)}</span>
           </button>
         ))}
@@ -105,7 +105,7 @@ export function LookEditor({
                     aria-pressed={on}
                     onClick={() => choose(slot, o)}
                     className={`relative rounded-full px-3.5 py-2 text-[13px] font-bold ring-1 transition-colors ${
-                      on ? 'bg-sage text-on-sage ring-sage' : locked ? 'bg-bg text-muted ring-line' : 'bg-card text-ink/80 ring-line'
+                      on ? 'bg-sage text-on-sage ring-sage' : locked ? 'bg-bg text-muted ring-transparent neu-in-sm' : 'bg-card text-ink/80 ring-transparent neu-sm'
                     }`}
                   >
                     {t(`opt_${slot}_${o.id}` as YogiKey)}
@@ -125,7 +125,7 @@ export function LookEditor({
             onChange(initial);
             onClose(false);
           }}
-          className="flex-1 rounded-full bg-bg py-3 text-sm font-bold text-ink ring-1 ring-line"
+          className="flex-1 rounded-full bg-bg py-3 text-sm font-bold text-ink neu-sm"
         >
           {t('cancel')}
         </button>

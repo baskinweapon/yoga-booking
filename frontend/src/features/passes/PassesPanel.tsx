@@ -47,7 +47,7 @@ export function PassesPanel({ tz }: { tz: string }) {
           haptic.tap();
           setAdding((v) => !v);
         }}
-        className={`w-full rounded-2xl py-3 text-sm font-bold ring-1 transition-colors ${adding ? 'bg-card text-ink ring-line' : 'bg-sage text-on-sage ring-sage'}`}
+        className={`w-full rounded-2xl py-3 text-sm font-bold ring-1 transition-colors ${adding ? 'bg-card text-ink ring-transparent neu-sm' : 'bg-sage text-on-sage ring-sage'}`}
       >
         {adding ? '×' : '+'} {t('addPass')}
       </button>
@@ -167,7 +167,7 @@ function AddPassForm({ tz, onDone }: { tz: string; onDone: () => void }) {
   };
 
   return (
-    <div className="space-y-5 rounded-[24px] bg-bg p-4 ring-1 ring-line/70">
+    <div className="space-y-5 rounded-[24px] bg-bg p-4 neu-in">
       <Field label={t('student')}>
         {student ? (
           <button
@@ -192,7 +192,7 @@ function AddPassForm({ tz, onDone }: { tz: string; onDone: () => void }) {
               autoComplete="off"
             />
             {debounced && students.data && (
-              <ul className="max-h-56 divide-y divide-line overflow-y-auto rounded-2xl bg-card ring-1 ring-line">
+              <ul className="max-h-56 divide-y divide-line overflow-y-auto rounded-2xl bg-card neu-in">
                 {students.data.length === 0 ? (
                   <li className="p-3 text-xs text-muted">{t('noStudentsFound')}</li>
                 ) : (
@@ -257,7 +257,7 @@ function AddPassForm({ tz, onDone }: { tz: string; onDone: () => void }) {
                     haptic.select();
                     setClasses(n);
                   }}
-                  className={`rounded-full px-3 py-1.5 text-xs font-bold ring-1 ${classes === n ? 'bg-sage text-on-sage ring-sage' : 'bg-card text-ink/70 ring-line'}`}
+                  className={`rounded-full px-3 py-1.5 text-xs font-bold ring-1 ${classes === n ? 'bg-sage text-on-sage ring-sage' : 'bg-card text-ink/70 ring-transparent neu-sm'}`}
                 >
                   {n}
                 </button>

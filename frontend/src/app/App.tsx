@@ -248,7 +248,7 @@ function LanguageMenu() {
           haptic.tap();
           setOpen((v) => !v);
         }}
-        className="flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-ink ring-1 ring-line"
+        className="flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-ink bg-bg neu-sm"
       >
         <GlobeIcon />
         {LANG_SHORT[lang]}
@@ -261,7 +261,7 @@ function LanguageMenu() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.97 }}
             transition={{ duration: 0.15 }}
-            className="absolute end-0 top-full z-40 mt-2 w-40 overflow-hidden rounded-2xl bg-card p-1 shadow-float ring-1 ring-line"
+            className="absolute end-0 top-full z-40 mt-2 w-40 overflow-hidden rounded-2xl bg-card p-1 shadow-float"
           >
             {LANGS.map((l) => (
               <li key={l}>

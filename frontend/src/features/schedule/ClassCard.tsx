@@ -66,7 +66,7 @@ export function ClassCard({
       style={{ borderRadius: 24 }}
       className={[
         'relative overflow-hidden bg-card shadow-soft ring-1',
-        cls.price === 0 && !cancelled ? 'free-card ring-sage/35' : 'ring-line/60',
+        cls.price === 0 && !cancelled ? 'free-card ring-sage/35' : 'ring-transparent',
         started && !cancelled ? 'opacity-60' : '',
       ].join(' ')}
     >
@@ -115,7 +115,7 @@ export function ClassCard({
             <motion.span
               animate={{ rotate: expanded ? 180 : 0 }}
               transition={layoutSpring}
-              className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-bg text-muted ring-1 ring-line"
+              className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-bg text-muted neu-sm"
             >
               <ChevronIcon width={16} height={16} />
             </motion.span>
@@ -238,7 +238,7 @@ export function TeacherRow({ cls, onOpen }: { cls: ClassDto; onOpen: () => void 
         e.stopPropagation();
         onOpen();
       }}
-      className="flex w-full items-center gap-3 rounded-2xl bg-bg/70 p-3 text-start ring-1 ring-line/60 transition-colors active:bg-bg"
+      className="flex w-full items-center gap-3 rounded-2xl bg-bg p-3 text-start neu-sm transition-colors active:bg-bg"
     >
       <Avatar name={cls.teacher.name} src={cls.teacher.photoUrl} size={44} />
       <div className="min-w-0 flex-1">
@@ -288,7 +288,7 @@ export function PayToTeacher({ cls, booked }: { cls: ClassDto; booked: boolean }
 
 function Pill({ children }: { children: React.ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-bg px-3 py-1.5 text-xs font-semibold text-ink/75 ring-1 ring-line/70">
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-bg px-3 py-1.5 text-xs font-semibold text-ink/75 neu-in-sm">
       {children}
     </span>
   );
@@ -298,7 +298,7 @@ function Pill({ children }: { children: React.ReactNode }) {
 export function PlaceCard({ place }: { place: LocationDto }) {
   const t = useT(scheduleMsgs);
   return (
-    <div className="space-y-2.5 rounded-2xl bg-bg/70 p-3 ring-1 ring-line/60">
+    <div className="space-y-2.5 rounded-2xl bg-bg p-3 neu-in">
       <div className="flex items-center gap-3">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-clay-soft text-clay">
           <PinIcon width={18} height={18} />
@@ -338,7 +338,7 @@ function GlobeIcon() {
 /** Для своей записи: чем оплачено и «Добавить в календарь». */
 export function MyBookingExtras({ cls }: { cls: ClassDto }) {
   const t = useT(passMsgs);
-  const btn = 'flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-bg px-3 py-2.5 text-[12.5px] font-bold text-ink/80 ring-1 ring-line';
+  const btn = 'flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-bg px-3 py-2.5 text-[12.5px] font-bold text-ink/80 neu-sm';
   return (
     <div className="space-y-2.5">
       {cls.myPayment === 'pass' && (
