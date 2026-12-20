@@ -75,14 +75,14 @@ export function BookButton({
         'relative flex shrink-0 items-center justify-center gap-1.5 overflow-hidden font-bold whitespace-nowrap transition-colors duration-300',
         size === 'lg' ? 'h-12 px-6 text-[15px]' : 'h-10 px-4 text-[13.5px]',
         booked
-          ? 'bg-sage-soft text-sage ring-1 ring-sage/30'
+          ? 'neu-in-sm bg-sage-soft text-sage'
           : waiting
-            ? 'bg-clay-soft text-clay ring-1 ring-clay/30'
+            ? 'neu-in-sm bg-clay-soft text-clay'
             : canWait && !disabled
-              ? 'bg-card text-ink ring-1 ring-ink/25'
+              ? 'neu-sm bg-bg text-ink'
               : inactive
             ? 'bg-sand text-muted'
-            : 'bg-ink text-bg shadow-soft',
+            : 'neu-sm bg-sage text-on-sage',
       ].join(' ')}
     >
       <AnimatePresence mode="popLayout" initial={false}>

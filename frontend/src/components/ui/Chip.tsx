@@ -19,14 +19,14 @@ export function Chip({ active, onClick, children, color, group }: ChipProps) {
       onClick={onClick}
       className={[
         'relative flex h-10 shrink-0 items-center gap-2 rounded-full px-3.5 text-[14px] font-medium transition-colors duration-200',
-        active ? 'text-bg' : 'text-ink ring-1 ring-line',
+        active ? 'font-semibold text-sage' : 'neu-sm bg-bg text-ink',
       ].join(' ')}
     >
       {active && (
         <motion.span
           layoutId={`chip-${group}`}
           transition={spring}
-          className="absolute inset-0 rounded-full bg-ink"
+          className="neu-in absolute inset-0 rounded-full bg-bg"
         />
       )}
       {color && <span className="relative size-2 rounded-full" style={{ backgroundColor: color }} />}

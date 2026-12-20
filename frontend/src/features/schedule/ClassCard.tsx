@@ -318,7 +318,7 @@ export function PlaceCard({ place }: { place: LocationDto }) {
           haptic.tap();
           openExternal(mapsHref(place));
         }}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-ink py-2.5 text-[13px] font-bold text-bg shadow-soft"
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-sage py-2.5 text-[13px] font-bold text-on-sage neu-sm"
       >
         <PinIcon width={15} height={15} /> {t('openMaps')}
       </motion.button>

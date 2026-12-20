@@ -7,7 +7,7 @@ import { useT } from '../i18n/core';
 import { appMsgs } from './messages';
 import { useNav, type Tab } from './nav';
 
-/** Вкладка Studio появляется для ролей teacher и admin. Нижний бар закреплён у края экрана с отступом под safe-area; активная вкладка — тонкая линия сверху. */
+/** Вкладка Studio появляется для ролей teacher и admin. Нижний бар — плавающая панель над safe-area; активная вкладка — вдавленная капсула. */
 /** Фигурка в позе дерева */
 function YogiIcon() {
   return (
@@ -32,9 +32,10 @@ export function TabBar({ isStaff, bookedCount }: { isStaff: boolean; bookedCount
   return (
     <nav
       aria-label={t('mainNav')}
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-line/70 bg-bg/95 pb-[max(env(safe-area-inset-bottom),12px)] backdrop-blur-xl"
+      className="fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(env(safe-area-inset-bottom),10px)]"
     >
-      <div className="mx-auto flex max-w-md px-2">
+      {/* Soft UI: плавающая выпуклая панель, активная вкладка — вдавленная капсула */}
+      <div className="mx-auto flex max-w-md gap-0.5 rounded-[26px] bg-bg p-1.5 shadow-float">
         {items.map((it) => {
           const active = tab === it.id;
           return (
@@ -47,10 +48,9 @@ export function TabBar({ isStaff, bookedCount }: { isStaff: boolean; bookedCount
                 setTab(it.id);
               }}
               aria-current={active ? 'page' : undefined}
-              className={`relative flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[11px] transition-colors duration-200 ${active ? 'font-semibold text-ink' : 'font-medium text-muted'}`}
+              className={`relative flex h-[54px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[20px] text-[10px] leading-tight tracking-[-0.01em] transition-colors duration-200 ${active ? 'font-bold text-sage' : 'font-medium text-muted'}`}
             >
-              {/* активный таб — тонкая линия сверху, без массивной подложки */}
-              {active && <motion.span layoutId="tab-line" transition={spring} className="absolute top-0 h-0.5 w-5 rounded-full bg-sage" />}
+              {active && <motion.span layoutId="tab-pill" transition={spring} className="neu-in absolute inset-0 rounded-[20px] bg-bg" />}
               <span className="relative">
                 {it.icon}
                 {!!it.badge && (
@@ -67,11 +67,11 @@ export function TabBar({ isStaff, bookedCount }: { isStaff: boolean; bookedCount
               </span>
               {it.short && it.short !== it.label ? (
                 <>
-                  <span className="relative max-w-full truncate px-0.5 min-[360px]:hidden">{it.short}</span>
-                  <span className="relative hidden max-w-full truncate px-0.5 min-[360px]:block">{it.label}</span>
+                  <span className="relative max-w-full truncate px-1 min-[400px]:hidden">{it.short}</span>
+                  <span className="relative hidden max-w-full truncate px-1 min-[400px]:block">{it.label}</span>
                 </>
               ) : (
-                <span className="relative max-w-full truncate px-0.5">{it.label}</span>
+                <span className="relative max-w-full truncate px-1">{it.label}</span>
               )}
             </motion.button>
           );

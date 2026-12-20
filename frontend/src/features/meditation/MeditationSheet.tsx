@@ -88,7 +88,7 @@ export function MeditationSheet({
                   onClick={() => set({ track: tr.id })}
                   aria-pressed={on}
                   className={`flex items-center gap-2.5 rounded-2xl px-3 py-3 text-start ring-1 transition-colors ${
-                    on ? "bg-ink text-bg ring-ink" : "bg-bg text-ink ring-line"
+                    on ? "bg-sage text-on-sage ring-sage" : "bg-bg text-ink ring-line"
                   }`}
                 >
                   <span className="text-xl" aria-hidden>

@@ -79,7 +79,7 @@ export function MyPracticeScreen({ me }: { me: MeDto }) {
                   haptic.tap();
                   setTab('schedule');
                 }}
-                className="rounded-full bg-ink px-6 py-3 text-sm font-bold text-bg shadow-soft"
+                className="rounded-full bg-sage px-6 py-3 text-sm font-bold text-on-sage neu-sm"
               >
                 {t('findClass')}
               </motion.button>
@@ -162,7 +162,7 @@ function Stat({ value, label, accent }: { value: number; label: string; accent?:
   }, [mv, value]);
 
   return (
-    <div className={`rounded-[24px] p-4 shadow-soft ring-1 ${accent ? 'bg-ink text-bg ring-ink' : 'bg-card ring-line/60'}`}>
+    <div className={`rounded-[24px] p-4 shadow-soft ring-1 ${accent ? 'bg-sage text-on-sage ring-sage' : 'bg-card ring-line/60'}`}>
       <motion.span className="block font-display text-[30px] leading-none font-medium tabular-nums">{rounded}</motion.span>
       <span className={`mt-2 block text-[11px] leading-tight font-semibold ${accent ? 'text-bg/70' : 'text-muted'}`}>{label}</span>
     </div>

@@ -53,7 +53,7 @@ export function AsanaLabScreen() {
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t('searchPlaceholder')}
           enterKeyHint="search"
-          className="w-full rounded-[20px] bg-card py-3.5 ps-11 pe-11 text-[15px] shadow-soft ring-1 ring-line/70 outline-none placeholder:text-muted/70 focus:ring-2 focus:ring-sage"
+          className="w-full rounded-[20px] bg-card py-3.5 ps-11 pe-11 text-[15px] shadow-soft outline-none placeholder:text-muted/70 focus:ring-2 focus:ring-sage"
         />
         <AnimatePresence>
           {query && (
@@ -72,7 +72,7 @@ export function AsanaLabScreen() {
         </AnimatePresence>
       </div>
 
-      <div className="fade-x -mx-4 flex gap-2 overflow-x-auto px-4 py-0.5">
+      <div className="fade-x -mx-4 -my-2 flex gap-2.5 overflow-x-auto px-4 py-2.5">
         <Chip group="asana-level" active={level === null} onClick={() => { haptic.select(); setLevel(null); }}>
           {t('allPoses')}
         </Chip>
@@ -127,7 +127,7 @@ function AsanaCard({ asana, onOpen }: { asana: AsanaDto; onOpen: () => void }) {
       variants={itemVariants}
       whileTap={{ scale: 0.97 }}
       onClick={onOpen}
-      className="group relative overflow-hidden rounded-[24px] bg-card text-start shadow-soft ring-1 ring-line/60"
+      className="group relative overflow-hidden rounded-[24px] bg-card text-start shadow-soft"
     >
       <AsanaImage asana={asana} className="aspect-[4/5] w-full" />
       {asana.level && (

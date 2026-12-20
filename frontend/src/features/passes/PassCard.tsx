@@ -17,7 +17,7 @@ export function PassCard({ pass, children }: { pass: MembershipDto; children?: R
   const R = 22;
   const C = 2 * Math.PI * R;
   return (
-    <div className={`flex items-center gap-4 rounded-[24px] bg-card p-4 shadow-soft ring-1 ring-line/60 ${dim ? 'opacity-60' : ''}`}>
+    <div className={`flex items-center gap-4 rounded-[24px] bg-card p-4 shadow-soft ${dim ? 'opacity-60' : ''}`}>
       <div className="relative size-14 shrink-0">
         <svg viewBox="0 0 56 56" className="size-14 -rotate-90" aria-hidden>
           <circle cx="28" cy="28" r={R} fill="none" stroke="var(--app-line)" strokeWidth="5" />

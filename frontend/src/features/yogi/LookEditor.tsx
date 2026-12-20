@@ -60,7 +60,7 @@ export function LookEditor({
   };
 
   return (
-    <section className="rounded-[24px] bg-card p-4 shadow-soft ring-1 ring-line/60">
+    <section className="rounded-[24px] bg-card p-4 shadow-soft">
       <div className="flex gap-1 rounded-full bg-bg p-1 ring-1 ring-line/70">
         {TABS.map((tb) => (
           <button
@@ -105,7 +105,7 @@ export function LookEditor({
                     aria-pressed={on}
                     onClick={() => choose(slot, o)}
                     className={`relative rounded-full px-3.5 py-2 text-[13px] font-bold ring-1 transition-colors ${
-                      on ? 'bg-ink text-bg ring-ink' : locked ? 'bg-bg text-muted ring-line' : 'bg-card text-ink/80 ring-line'
+                      on ? 'bg-sage text-on-sage ring-sage' : locked ? 'bg-bg text-muted ring-line' : 'bg-card text-ink/80 ring-line'
                     }`}
                   >
                     {t(`opt_${slot}_${o.id}` as YogiKey)}
@@ -145,7 +145,7 @@ export function LookEditor({
               },
             })
           }
-          className="flex-[1.4] rounded-full bg-ink py-3 text-sm font-bold text-bg disabled:opacity-60"
+          className="neu-sm flex-[1.4] rounded-full bg-sage py-3 text-sm font-bold text-on-sage disabled:opacity-60"
         >
           {t('save')}
         </button>
@@ -156,7 +156,7 @@ export function LookEditor({
 
 function Lock({ level }: { level: number }) {
   return (
-    <span className="absolute -end-1.5 -bottom-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-card px-1 text-[10px] font-extrabold text-muted shadow-soft ring-1 ring-line">
+    <span className="absolute -end-1.5 -bottom-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-card px-1 text-[10px] font-extrabold text-muted shadow-soft">
       🔒{level}
     </span>
   );

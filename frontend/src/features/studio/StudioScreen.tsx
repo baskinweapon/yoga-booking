@@ -102,7 +102,7 @@ function MyProfileRow({ teacherId }: { teacherId: number }) {
         haptic.tap();
         open({ kind: 'teacher-edit', teacherId });
       }}
-      className="flex w-full items-center gap-3 rounded-[22px] bg-card p-3.5 text-start shadow-soft ring-1 ring-line/60"
+      className="flex w-full items-center gap-3 rounded-[22px] bg-card p-3.5 text-start shadow-soft"
     >
       <Avatar name={p?.name ?? '·'} src={p?.photoUrl} size={48} />
       <span className="min-w-0 flex-1">
@@ -207,7 +207,7 @@ function StudioClassRow({ cls, tz, showTeacher, onOpen }: { cls: ClassDto; tz: s
         haptic.tap();
         onOpen();
       }}
-      className={`flex w-full items-center gap-3.5 rounded-[24px] bg-card p-3.5 text-start shadow-soft ring-1 ring-line/60 ${cancelled ? 'opacity-60' : ''}`}
+      className={`flex w-full items-center gap-3.5 rounded-[24px] bg-card p-3.5 text-start shadow-soft ${cancelled ? 'opacity-60' : ''}`}
     >
       <span className={`w-12 shrink-0 font-display text-lg font-medium tabular-nums ${cancelled ? 'line-through' : ''}`}>
         {timeOf(cls.startsAt, tz)}
@@ -267,7 +267,7 @@ function ActionTile({
         haptic.tap();
         onClick();
       }}
-      className={`flex flex-col items-start gap-3 rounded-[24px] p-4 text-start shadow-soft ${tone === 'clay' ? 'bg-[#a95f3f] text-white' : 'bg-ink text-bg'}`}
+      className={`flex flex-col items-start gap-3 rounded-[24px] p-4 text-start shadow-soft ${tone === 'clay' ? 'bg-[#a95f3f] text-white' : 'bg-sage text-on-sage'}`}
     >
       <span className="flex size-10 items-center justify-center rounded-full bg-white/15">{icon}</span>
       <span>
@@ -288,7 +288,7 @@ function RowButton({ icon, title, sub, onClick }: { icon: ReactNode; title: stri
         haptic.tap();
         onClick();
       }}
-      className="flex w-full items-center gap-3 rounded-[22px] bg-card p-3.5 text-start shadow-soft ring-1 ring-line/60"
+      className="flex w-full items-center gap-3 rounded-[22px] bg-card p-3.5 text-start shadow-soft"
     >
       <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#a95f3f]/12 text-[#a95f3f]">{icon}</span>
       <span className="min-w-0 flex-1">
@@ -302,7 +302,7 @@ function RowButton({ icon, title, sub, onClick }: { icon: ReactNode; title: stri
 
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="rounded-[24px] bg-card p-3.5 shadow-soft ring-1 ring-line/60">
+    <div className="rounded-[24px] bg-card p-3.5 shadow-soft">
       <span className="block font-display text-2xl leading-none font-medium tabular-nums">{value}</span>
       <span className="mt-1.5 block text-[11px] leading-tight font-semibold break-words text-muted">{label}</span>
     </div>

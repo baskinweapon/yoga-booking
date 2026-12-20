@@ -77,7 +77,7 @@ export function TeamPanel() {
   return (
     <div className="space-y-6">
       {/* выдать роль по @username */}
-      <section className="space-y-3 rounded-[24px] bg-card p-4 shadow-soft ring-1 ring-line/60">
+      <section className="space-y-3 rounded-[24px] bg-card p-4 shadow-soft">
         <div>
           <h3 className="font-display text-lg font-medium">{t('addTeacher')}</h3>
           <p className="mt-0.5 text-xs text-muted">{t('addTeacherHelp')}</p>
@@ -101,7 +101,7 @@ export function TeamPanel() {
             type="submit"
             whileTap={{ scale: 0.95 }}
             disabled={!username.trim() || grant.isPending}
-            className="shrink-0 rounded-2xl bg-ink px-5 text-sm font-bold text-bg disabled:opacity-40"
+            className="neu-sm shrink-0 rounded-2xl bg-sage px-5 text-sm font-bold text-on-sage disabled:opacity-40"
           >
             {t('add')}
           </motion.button>
@@ -177,7 +177,7 @@ export function TeamPanel() {
                   layout
                   variants={itemVariants}
                   exit={{ opacity: 0, scale: 0.95 }}
-                  className="flex items-center gap-3 rounded-[24px] bg-card p-3.5 shadow-soft ring-1 ring-line/60"
+                  className="flex items-center gap-3 rounded-[24px] bg-card p-3.5 shadow-soft"
                 >
                   <Avatar name={`${m.firstName} ${m.lastName ?? ''}`} src={m.photoUrl} size={44} />
                   <div className="min-w-0 flex-1">

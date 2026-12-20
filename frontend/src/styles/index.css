@@ -6,15 +6,16 @@
  * Тёмная (если Telegram в тёмной теме): вечерняя студия при свечах.
  */
 :root {
-  --app-bg: #f7f5f0;
-  --app-card: #fdfcf9;
-  --app-elev: #ffffff;
-  --app-sand: #ede8dd;
+  /* Soft UI (нейроморфизм): фон и карточки — один «материал», форму дают свет и тень */
+  --app-bg: #efebe3;
+  --app-card: #efebe3;
+  --app-elev: #f4f1ea;
+  --app-sand: #e6e1d7;
   --app-ink: #1e2420;
-  --app-muted: #7a7f77;
-  --app-line: #e6e1d6;
+  --app-muted: #6a6f66;
+  --app-line: #ddd6c9;
   --app-sage: #6b7f6e;
-  --app-sage-soft: #e5ebe3;
+  --app-sage-soft: #dce5d9;
   --app-clay: #c47d5b;
   --app-clay-soft: #f5e6dc;
   --app-on-sage: #ffffff;
@@ -22,17 +23,22 @@
   --app-gold: #8a6529;
   --app-glass: 253 252 249;
   --app-shadow: 30 36 32;
+  /* тень и блик нейроморфизма (rgb без альфы) */
+  --neu-dark: 163 151 127;
+  --neu-light: 255 255 255;
+  --neu-dark-a: 0.42;
+  --neu-light-a: 0.92;
   color-scheme: light;
 }
 
 [data-theme="dark"] {
-  --app-bg: #0f1311;
-  --app-card: #171c19;
-  --app-elev: #1f2521;
-  --app-sand: #232a25;
+  --app-bg: #1b201d;
+  --app-card: #1b201d;
+  --app-elev: #222824;
+  --app-sand: #252c27;
   --app-ink: #edebe6;
   --app-muted: #a3aba4;
-  --app-line: #2a312c;
+  --app-line: #2c342e;
   --app-sage: #a9c7a1;
   --app-sage-soft: #1f2a22;
   --app-clay: #e0b48a;
@@ -41,6 +47,10 @@
   --app-gold: #d6b67c;
   --app-glass: 15 19 17;
   --app-shadow: 0 0 0;
+  --neu-dark: 8 10 9;
+  --neu-light: 255 255 255;
+  --neu-dark-a: 0.6;
+  --neu-light-a: 0.045;
   color-scheme: dark;
 }
 
@@ -64,16 +74,37 @@
   --font-sans: "Inter", "Heebo", ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
+/* Soft UI: выпуклое (можно нажать) */
 @utility shadow-soft {
   box-shadow:
-    0 1px 2px rgb(var(--app-shadow) / 0.04),
-    0 12px 32px -16px rgb(var(--app-shadow) / 0.2);
+    6px 6px 14px rgb(var(--neu-dark) / var(--neu-dark-a)),
+    -6px -6px 14px rgb(var(--neu-light) / var(--neu-light-a));
 }
 
 @utility shadow-float {
   box-shadow:
-    0 2px 6px rgb(var(--app-shadow) / 0.06),
-    0 18px 40px -12px rgb(var(--app-shadow) / 0.28);
+    10px 10px 24px rgb(var(--neu-dark) / var(--neu-dark-a)),
+    -10px -10px 24px rgb(var(--neu-light) / var(--neu-light-a));
+}
+
+/* маленькие выпуклые элементы: фильтры, дни, степперы */
+@utility neu-sm {
+  box-shadow:
+    3px 3px 7px rgb(var(--neu-dark) / var(--neu-dark-a)),
+    -3px -3px 7px rgb(var(--neu-light) / var(--neu-light-a));
+}
+
+/* вдавленное: выбранное, поля ввода, дорожки */
+@utility neu-in {
+  box-shadow:
+    inset 4px 4px 9px rgb(var(--neu-dark) / calc(var(--neu-dark-a) * 0.9)),
+    inset -4px -4px 9px rgb(var(--neu-light) / var(--neu-light-a));
+}
+
+@utility neu-in-sm {
+  box-shadow:
+    inset 2px 2px 5px rgb(var(--neu-dark) / calc(var(--neu-dark-a) * 0.9)),
+    inset -2px -2px 5px rgb(var(--neu-light) / var(--neu-light-a));
 }
 
 /* Лёгкий glassmorphism: нижняя навигация, плашки поверх фото */

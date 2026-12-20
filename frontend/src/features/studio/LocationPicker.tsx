@@ -125,7 +125,7 @@ export function LocationPicker({ value, onChange, current }: { value: number | n
                   type="button"
                   onClick={save}
                   disabled={create.isPending}
-                  className="flex-1 rounded-2xl bg-ink py-3 text-sm font-bold text-bg disabled:opacity-50"
+                  className="neu-sm flex-1 rounded-2xl bg-sage py-3 text-sm font-bold text-on-sage disabled:opacity-50"
                 >
                   {t('saveLocation')}
                 </button>

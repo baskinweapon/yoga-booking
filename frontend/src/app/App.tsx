@@ -57,7 +57,7 @@ export function App() {
         {unauthorized && !isTelegram && BOT_USERNAME && (
           <a
             href={`https://t.me/${BOT_USERNAME}`}
-            className="mt-5 rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-bg"
+            className="mt-5 neu-sm rounded-full bg-sage px-5 py-2.5 text-sm font-semibold text-on-sage"
           >
             {t('openBot', { bot: BOT_USERNAME })}
           </a>

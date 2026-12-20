@@ -459,7 +459,7 @@ export function ClassFormSheet({ me, classId, initial, day, preset, depth, isTop
                           haptic.select();
                           setRepeatDays((ds) => (on ? ds.filter((x) => x !== i) : [...ds, i]));
                         }}
-                        className={`rounded-xl py-2 text-[12px] font-bold ring-1 transition-colors ${on ? 'bg-ink text-bg ring-ink' : 'bg-card text-muted ring-line'}`}
+                        className={`rounded-xl py-2 text-[12px] font-bold ring-1 transition-colors ${on ? 'bg-sage text-on-sage ring-sage' : 'bg-card text-muted ring-line'}`}
                       >
                         {name}
                       </motion.button>
@@ -534,7 +534,7 @@ export function ClassFormSheet({ me, classId, initial, day, preset, depth, isTop
                     setLanguages((ls) => (on ? ls.filter((x) => x !== l) : [...ls, l]));
                   }}
                   dir={l === 'he' ? 'rtl' : 'ltr'}
-                  className={`rounded-full px-4 py-2 text-sm font-semibold ring-1 transition-colors ${on ? 'bg-ink text-bg ring-ink' : 'bg-card text-ink/70 ring-line'}`}
+                  className={`rounded-full px-4 py-2 text-sm font-semibold ring-1 transition-colors ${on ? 'bg-sage text-on-sage ring-sage' : 'bg-card text-ink/70 ring-line'}`}
                 >
                   {LANG_NATIVE[l]}
                 </motion.button>

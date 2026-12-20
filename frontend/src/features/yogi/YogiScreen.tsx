@@ -431,7 +431,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
       {/* позы */}
       {!editing && (
         <>
-          <div className="fade-x -mx-4 flex gap-2 overflow-x-auto px-4 py-0.5">
+          <div className="fade-x -mx-4 -my-2 flex gap-2.5 overflow-x-auto px-4 py-2.5">
             {POSES.map((p) => {
               const on = p.id === poseId;
               return (
@@ -503,7 +503,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
           )}
 
           {/* уровень и награды */}
-          <section className="rounded-[24px] bg-card p-4 shadow-soft ring-1 ring-line/60">
+          <section className="rounded-[24px] bg-card p-4 shadow-soft">
             <div className="flex items-baseline justify-between">
               <p className="font-display text-[22px] font-medium">
                 {t("level", { n: lv.level })}

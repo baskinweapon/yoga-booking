@@ -33,7 +33,7 @@ export function WeekStrip({ days, selected, onSelect, busy, booked, today }: Pro
   }, [selected]);
 
   return (
-    <div ref={scroller} role="tablist" aria-label={t('chooseDay')} className="fade-x -mx-4 flex gap-2 overflow-x-auto px-4 py-1">
+    <div ref={scroller} role="tablist" aria-label={t('chooseDay')} className="fade-x -mx-4 flex gap-2.5 overflow-x-auto px-4 py-3">
       {days.map((day) => {
         const active = day === selected;
         // Израиль: выходные — пятница и суббота (Шаббат)
@@ -50,13 +50,13 @@ export function WeekStrip({ days, selected, onSelect, busy, booked, today }: Pro
               if (day !== selected) haptic.select();
               onSelect(day);
             }}
-            className={`relative flex h-[72px] w-[48px] shrink-0 flex-col items-center justify-center rounded-2xl ${active ? '' : 'ring-1 ring-line/70 ring-inset'}`}
+            className={`relative flex h-[72px] w-[48px] shrink-0 flex-col items-center justify-center rounded-[20px] bg-bg ${active ? '' : 'neu-sm'}`}
           >
             {active && (
               <motion.span
                 layoutId="day-indicator"
                 transition={spring}
-                className="absolute inset-0 rounded-2xl bg-elev ring-1 ring-sage ring-inset"
+                className="neu-in absolute inset-0 rounded-[20px] bg-bg"
               />
             )}
             <span

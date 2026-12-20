@@ -47,7 +47,7 @@ export function PassesPanel({ tz }: { tz: string }) {
           haptic.tap();
           setAdding((v) => !v);
         }}
-        className={`w-full rounded-2xl py-3 text-sm font-bold ring-1 transition-colors ${adding ? 'bg-card text-ink ring-line' : 'bg-ink text-bg ring-ink'}`}
+        className={`w-full rounded-2xl py-3 text-sm font-bold ring-1 transition-colors ${adding ? 'bg-card text-ink ring-line' : 'bg-sage text-on-sage ring-sage'}`}
       >
         {adding ? '×' : '+'} {t('addPass')}
       </button>
@@ -257,7 +257,7 @@ function AddPassForm({ tz, onDone }: { tz: string; onDone: () => void }) {
                     haptic.select();
                     setClasses(n);
                   }}
-                  className={`rounded-full px-3 py-1.5 text-xs font-bold ring-1 ${classes === n ? 'bg-ink text-bg ring-ink' : 'bg-card text-ink/70 ring-line'}`}
+                  className={`rounded-full px-3 py-1.5 text-xs font-bold ring-1 ${classes === n ? 'bg-sage text-on-sage ring-sage' : 'bg-card text-ink/70 ring-line'}`}
                 >
                   {n}
                 </button>
