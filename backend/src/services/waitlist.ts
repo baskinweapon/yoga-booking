@@ -156,7 +156,7 @@ export function fillFromWaitlist(classId: number, now = Date.now()): FillResult 
               classId,
               fromWaitlist: true,
               createdAt: new Date(now),
-              membershipId: pickMembership(tx, entry.userId, cls.startsAt, cls.price),
+              membershipId: pickMembership(tx, entry.userId, cls.startsAt, cls.price, cls.kind),
             })
             .returning({ id: bookings.id })
             .get();

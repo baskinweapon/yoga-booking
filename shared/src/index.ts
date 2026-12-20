@@ -18,6 +18,43 @@ export interface TeacherDto {
   name: string;
   bio: string | null;
   photoUrl: string | null;
+  /** Одна строка под именем */
+  tagline: string | null;
+}
+
+/** Карточка учителя: био, опыт, языки, ближайшие занятия, подписка. */
+export interface TeacherProfileDto extends TeacherDto {
+  /** На каких языках ведёт (пусто — по занятиям) */
+  languages: Lang[];
+  /** Год начала преподавания */
+  teachingSince: number | null;
+  certifications: string[];
+  /** Instagram без @ */
+  instagram: string | null;
+  /** Направления, которые ведёт (по занятиям за полгода и впереди) */
+  styles: StyleDto[];
+  /** Проведено занятий (прошедшие, не отменённые) */
+  classesTaught: number;
+  followers: number;
+  isFollowing: boolean;
+  /** Ближайшие занятия и мероприятия (до 30 дней) */
+  upcoming: ClassDto[];
+}
+
+/** Профиль для редактирования в Teacher Studio (+ платёжная заметка, её видят только записавшиеся). */
+export interface TeacherProfileEditDto extends Omit<TeacherProfileDto, 'styles' | 'classesTaught' | 'followers' | 'isFollowing' | 'upcoming'> {
+  paymentNote: string | null;
+}
+
+export interface TeacherProfileInput {
+  name: string;
+  tagline?: string | null;
+  bio?: string | null;
+  languages?: Lang[];
+  teachingSince?: number | null;
+  certifications?: string[];
+  instagram?: string | null;
+  paymentNote?: string | null;
 }
 
 export type UserRole = 'student' | 'teacher' | 'admin';
@@ -42,6 +79,8 @@ export interface LocationInput {
 }
 
 export type ClassStatus = 'scheduled' | 'cancelled';
+/** class — обычное занятие; остальное — мероприятия со своей страницей */
+export type ClassKind = 'class' | 'workshop' | 'retreat' | 'special';
 export type ClassLevel = 'all' | 'beginner' | 'intermediate' | 'advanced';
 
 /** Языки: интерфейса приложения и ведения занятий (список-значение — в db/schema.ts и frontend/src/i18n) */
@@ -84,6 +123,13 @@ export interface ClassDto {
   languages: Lang[];
   /** Моя запись: pass — списано с абонемента, studio — оплата в студии; null — не записан */
   myPayment: Payment | null;
+  kind: ClassKind;
+  /** Обложка мероприятия */
+  coverUrl: string | null;
+  /** Предоплата в ₪ (null — не нужна) */
+  deposit: number | null;
+  /** Как оплатить преподавателю — только для записавшихся на платное занятие */
+  payTo: string | null;
 }
 
 export type Payment = 'pass' | 'studio' | 'free';
@@ -231,6 +277,10 @@ export interface ClassInput {
   price?: number | null;
   /** Языки ведения занятия; по умолчанию ['en'] */
   languages?: Lang[];
+  /** Вид: по умолчанию class */
+  kind?: ClassKind;
+  /** Предоплата в ₪ для мероприятия */
+  deposit?: number | null;
   /** Сразу опубликовать анонс нового занятия в топик анонсов */
   announce?: boolean;
   /** Только при создании: повторять по дням недели (0 = вс … 6 = сб) до даты включительно */

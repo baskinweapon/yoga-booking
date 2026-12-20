@@ -130,8 +130,16 @@ yoga-booking/
 | GET | `/api/admin/students?q=` | admin | поиск ученика по имени / @username |
 | GET/POST | `/api/admin/memberships` (`?all=true`) | admin | абонементы студии / внести новый (`userId, kind: pack/unlimited, totalClasses, startsOn, expiresOn, note`) |
 | DELETE | `/api/admin/memberships/:id` | admin | аннулировать |
+| GET | `/api/teachers/:id` | все | карточка учителя: био, опыт, языки, направления, сертификаты, ближайшие занятия, `isFollowing` |
+| POST/DELETE | `/api/teachers/:id/follow` | все | следить за учителем — бот пишет о его новых занятиях (серия — одним сообщением) и заменах |
+| GET | `/api/events` | все | мероприятия (`kind`: workshop / retreat / special) на 4 месяца вперёд |
+| GET/PATCH | `/api/studio/teachers/:id/profile` | сам учитель, admin | профиль; `paymentNote` (как оплатить учителю) видят только записавшиеся на платное — поле `payTo` в занятии и строка в подтверждении записи |
+| POST | `/api/studio/teachers/:id/photo` | сам учитель, admin | multipart `photo` |
+| POST/DELETE | `/api/studio/classes/:id/cover` | автор / ведущий, admin | обложка мероприятия (multipart `photo`) |
 | GET | `/api/calendar/class/:id.ics` | — (публично) | файл календаря занятия |
 | GET | `/health` | — | для мониторинга |
+
+**Мероприятия и оплата.** Мероприятие — то же занятие (`classes`) с `kind` ≠ `class`, длительностью до 7 дней, обложкой и предоплатой (`deposit`); запись, лист ожидания, напоминания и отмена работают как у занятий. Абонементы на мероприятия не списываются. Экраны абонементов спрятаны (`frontend/src/features/passes/flags.ts`), пока нет платёжной системы: ученики платят напрямую преподавателю.
 
 **Команды бота.** Личка: `/start`, `/schedule`, `/my`. Админам: `/preview_announcement` (опубликовать анонс в топик сейчас; `/preview_announcement here` — показать в текущем чате), `/whereami` (id чата и топика для `.env`). В группе бот не отвечает на обычные сообщения.
 

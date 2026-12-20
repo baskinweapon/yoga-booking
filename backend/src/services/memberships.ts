@@ -22,6 +22,7 @@ import { and, asc, desc, eq, gt, inArray, isNull, like, or, sql } from 'drizzle-
 import { config } from '../config.js';
 import { db } from '../db/client.js';
 import { bookings, classes, memberships, users, type Membership } from '../db/schema.js';
+import type { ClassKind } from '@yoga/shared';
 import { AppError, notFound, validation } from '../lib/errors.js';
 import { addDays, isLocalDate, todayLocal, utcToLocalDate } from '../lib/time.js';
 
@@ -60,8 +61,15 @@ function toDto(m: Membership, used: number, today: string): MembershipDto {
  * Абонемент для новой записи на занятие (или null — оплата в студии).
  * Вызывается внутри транзакции записи — до вставки самой записи.
  */
-export function pickMembership(tx: Db, userId: number, startsAt: Date, price: number | null = null): number | null {
+export function pickMembership(
+  tx: Db,
+  userId: number,
+  startsAt: Date,
+  price: number | null = null,
+  kind: ClassKind = 'class',
+): number | null {
   if (price === 0) return null; // бесплатное занятие — абонемент не тратим
+  if (kind !== 'class') return null; // мероприятия (воркшоп, ретрит) оплачиваются отдельно
   const day = classDay(startsAt);
   const rows = tx
     .select({ m: memberships, used: usedSql })
@@ -88,7 +96,7 @@ export function pickMembership(tx: Db, userId: number, startsAt: Date, price: nu
  */
 function applyToUnpaidBookings(tx: Db, userId: number, now: number): number {
   const unpaid = tx
-    .select({ id: bookings.id, startsAt: classes.startsAt, price: classes.price })
+    .select({ id: bookings.id, startsAt: classes.startsAt, price: classes.price, kind: classes.kind })
     .from(bookings)
     .innerJoin(classes, eq(bookings.classId, classes.id))
     .where(
@@ -104,7 +112,7 @@ function applyToUnpaidBookings(tx: Db, userId: number, now: number): number {
     .all();
   let applied = 0;
   for (const b of unpaid) {
-    const membershipId = pickMembership(tx, userId, b.startsAt, b.price);
+    const membershipId = pickMembership(tx, userId, b.startsAt, b.price, b.kind);
     if (!membershipId) continue;
     tx.update(bookings).set({ membershipId }).where(eq(bookings.id, b.id)).run();
     applied++;
@@ -274,7 +282,14 @@ export function paymentsFor(
  * Учитель поменял цену занятия: бесплатное — снимаем списания с абонементов (занятия вернутся);
  * снова платное — пробуем оплатить абонементом записи «в студии». Только для будущего занятия.
  */
-export function syncClassPayments(tx: Db, classId: number, price: number | null, startsAt: Date, now = Date.now()): void {
+export function syncClassPayments(
+  tx: Db,
+  classId: number,
+  price: number | null,
+  startsAt: Date,
+  kind: ClassKind = 'class',
+  now = Date.now(),
+): void {
   if (startsAt.getTime() <= now) return;
   const active = tx
     .select({ id: bookings.id, userId: bookings.userId, membershipId: bookings.membershipId })
@@ -282,7 +297,7 @@ export function syncClassPayments(tx: Db, classId: number, price: number | null,
     .where(and(eq(bookings.classId, classId), eq(bookings.status, 'active')))
     .all();
   for (const b of active) {
-    const membershipId = price === 0 ? null : (b.membershipId ?? pickMembership(tx, b.userId, startsAt, price));
+    const membershipId = price === 0 || kind !== 'class' ? null : (b.membershipId ?? pickMembership(tx, b.userId, startsAt, price, kind));
     if (membershipId !== b.membershipId) tx.update(bookings).set({ membershipId }).where(eq(bookings.id, b.id)).run();
   }
 }

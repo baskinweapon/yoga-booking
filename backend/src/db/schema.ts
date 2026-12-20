@@ -13,6 +13,8 @@ export const USER_ROLES = ['student', 'teacher', 'admin'] as const;
 /** Как LANGS в @yoga/shared (drizzle-kit читает схему без workspace-пакетов) */
 export const LANGS = ['en', 'he', 'ru'] as const;
 export type Lang = (typeof LANGS)[number];
+/** Вид занятия: обычное или мероприятие (воркшоп, ретрит, особая практика) */
+export const CLASS_KINDS = ['class', 'workshop', 'retreat', 'special'] as const;
 
 /** Все даты храним как UTC epoch-ms (integer). Отображение — в STUDIO_TZ. */
 const createdAt = () =>
@@ -96,8 +98,21 @@ export const styles = sqliteTable('styles', {
 export const teachers = sqliteTable('teachers', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull(),
+  /** Полное био (несколько абзацев) */
   bio: text('bio'),
   photoUrl: text('photo_url'),
+  /** Одна строка под именем: «Hatha & Yin · 8 years of teaching» */
+  tagline: text('tagline'),
+  /** На каких языках ведёт (JSON-массив) */
+  languages: text('languages', { mode: 'json' }).$type<Lang[]>().notNull().default(sql`'[]'`),
+  /** Год начала преподавания (опыт считаем от него) */
+  teachingSince: integer('teaching_since'),
+  /** Сертификаты: JSON-массив строк («RYT-500, Yoga Alliance») */
+  certifications: text('certifications', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
+  /** Instagram без @ */
+  instagram: text('instagram'),
+  /** Как платить напрямую преподавателю (Bit / PayBox / наличные) — видят только записавшиеся */
+  paymentNote: text('payment_note'),
   /** Необязательная связь с аккаунтом Telegram преподавателя. */
   telegramId: integer('telegram_id').references(() => users.id, { onDelete: 'set null' }),
   isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
@@ -140,6 +155,12 @@ export const classes = sqliteTable(
     seriesId: text('series_id'),
     /** Языки ведения занятия, JSON-массив кодов ('en' | 'he' | 'ru') */
     languages: text('languages', { mode: 'json' }).$type<Lang[]>().notNull().default(sql`'["en"]'`),
+    /** class — обычное занятие; workshop / retreat / special — мероприятие со своей страницей */
+    kind: text('kind', { enum: CLASS_KINDS }).notNull().default('class'),
+    /** Обложка мероприятия (файл в uploads) */
+    coverUrl: text('cover_url'),
+    /** Предоплата в ₪, чтобы закрепить место (null — не нужна) */
+    deposit: integer('deposit'),
     createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -150,6 +171,7 @@ export const classes = sqliteTable(
     index('classes_teacher_starts_idx').on(t.teacherId, t.startsAt),
     index('classes_created_by_idx').on(t.createdBy),
     index('classes_series_starts_idx').on(t.seriesId, t.startsAt),
+    index('classes_kind_starts_idx').on(t.kind, t.startsAt),
     check('classes_capacity_positive', sql`${t.capacity} > 0`),
     check('classes_duration_positive', sql`${t.durationMin} > 0`),
   ],
@@ -366,3 +388,20 @@ export const meditations = sqliteTable(
   (t) => [index('meditations_user_day_idx').on(t.userId, t.day)],
 );
 export type Meditation = typeof meditations.$inferSelect;
+
+/* ------------------------------------------------------------------ */
+/* teacher_follows — «следить за учителем»: бот пишет о новых занятиях  */
+/* ------------------------------------------------------------------ */
+export const teacherFollows = sqliteTable(
+  'teacher_follows',
+  {
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    teacherId: integer('teacher_id')
+      .notNull()
+      .references(() => teachers.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('teacher_follows_user_teacher').on(t.userId, t.teacherId), index('teacher_follows_teacher_idx').on(t.teacherId)],
+);

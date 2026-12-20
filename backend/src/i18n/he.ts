@@ -34,7 +34,12 @@ export const he: Messages = {
   },
 
   block: {
-    duration: (min) => `${min} דק׳`,
+    duration: (min) =>
+      min >= 1440 && min % 1440 === 0
+        ? `${min / 1440} ימים`
+        : min >= 120
+          ? `${Math.floor(min / 60)} שע׳${min % 60 ? ` ${min % 60} דק׳` : ''}`
+          : `${min} דק׳`,
     withTeacher: (teacher) => `עם ${teacher}`,
     price: (ils) => (ils === 0 ? '🎁 <b>שיעור חינם</b>' : `💳 ₪${ils}`),
   },
@@ -70,6 +75,15 @@ export const he: Messages = {
     spotOpen: (block) =>
       `✨ <b>בדיוק התפנה מקום</b>\n\n${block}\n\n` +
       `השיעור מתחיל בקרוב, אז המקום יישמר למי שיירשם ראשון. רוצים אותו? לחצו למטה 🌿`,
+    followNewClass: (teacher, block, n) =>
+      (n > 1 ? `🌿 <b>${teacher} הוסיפו ${n} שיעורים חדשים</b>\n\nהראשון מביניהם:\n\n${block}` : `🌿 <b>שיעור חדש עם ${teacher}</b>\n\n${block}`) +
+      `\n\nאתם עוקבים אחרי ${teacher}, אז אנחנו מעדכנים אתכם ראשונים. כדאי להירשם כל עוד יש מקום.`,
+    followSubstitute: (teacher, block) =>
+      `🔁 <b>${teacher} מעבירים את השיעור הזה</b>\n\n${block}\n\nאתם עוקבים אחרי ${teacher}, אז חשבנו שתרצו לדעת.`,
+    payTo: (note, deposit) =>
+      `\n\n💳 <b>התשלום ישירות למורה</b>` +
+      (deposit ? ` (מקדמה של ₪${deposit} שומרת את המקום)` : ``) +
+      `:\n${note}`,
     teacherWelcome: (studio) =>
       `🪷 <b>ברוכים הבאים לצוות המורים של ${studio}!</b>\n\n` +
       `ה־<b>Teacher Studio</b> שלכם פתוח עכשיו באפליקציה: הוסיפו שיעורים בחופים, בפארקים ובסטודיו האהובים עליכם, ` +

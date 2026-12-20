@@ -53,7 +53,7 @@ export const passMsgs = defineMessages({
     badgePass: 'pass · {left}',
     badgePassUnlimited: 'unlimited pass',
     badgeLeft: { one: '{n} left', other: '{n} left' },
-    badgeStudio: 'pay at studio',
+    badgeStudio: 'pays teacher',
   },
   ru: {
     myPasses: 'Мои абонементы',
@@ -107,7 +107,7 @@ export const passMsgs = defineMessages({
     badgePass: 'абонемент · {left}',
     badgePassUnlimited: 'безлимит',
     badgeLeft: { one: 'ост. {n}', few: 'ост. {n}', many: 'ост. {n}', other: 'ост. {n}' },
-    badgeStudio: 'оплата в студии',
+    badgeStudio: 'оплата преподавателю',
   },
   he: {
     myPasses: 'הכרטיסיות שלי',
@@ -160,6 +160,6 @@ export const passMsgs = defineMessages({
     badgePass: 'כרטיסייה · {left}',
     badgePassUnlimited: 'ללא הגבלה',
     badgeLeft: { one: 'נשאר {n}', two: 'נשארו {n}', other: 'נשארו {n}' },
-    badgeStudio: 'תשלום בסטודיו',
+    badgeStudio: 'תשלום למורה',
   },
 });

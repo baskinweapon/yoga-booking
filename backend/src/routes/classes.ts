@@ -1,11 +1,12 @@
-import type { ClassDto } from '@yoga/shared';
+import type { ClassDto, TeacherProfileDto } from '@yoga/shared';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { notifyBookingCancelled, notifyBookingConfirmed } from '../bot/notify.js';
 import { config } from '../config.js';
 import { isLocalDate, todayLocal } from '../lib/time.js';
 import { bookClass, cancelBooking } from '../services/bookings.js';
-import { getClassDto, listClasses, listStyles, listTeachers } from '../services/classes.js';
+import { getClassDto, listClasses, listEvents, listStyles, listTeachers } from '../services/classes.js';
+import { followTeacher, getTeacherProfile, unfollowTeacher } from '../services/teachers.js';
 import { joinWaitlist, leaveWaitlist } from '../services/waitlist.js';
 import { background, fillWaitlistAndNotify, IdParams } from './common.js';
 
@@ -20,6 +21,28 @@ const ClassesQuery = z.object({
 export const classRoutes: FastifyPluginAsync = async (app) => {
   app.get('/styles', async () => listStyles());
   app.get('/teachers', async () => listTeachers());
+
+  /** Карточка учителя: био, опыт, языки, направления, ближайшие занятия, подписка. */
+  app.get('/teachers/:id', async (req): Promise<TeacherProfileDto> => {
+    const { id } = IdParams.parse(req.params);
+    return getTeacherProfile(id, req.user.id);
+  });
+
+  /** «Следить за учителем» — бот пишет о новых занятиях и заменах. */
+  app.post('/teachers/:id/follow', async (req): Promise<TeacherProfileDto> => {
+    const { id } = IdParams.parse(req.params);
+    followTeacher(req.user.id, id);
+    return getTeacherProfile(id, req.user.id);
+  });
+
+  app.delete('/teachers/:id/follow', async (req): Promise<TeacherProfileDto> => {
+    const { id } = IdParams.parse(req.params);
+    unfollowTeacher(req.user.id, id);
+    return getTeacherProfile(id, req.user.id);
+  });
+
+  /** Мероприятия: воркшопы, ретриты, особые практики (на 4 месяца вперёд). */
+  app.get('/events', async (req): Promise<ClassDto[]> => listEvents(req.user.id));
 
   /** Занятия с bookedCount / freeSpots / capacity / isBookedByMe. */
   app.get('/classes', async (req): Promise<ClassDto[]> => {

@@ -3,6 +3,10 @@ import { eq, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { classes, locations, styles, teachers, type Location, type Style, type Teacher, type YogaClass } from '../db/schema.js';
 import { toLocationDto } from './locations.js';
+import { config } from '../config.js';
+
+/** Имя файла в uploads → публичный URL */
+export const uploadUrl = (file: string | null) => (file ? `${config.publicUrl}/uploads/${encodeURIComponent(file)}` : null);
 
 export interface ClassRow {
   c: YogaClass;
@@ -33,6 +37,7 @@ export const toTeacherDto = (t: Teacher): TeacherDto => ({
   name: t.name,
   bio: t.bio,
   photoUrl: t.photoUrl,
+  tagline: t.tagline,
 });
 
 export const toClassDto = (r: ClassRow): ClassDto => ({
@@ -60,6 +65,11 @@ export const toClassDto = (r: ClassRow): ClassDto => ({
   languages: r.c.languages,
   price: r.c.price,
   myPayment: r.mine ? (r.c.price === 0 ? 'free' : r.paid ? 'pass' : 'studio') : null,
+  kind: r.c.kind,
+  coverUrl: uploadUrl(r.c.coverUrl),
+  deposit: r.c.deposit,
+  // Платёжные реквизиты учителя — только тому, кто записан на платное
+  payTo: r.mine === 1 && r.c.price !== 0 && !r.paid ? r.t.paymentNote : null,
 });
 
 /** Кол-во активных записей на занятие (коррелированный подзапрос). */

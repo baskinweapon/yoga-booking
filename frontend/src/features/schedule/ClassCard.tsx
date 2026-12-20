@@ -4,8 +4,8 @@ import { Avatar, LevelBadge } from '../../components/Avatar';
 import { BookButton } from '../../components/BookButton';
 import { SeatsBar } from '../../components/SeatsBar';
 import { LangTags, langNames } from '../../components/LangTags';
-import { ChevronIcon, ClockIcon, MatIcon, PinIcon } from '../../components/ui/Icons';
-import { endTimeOf, relativeDay, seatsLeftLabel, timeOf } from '../../lib/dates';
+import { ChevronIcon, ClockIcon, MatIcon, PinIcon, SparkleIcon } from '../../components/ui/Icons';
+import { durationShort, endTimeOf, eventWhen, relativeDay, seatsLeftLabel, timeOf } from '../../lib/dates';
 import { ease, itemVariants, layoutSpring } from '../../lib/motion';
 import { haptic, mapsHref, openExternal } from '../../lib/telegram';
 import { common } from '../../i18n/common';
@@ -14,6 +14,7 @@ import { scheduleMsgs } from './messages';
 import { passMsgs } from '../passes/messages';
 import { FreeBadge, PriceLabel } from '../pricing/PriceTag';
 import { addToGoogle, downloadIcs } from '../../lib/calendar';
+import { useNav } from '../../app/nav';
 
 interface Props {
   cls: ClassDto;
@@ -27,6 +28,8 @@ interface Props {
   pending: boolean;
   /** Показывать день («Today», «Tue 16 Dec») — для My Practice */
   showDay?: boolean;
+  /** Внутри карточки учителя — без перехода на неё же */
+  hideTeacherLink?: boolean;
 }
 
 /**
@@ -44,7 +47,9 @@ export function ClassCard({
   onLeaveWaitlist,
   pending,
   showDay,
+  hideTeacherLink,
 }: Props) {
+  const { open } = useNav();
   const t = useT(scheduleMsgs);
   const tc = useT(common);
   const color = cls.style.color ?? 'var(--app-sage)';
@@ -71,7 +76,9 @@ export function ClassCard({
         aria-expanded={expanded}
         onClick={() => {
           haptic.tap();
-          onToggle();
+          // у мероприятия своя страница
+          if (cls.kind !== 'class') open({ kind: 'event', cls });
+          else onToggle();
         }}
         className="flex w-full gap-3 p-4 pb-3 text-start min-[380px]:gap-4"
       >
@@ -82,7 +89,9 @@ export function ClassCard({
           <span className={`font-display text-[23px] leading-none font-medium tabular-nums ${cancelled ? 'line-through opacity-60' : ''}`}>
             {timeOf(cls.startsAt, tz)}
           </span>
-          <span className="mt-1.5 text-[11.5px] text-muted tabular-nums">{tc('minutes', { n: cls.durationMin })}</span>
+          <span className="mt-1.5 text-[11.5px] text-muted tabular-nums">
+            {cls.durationMin < 120 ? tc('minutes', { n: cls.durationMin }) : durationShort(cls.durationMin)}
+          </span>
           {cls.price ? <PriceLabel price={cls.price} /> : null}
         </div>
 
@@ -100,6 +109,7 @@ export function ClassCard({
                 {tc('withTeacher', { name: cls.teacher.name })}
                 {cls.title ? ` · ${cls.style.name}` : ''}
               </p>
+              {cls.kind !== 'class' && <KindBadge kind={cls.kind} />}
               {cls.price === 0 && !cancelled && <FreeBadge />}
             </div>
             <motion.span
@@ -134,7 +144,7 @@ export function ClassCard({
                 <Pill>
                   <ClockIcon width={14} height={14} />
                   <span dir="ltr" className="tabular-nums">
-                    {timeOf(cls.startsAt, tz)}–{endTimeOf(cls.startsAt, cls.durationMin, tz)}
+                    {cls.durationMin >= 1440 ? eventWhen(cls.startsAt, cls.durationMin, tz) : `${timeOf(cls.startsAt, tz)}–${endTimeOf(cls.startsAt, cls.durationMin, tz)}`}
                   </span>
                 </Pill>
                 {cls.location && !cls.place && (
@@ -157,14 +167,15 @@ export function ClassCard({
 
               {cls.isBookedByMe && !cancelled && !started && <MyBookingExtras cls={cls} />}
 
-              <div className="flex items-center gap-3 rounded-2xl bg-bg/70 p-3 ring-1 ring-line/60">
-                <Avatar name={cls.teacher.name} src={cls.teacher.photoUrl} size={44} />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-bold tracking-widest text-muted uppercase">{t('yourTeacher')}</p>
-                  <p className="truncate font-semibold">{cls.teacher.name}</p>
-                  {cls.teacher.bio && <p className="truncate text-xs text-muted">{cls.teacher.bio}</p>}
-                </div>
-              </div>
+              {!hideTeacherLink && (
+                <TeacherRow
+                  cls={cls}
+                  onOpen={() => {
+                    haptic.tap();
+                    open({ kind: 'teacher', teacherId: cls.teacher.id });
+                  }}
+                />
+              )}
             </div>
           </motion.div>
         )}
@@ -216,6 +227,60 @@ export function ClassCard({
   );
 }
 
+/** Преподаватель занятия — тап открывает его карточку. */
+export function TeacherRow({ cls, onOpen }: { cls: ClassDto; onOpen: () => void }) {
+  const t = useT(scheduleMsgs);
+  const line = cls.teacher.tagline ?? cls.teacher.bio;
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onOpen();
+      }}
+      className="flex w-full items-center gap-3 rounded-2xl bg-bg/70 p-3 text-start ring-1 ring-line/60 transition-colors active:bg-bg"
+    >
+      <Avatar name={cls.teacher.name} src={cls.teacher.photoUrl} size={44} />
+      <div className="min-w-0 flex-1">
+        <p className="text-[11px] font-bold tracking-widest text-muted uppercase">{t('yourTeacher')}</p>
+        <p className="truncate font-semibold">{cls.teacher.name}</p>
+        {line && <p className="truncate text-xs text-muted">{line}</p>}
+      </div>
+      <ChevronIcon width={16} height={16} className="shrink-0 -rotate-90 text-muted rtl:rotate-90" />
+    </button>
+  );
+}
+
+/** «Воркшоп» / «Ретрит» / «Особая практика» */
+export function KindBadge({ kind }: { kind: Exclude<ClassDto['kind'], 'class'> }) {
+  const t = useT(scheduleMsgs);
+  return (
+    <span className="mt-1 me-1.5 inline-flex items-center gap-1 rounded-full bg-gold/15 px-2 py-0.5 text-[10.5px] font-bold tracking-wider text-gold uppercase">
+      <SparkleIcon width={11} height={11} />
+      {t(`kind_${kind}`)}
+    </span>
+  );
+}
+
+/** Оплата напрямую преподавателю: реквизиты (только записавшимся) или подсказка. */
+export function PayToTeacher({ cls, booked }: { cls: ClassDto; booked: boolean }) {
+  const t = useT(scheduleMsgs);
+  if (cls.price === 0 || cls.myPayment === 'pass') return null;
+  if (!booked) {
+    if (cls.price === null && !cls.deposit) return null;
+    return <p className="text-[12.5px] leading-snug text-muted">{t('payAfterBooking')}</p>;
+  }
+  return (
+    <div className="rounded-2xl bg-gold/10 p-3 ring-1 ring-gold/25">
+      <p className="text-[11px] font-bold tracking-widest text-gold uppercase">
+        {cls.payTo ? t('payTeacherTo', { name: cls.teacher.name.split(/\s+/)[0] ?? cls.teacher.name }) : t('payTeacher')}
+      </p>
+      {cls.deposit ? <p className="mt-1 text-[13px] font-semibold">{t('depositHolds', { n: cls.deposit })}</p> : null}
+      {cls.payTo && <p className="mt-1 text-[14px] leading-snug whitespace-pre-line select-text">{cls.payTo}</p>}
+    </div>
+  );
+}
+
 function Pill({ children }: { children: React.ReactNode }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full bg-bg px-3 py-1.5 text-xs font-semibold text-ink/75 ring-1 ring-line/70">
@@ -225,7 +290,7 @@ function Pill({ children }: { children: React.ReactNode }) {
 }
 
 /** Где проходит занятие + кнопка Google Maps (WebApp.openLink — открывается в браузере/приложении карт). */
-function PlaceCard({ place }: { place: LocationDto }) {
+export function PlaceCard({ place }: { place: LocationDto }) {
   const t = useT(scheduleMsgs);
   return (
     <div className="space-y-2.5 rounded-2xl bg-bg/70 p-3 ring-1 ring-line/60">
@@ -266,18 +331,15 @@ function GlobeIcon() {
 }
 
 /** Для своей записи: чем оплачено и «Добавить в календарь». */
-function MyBookingExtras({ cls }: { cls: ClassDto }) {
+export function MyBookingExtras({ cls }: { cls: ClassDto }) {
   const t = useT(passMsgs);
   const btn = 'flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-bg px-3 py-2.5 text-[12.5px] font-bold text-ink/80 ring-1 ring-line';
   return (
     <div className="space-y-2.5">
-      {cls.myPayment && cls.myPayment !== 'free' && (
-        <p
-          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-semibold ${cls.myPayment === 'pass' ? 'bg-sage-soft text-sage' : 'bg-clay-soft text-clay'}`}
-        >
-          {cls.myPayment === 'pass' ? '✓ ' + t('paidWithPass') : t('payAtStudio')}
-        </p>
+      {cls.myPayment === 'pass' && (
+        <p className="inline-flex items-center gap-1.5 rounded-full bg-sage-soft px-3 py-1 text-[12px] font-semibold text-sage">✓ {t('paidWithPass')}</p>
       )}
+      {cls.myPayment === 'studio' && <PayToTeacher cls={cls} booked />}
       <div>
         <p className="mb-1.5 text-[11px] font-bold tracking-widest text-muted uppercase">{t('addToCalendar')}</p>
         <div className="flex gap-2">

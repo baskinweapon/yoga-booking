@@ -3,6 +3,7 @@ import { animate, AnimatePresence, LayoutGroup, motion, useMotionValue, useTrans
 import { useEffect, useState } from 'react';
 import { useMyBookings, useMyPasses, useMyWaitlist } from '../../api/hooks';
 import { PassCard } from '../passes/PassCard';
+import { PASSES_ENABLED } from '../passes/flags';
 import { passMsgs } from '../passes/messages';
 import { useNav } from '../../app/nav';
 import { CardSkeleton, EmptyState } from '../../components/EmptyState';
@@ -43,7 +44,7 @@ export function MyPracticeScreen({ me }: { me: MeDto }) {
         <p className="-mt-2 text-sm text-muted">{t(milestone(me.stats.attended))}</p>
       )}
 
-      {passes.length > 0 && (
+      {PASSES_ENABLED && passes.length > 0 && (
         <section>
           <h2 className="mb-3 font-display text-[22px] font-medium">{tp('myPasses')}</h2>
           <div className="space-y-2.5">

@@ -176,9 +176,9 @@ test('free classes never use a pass; making a class free gives the class back', 
   const paid = makeClass(30);
   bookingsSvc.bookClass(s.id, paid.id, NOW);
   assert.equal(left(m.id).left, 4);
-  db.transaction((tx) => pass.syncClassPayments(tx, paid.id, 0, paid.startsAt, NOW));
+  db.transaction((tx) => pass.syncClassPayments(tx, paid.id, 0, paid.startsAt, 'class', NOW));
   assert.equal(left(m.id).left, 5);
   // и обратно платное — снова списывается
-  db.transaction((tx) => pass.syncClassPayments(tx, paid.id, 60, paid.startsAt, NOW));
+  db.transaction((tx) => pass.syncClassPayments(tx, paid.id, 60, paid.startsAt, 'class', NOW));
   assert.equal(left(m.id).left, 4);
 });

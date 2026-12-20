@@ -17,6 +17,10 @@ import { studioMsgs } from './messages';
 import { TeamPanel } from './TeamPanel';
 import { PassesPanel } from '../passes/PassesPanel';
 import { passMsgs } from '../passes/messages';
+import { PASSES_ENABLED } from '../passes/flags';
+import { Avatar } from '../../components/Avatar';
+import { ChevronIcon } from '../../components/ui/Icons';
+import { useTeacherEdit } from '../../api/hooks';
 
 type View = StudioScope | 'team' | 'passes';
 
@@ -35,7 +39,7 @@ export function StudioScreen({ me }: { me: MeDto }) {
   const views: { value: View; label: string }[] = [
     { value: 'mine', label: t('viewMine') },
     { value: 'all', label: t('viewAll') },
-    { value: 'passes', label: tp('viewPasses') },
+    ...(PASSES_ENABLED ? [{ value: 'passes' as View, label: tp('viewPasses') }] : []),
     { value: 'team', label: t('viewTeam') },
   ];
 
@@ -51,6 +55,8 @@ export function StudioScreen({ me }: { me: MeDto }) {
           onClick={() => open({ kind: 'asana-form' })}
         />
       </div>
+
+      {me.teacherId !== null && <MyProfileRow teacherId={me.teacherId} />}
 
       {me.isAdmin && <Segmented group="studio-view" options={views} value={view} onChange={setView} />}
 
@@ -72,6 +78,33 @@ export function StudioScreen({ me }: { me: MeDto }) {
         </motion.div>
       </AnimatePresence>
     </div>
+  );
+}
+
+/** Вход в свой профиль преподавателя: фото, био, языки и как ученикам оплатить. */
+function MyProfileRow({ teacherId }: { teacherId: number }) {
+  const { open } = useNav();
+  const t = useT(studioMsgs);
+  const q = useTeacherEdit(teacherId);
+  const p = q.data;
+  return (
+    <motion.button
+      type="button"
+      whileTap={{ scale: 0.98 }}
+      onClick={() => {
+        haptic.tap();
+        open({ kind: 'teacher-edit', teacherId });
+      }}
+      className="flex w-full items-center gap-3 rounded-[22px] bg-card p-3.5 text-start shadow-soft ring-1 ring-line/60"
+    >
+      <Avatar name={p?.name ?? '·'} src={p?.photoUrl} size={48} />
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold">{t('myProfile')}</span>
+        <span className="block truncate text-xs text-muted">{p?.tagline ?? t('myProfileHint')}</span>
+      </span>
+      {p && !p.paymentNote && <span className="size-2.5 shrink-0 rounded-full bg-gold" aria-hidden />}
+      <ChevronIcon width={16} height={16} className="shrink-0 -rotate-90 text-muted rtl:rotate-90" />
+    </motion.button>
   );
 }
 

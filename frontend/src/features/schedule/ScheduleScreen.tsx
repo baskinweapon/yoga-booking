@@ -15,6 +15,8 @@ import { ClassCard } from './ClassCard';
 import { WeekStrip } from './WeekStrip';
 import { YogiPreviewCard } from '../yogi/YogiPreviewCard';
 import { useNav } from '../../app/nav';
+import { EventsStrip } from '../events/EventsStrip';
+import { TeachersStrip } from '../teachers/TeachersStrip';
 
 export function ScheduleScreen({ me }: { me: MeDto }) {
   const tz = me.config.studioTz;
@@ -101,6 +103,8 @@ export function ScheduleScreen({ me }: { me: MeDto }) {
   return (
     <div className="space-y-5">
       <YogiPreviewCard me={me} />
+
+      <EventsStrip me={me} />
 
       <WeekStrip days={days} selected={day} onSelect={selectDay} busy={busy} booked={booked} today={today} />
 
@@ -199,6 +203,8 @@ export function ScheduleScreen({ me }: { me: MeDto }) {
           </AnimatePresence>
         )}
       </section>
+
+      <TeachersStrip />
     </div>
   );
 }

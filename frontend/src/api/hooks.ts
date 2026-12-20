@@ -21,6 +21,9 @@ import type {
   SaveClassResult,
   StyleDto,
   TeacherDto,
+  TeacherProfileDto,
+  TeacherProfileEditDto,
+  TeacherProfileInput,
   TeamMemberDto,
   WaitlistEntryDto,
   YogiLook,
@@ -35,6 +38,10 @@ export const qk = {
   styles: ['styles'] as const,
   teachers: ['teachers'] as const,
   classes: (from: string) => ['classes', from] as const,
+  /** Под ключом classes — записи/отмены обновляют и его (patchClass) */
+  events: ['classes', 'events'] as const,
+  teacher: (id: number) => ['teacher', id] as const,
+  teacherEdit: (id: number) => ['teacher-edit', id] as const,
   cls: (id: number) => ['class', id] as const,
   my: ['my-bookings'] as const,
   attendees: (id: number) => ['attendees', id] as const,
@@ -98,6 +105,32 @@ export const useStyles = () =>
 export const useTeachers = () =>
   useQuery({ queryKey: qk.teachers, queryFn: () => api<TeacherDto[]>('GET', '/teachers'), staleTime: 10 * 60_000 });
 
+/** Карточка учителя: био, опыт, ближайшие занятия, подписка. */
+export const useTeacherProfile = (id: number) =>
+  useQuery({ queryKey: qk.teacher(id), queryFn: () => api<TeacherProfileDto>('GET', `/teachers/${id}`), refetchInterval: 30_000 });
+
+/** «Следить за учителем» — оптимистично. */
+export function useFollowTeacher(id: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (follow: boolean) => api<TeacherProfileDto>(follow ? 'POST' : 'DELETE', `/teachers/${id}/follow`),
+    onMutate: async (follow) => {
+      await qc.cancelQueries({ queryKey: qk.teacher(id) });
+      const prev = qc.getQueryData<TeacherProfileDto>(qk.teacher(id));
+      if (prev && prev.isFollowing !== follow) {
+        qc.setQueryData<TeacherProfileDto>(qk.teacher(id), { ...prev, isFollowing: follow, followers: prev.followers + (follow ? 1 : -1) });
+      }
+      return prev;
+    },
+    onError: (_e, _f, prev) => prev && qc.setQueryData(qk.teacher(id), prev),
+    onSuccess: (dto) => qc.setQueryData(qk.teacher(id), dto),
+  });
+}
+
+/** Мероприятия: воркшопы, ретриты, особые практики. */
+export const useEvents = () =>
+  useQuery({ queryKey: qk.events, queryFn: () => api<ClassDto[]>('GET', '/events'), refetchInterval: 60_000, placeholderData: (prev) => prev });
+
 /** Расписание на 14 дней одним запросом; фильтры применяются на клиенте — переключение мгновенное. */
 export const useClasses = (from: string | undefined) =>
   useQuery({
@@ -139,6 +172,9 @@ function patchClass(qc: QueryClient, id: number, patch: (c: ClassDto) => ClassDt
   qc.setQueriesData<ClassDto[]>({ queryKey: ['classes'] }, (list) => list?.map((c) => (c.id === id ? patch(c) : c)));
   qc.setQueryData<ClassDto>(qk.cls(id), (c) => (c ? patch(c) : c));
   qc.setQueryData<MyBookingDto[]>(qk.my, (list) => list?.map((b) => (b.class.id === id ? { ...b, class: patch(b.class) } : b)));
+  qc.setQueriesData<TeacherProfileDto>({ queryKey: ['teacher'] }, (p) =>
+    p?.upcoming ? { ...p, upcoming: p.upcoming.map((c) => (c.id === id ? patch(c) : c)) } : p,
+  );
 }
 
 function snapshot(qc: QueryClient) {
@@ -146,6 +182,7 @@ function snapshot(qc: QueryClient) {
     classes: qc.getQueriesData<ClassDto[]>({ queryKey: ['classes'] }),
     cls: qc.getQueriesData<ClassDto>({ queryKey: ['class'] }),
     my: qc.getQueryData<MyBookingDto[]>(qk.my),
+    teacher: qc.getQueriesData<TeacherProfileDto>({ queryKey: ['teacher'] }),
   };
 }
 
@@ -153,6 +190,7 @@ function restore(qc: QueryClient, snap: ReturnType<typeof snapshot>) {
   snap.classes.forEach(([key, data]) => qc.setQueryData(key, data));
   snap.cls.forEach(([key, data]) => qc.setQueryData(key, data));
   qc.setQueryData(qk.my, snap.my);
+  snap.teacher.forEach(([key, data]) => qc.setQueryData(key, data));
 }
 
 /* ---------------- booking mutations (оптимистичные) ---------------- */
@@ -172,6 +210,7 @@ export function useBook() {
     onSuccess: (dto) => patchClass(qc, dto.id, () => dto),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: ['classes'] });
+      void qc.invalidateQueries({ queryKey: ['teacher'] });
       void qc.invalidateQueries({ queryKey: qk.my });
       void qc.invalidateQueries({ queryKey: qk.me });
     },
@@ -196,6 +235,7 @@ export function useCancelBooking() {
     },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: ['classes'] });
+      void qc.invalidateQueries({ queryKey: ['teacher'] });
       void qc.invalidateQueries({ queryKey: qk.my });
     },
   });
@@ -210,6 +250,7 @@ function useWaitlistMutation(method: 'POST' | 'DELETE') {
     onSuccess: (dto) => patchClass(qc, dto.id, () => dto),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: ['classes'] });
+      void qc.invalidateQueries({ queryKey: ['teacher'] });
       void qc.invalidateQueries({ queryKey: qk.myWaitlist });
     },
   });
@@ -307,6 +348,59 @@ export function useDeleteClass() {
       void qc.invalidateQueries({ queryKey: ['classes'] });
       void qc.invalidateQueries({ queryKey: qk.my });
       void qc.invalidateQueries({ queryKey: qk.team });
+    },
+  });
+}
+
+/* ---------------- профиль преподавателя (Teacher Studio) ---------------- */
+
+export const useTeacherEdit = (id: number | null) =>
+  useQuery({
+    queryKey: qk.teacherEdit(id ?? 0),
+    queryFn: () => api<TeacherProfileEditDto>('GET', `/studio/teachers/${id}/profile`),
+    enabled: id !== null,
+  });
+
+function onTeacherSaved(qc: QueryClient, dto: TeacherProfileEditDto) {
+  qc.setQueryData(qk.teacherEdit(dto.id), dto);
+  void qc.invalidateQueries({ queryKey: qk.teacher(dto.id) });
+  void qc.invalidateQueries({ queryKey: qk.teachers });
+  void qc.invalidateQueries({ queryKey: ['classes'] });
+}
+
+export function useSaveTeacherProfile(id: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: TeacherProfileInput) => api<TeacherProfileEditDto>('PATCH', `/studio/teachers/${id}/profile`, input),
+    onSuccess: (dto) => onTeacherSaved(qc, dto),
+  });
+}
+
+export function useUploadTeacherPhoto(id: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (photo: Blob) => {
+      const fd = new FormData();
+      fd.set('photo', photo, 'teacher.jpg');
+      return api<TeacherProfileEditDto>('POST', `/studio/teachers/${id}/photo`, fd);
+    },
+    onSuccess: (dto) => onTeacherSaved(qc, dto),
+  });
+}
+
+/** Обложка мероприятия: файл — загрузить, null — убрать. */
+export function useEventCover() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, photo }: { id: number; photo: Blob | null }) => {
+      if (!photo) return api<ClassDto>('DELETE', `/studio/classes/${id}/cover`);
+      const fd = new FormData();
+      fd.set('photo', photo, 'cover.jpg');
+      return api<ClassDto>('POST', `/studio/classes/${id}/cover`, fd);
+    },
+    onSuccess: (dto) => {
+      qc.setQueryData(qk.cls(dto.id), dto);
+      void qc.invalidateQueries({ queryKey: ['classes'] });
     },
   });
 }

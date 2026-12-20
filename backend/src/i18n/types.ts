@@ -54,6 +54,12 @@ export interface Messages {
     classRescheduled: (block: string) => string;
     waitlistBooked: (block: string) => string;
     spotOpen: (block: string) => string;
+    /** Учитель, на которого подписан, поставил занятие / серию (seriesCount > 1) */
+    followNewClass: (teacherHtml: string, block: string, seriesCount: number) => string;
+    /** Учитель, на которого подписан, заменяет на занятии */
+    followSubstitute: (teacherHtml: string, block: string) => string;
+    /** Строка к подтверждению записи: как оплатить напрямую преподавателю */
+    payTo: (noteHtml: string, deposit: number | null) => string;
     teacherWelcome: (studioHtml: string) => string;
     /** Новый уровень йога; unlocked — что открылось (уже на языке получателя) */
     yogiLevelUp: (level: number, unlocked: string[], practices: number) => string;

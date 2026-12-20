@@ -79,6 +79,9 @@ export interface ClassInfo {
   languages?: Lang[] | null;
   /** Цена в ₪: 0 — бесплатно, null — не указана */
   price?: number | null;
+  /** Как оплатить напрямую преподавателю */
+  paymentNote?: string | null;
+  deposit?: number | null;
 }
 
 export function loadClassInfo(classId: number): ClassInfo | undefined {
@@ -102,6 +105,8 @@ export function loadClassInfo(classId: number): ClassInfo | undefined {
     notes: row.l?.notes ?? null,
     languages: row.c.languages,
     price: row.c.price,
+    paymentNote: row.t.paymentNote,
+    deposit: row.c.deposit,
   };
 }
 
@@ -146,8 +151,12 @@ export async function notifyBookingConfirmed(bookingId: number): Promise<void> {
   const info = loadClassInfo(booking.classId);
   if (!info) return;
 
+  // Оплата напрямую преподавателю — реквизиты сразу в подтверждении (если не по абонементу и не бесплатно)
+  const payNote = info.price !== 0 && !booking.membershipId && info.paymentNote ? escapeHtml(info.paymentNote) : null;
   const result = await sendToUser(booking.userId, (m, lang) => ({
-    html: m.dm.bookingConfirmed(classBlock(info, lang), config.REMINDER_MINUTES_BEFORE),
+    html:
+      m.dm.bookingConfirmed(classBlock(info, lang), config.REMINDER_MINUTES_BEFORE) +
+      (payNote ? m.dm.payTo(payNote, info.deposit ?? null) : ''),
     button: m.buttons.viewMyBookings,
   }));
   if (result === 'sent') {
@@ -239,6 +248,28 @@ export async function notifySpotOpen(classId: number, userIds: number[]): Promis
   if (!info) return;
   await sendMany(userIds, (m, lang) => ({
     html: m.dm.spotOpen(classBlock(info, lang)),
+    button: m.buttons.bookNow,
+  }));
+}
+
+/** Подписчикам учителя: новое занятие (или серия — по первому занятию). */
+export async function notifyFollowersNewClass(classId: number, userIds: number[], seriesCount = 1): Promise<void> {
+  const info = loadClassInfo(classId);
+  if (!info || !userIds.length) return;
+  const teacher = escapeHtml(info.teacher);
+  await sendMany(userIds, (m, lang) => ({
+    html: m.dm.followNewClass(teacher, classBlock(info, lang), seriesCount),
+    button: m.buttons.bookNow,
+  }));
+}
+
+/** Подписчикам учителя: он заменяет на занятии. */
+export async function notifyFollowersSubstitute(classId: number, userIds: number[]): Promise<void> {
+  const info = loadClassInfo(classId);
+  if (!info || !userIds.length) return;
+  const teacher = escapeHtml(info.teacher);
+  await sendMany(userIds, (m, lang) => ({
+    html: m.dm.followSubstitute(teacher, classBlock(info, lang)),
     button: m.buttons.bookNow,
   }));
 }

@@ -92,6 +92,13 @@
       "when": 1797506848649,
       "tag": "0012_yogi_level",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1797765212261,
+      "tag": "0013_teachers_events",
+      "breakpoints": true
     }
   ]
 }

@@ -37,7 +37,7 @@ export function bookClass(userId: number, classId: number, now = Date.now()): Bo
       if (booked >= cls.capacity) throw new AppError(409, 'CLASS_FULL', 'Sorry, this class is fully booked');
 
       resolveWaitlistOnBooking(tx, userId, classId, now);
-      const membershipId = pickMembership(tx, userId, cls.startsAt, cls.price);
+      const membershipId = pickMembership(tx, userId, cls.startsAt, cls.price, cls.kind);
       return tx.insert(bookings).values({ userId, classId, membershipId }).returning().get();
     },
     { behavior: 'immediate' },

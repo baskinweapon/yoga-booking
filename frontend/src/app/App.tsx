@@ -14,6 +14,9 @@ import { AsanaSheet } from '../features/asanas/AsanaSheet';
 import { MyPracticeScreen } from '../features/practice/MyPracticeScreen';
 import { ScheduleScreen } from '../features/schedule/ScheduleScreen';
 import { StudioScreen } from '../features/studio/StudioScreen';
+import { TeacherSheet } from '../features/teachers/TeacherSheet';
+import { TeacherEditSheet } from '../features/teachers/TeacherEditSheet';
+import { EventSheet } from '../features/events/EventSheet';
 import { useBackButton } from '../hooks/telegram-buttons';
 import { screenVariants } from '../lib/motion';
 import { haptic, isTelegram } from '../lib/telegram';
@@ -112,6 +115,12 @@ function sheetKey(s: Sheet, i: number): string {
       return `${i}-att-${s.cls.id}`;
     case 'asana-form':
       return `${i}-asana-form`;
+    case 'teacher':
+      return `${i}-teacher-${s.teacherId}`;
+    case 'teacher-edit':
+      return `${i}-teacher-edit-${s.teacherId}`;
+    case 'event':
+      return `${i}-event-${s.cls.id}`;
   }
 }
 
@@ -125,6 +134,12 @@ function SheetView({ sheet, me, depth, isTop }: { sheet: Sheet; me: MeDto; depth
       return <AttendeesSheet cls={sheet.cls} me={me} depth={depth} />;
     case 'asana-form':
       return <AsanaFormSheet depth={depth} isTop={isTop} />;
+    case 'teacher':
+      return <TeacherSheet teacherId={sheet.teacherId} me={me} depth={depth} />;
+    case 'teacher-edit':
+      return <TeacherEditSheet teacherId={sheet.teacherId} me={me} depth={depth} isTop={isTop} />;
+    case 'event':
+      return <EventSheet initial={sheet.cls} me={me} depth={depth} isTop={isTop} />;
   }
 }
 

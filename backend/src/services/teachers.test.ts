@@ -1,0 +1,162 @@
+/**
+ * Карточка учителя, подписки и мероприятия. Отдельная временная БД, бот выключен.
+ */
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+process.env.DATABASE_PATH = join(mkdtempSync(join(tmpdir(), 'yoga-teachers-')), 'test.db');
+process.env.BOT_ENABLED = 'false';
+process.env.STUDIO_TZ = 'Asia/Jerusalem';
+process.env.ADMIN_IDS = '100';
+process.env.BOT_TOKEN ||= '0:test';
+process.env.WEBAPP_URL ||= 'http://localhost:5173/';
+
+const { db, runMigrations } = await import('../db/client.js');
+const schema = await import('../db/schema.js');
+const { upsertTelegramUser, setCanMessage } = await import('./users.js');
+const team = await import('./team.js');
+const classesSvc = await import('./classes.js');
+const teachersSvc = await import('./teachers.js');
+const { bookClass } = await import('./bookings.js');
+const { addDays, todayLocal } = await import('../lib/time.js');
+const { AppError } = await import('../lib/errors.js');
+
+runMigrations();
+const [style] = db.insert(schema.styles).values({ slug: 'yin', name: 'Yin' }).returning().all();
+
+upsertTelegramUser({ id: 100, first_name: 'Studio' });
+upsertTelegramUser({ id: 200, first_name: 'Noa', username: 'noa' });
+upsertTelegramUser({ id: 300, first_name: 'Dan', username: 'dan' });
+upsertTelegramUser({ id: 400, first_name: 'Sara' });
+upsertTelegramUser({ id: 500, first_name: 'Lior' });
+
+const noaTeacher = team.grantTeacher(200).teacherId!;
+const danTeacher = team.grantTeacher(300).teacherId!;
+const actor = (id: number) => {
+  const u = db.select().from(schema.users).all().find((x) => x.id === id)!;
+  return { id, role: u.role, teacherId: team.teacherIdFor(id) };
+};
+
+const day = (n: number) => addDays(todayLocal('Asia/Jerusalem'), n);
+const input = (over: Partial<Parameters<typeof classesSvc.createClass>[0]> = {}) => ({
+  styleId: style!.id,
+  teacherId: null,
+  locationId: null,
+  title: null,
+  description: null,
+  startsAtLocal: `${day(1)}T19:00`,
+  durationMin: 75,
+  capacity: 12,
+  location: null,
+  level: null,
+  matsProvided: true,
+  price: 60,
+  languages: ['en' as const],
+  kind: 'class' as const,
+  deposit: null,
+  ...over,
+});
+
+test('teacher edits own profile, not someone else’s; admin edits any', () => {
+  const dto = teachersSvc.updateTeacherProfile(
+    noaTeacher,
+    {
+      name: 'Noa Levi',
+      tagline: 'Hatha & Yin',
+      bio: 'Long bio',
+      languages: ['he', 'en'],
+      teachingSince: 2016,
+      certifications: ['RYT-500'],
+      instagram: 'noa.yoga',
+      paymentNote: 'Bit 050-0000000',
+    },
+    actor(200),
+  );
+  assert.equal(dto.tagline, 'Hatha & Yin');
+  assert.deepEqual(dto.certifications, ['RYT-500']);
+  assert.throws(
+    () => teachersSvc.getTeacherEdit(noaTeacher, actor(300)),
+    (e: unknown) => e instanceof AppError && e.statusCode === 403,
+  );
+  assert.equal(teachersSvc.getTeacherEdit(noaTeacher, actor(100)).paymentNote, 'Bit 050-0000000');
+});
+
+test('profile shows upcoming classes, styles and follow state', () => {
+  classesSvc.createClass(input(), actor(200));
+  const p = teachersSvc.getTeacherProfile(noaTeacher, 400);
+  assert.equal(p.upcoming.length, 1);
+  assert.deepEqual(p.styles.map((s) => s.slug), ['yin']);
+  assert.equal(p.isFollowing, false);
+  assert.equal(p.followers, 0);
+
+  teachersSvc.followTeacher(400, noaTeacher);
+  teachersSvc.followTeacher(400, noaTeacher); // повтор — без ошибки
+  const after = teachersSvc.getTeacherProfile(noaTeacher, 400);
+  assert.equal(after.isFollowing, true);
+  assert.equal(after.followers, 1);
+
+  teachersSvc.unfollowTeacher(400, noaTeacher);
+  assert.equal(teachersSvc.getTeacherProfile(noaTeacher, 400).followers, 0);
+});
+
+test('followers to notify: only those the bot can message, never the teacher or the author', () => {
+  teachersSvc.followTeacher(400, noaTeacher);
+  teachersSvc.followTeacher(500, noaTeacher);
+  teachersSvc.followTeacher(200, noaTeacher); // учитель подписан на себя
+  setCanMessage(400, true);
+  setCanMessage(200, true);
+  assert.deepEqual(teachersSvc.followersToNotify(noaTeacher), [400]);
+  assert.deepEqual(teachersSvc.followersToNotify(noaTeacher, [400]), []);
+});
+
+test('payment note goes only to a booked student of a paid class', () => {
+  const cls = classesSvc.createClass(input({ startsAtLocal: `${day(2)}T08:00` }), actor(200));
+  assert.equal(cls.payTo, null);
+  bookClass(500, cls.id);
+  assert.equal(classesSvc.getClassDto(cls.id, 500).payTo, 'Bit 050-0000000');
+  assert.equal(classesSvc.getClassDto(cls.id, 400).payTo, null);
+
+  const free = classesSvc.createClass(input({ startsAtLocal: `${day(2)}T10:00`, price: 0 }), actor(200));
+  bookClass(500, free.id);
+  assert.equal(classesSvc.getClassDto(free.id, 500).payTo, null);
+});
+
+test('events: listed separately, with deposit and kind; plain classes are not events', () => {
+  const ev = classesSvc.createClass(
+    input({ kind: 'retreat', startsAtLocal: `${day(10)}T10:00`, durationMin: 2 * 1440, deposit: 500, price: 1800, title: 'Desert retreat' }),
+    actor(300),
+  );
+  assert.equal(ev.kind, 'retreat');
+  assert.equal(ev.deposit, 500);
+  const events = classesSvc.listEvents(400);
+  assert.deepEqual(events.map((e) => e.id), [ev.id]);
+  assert.equal(teachersSvc.getTeacherProfile(danTeacher, 400).upcoming[0]?.kind, 'retreat');
+});
+
+test('substitution is reported when admin changes the teacher', () => {
+  const cls = classesSvc.createClass(input({ startsAtLocal: `${day(3)}T19:00` }), actor(200));
+  const r = classesSvc.updateClass(cls.id, input({ startsAtLocal: `${day(3)}T19:00`, teacherId: danTeacher }), actor(100));
+  assert.equal(r.substituteTeacherId, danTeacher);
+  const same = classesSvc.updateClass(cls.id, input({ startsAtLocal: `${day(3)}T19:00`, teacherId: danTeacher }), actor(100));
+  assert.equal(same.substituteTeacherId, null);
+});
+
+test('an event never uses a class pass, a regular class does', async () => {
+  const pass = await import('./memberships.js');
+  pass.createMembership(
+    { userId: 400, kind: 'unlimited', totalClasses: null, startsOn: day(0), expiresOn: day(30), note: null },
+    100,
+  );
+  const cls = classesSvc.createClass(input({ startsAtLocal: `${day(4)}T09:00` }), actor(200));
+  const ev = classesSvc.createClass(
+    input({ kind: 'workshop', title: 'Inversions workshop', startsAtLocal: `${day(4)}T12:00`, durationMin: 180, price: 150 }),
+    actor(200),
+  );
+  assert.ok(bookClass(400, cls.id).membershipId);
+  assert.equal(bookClass(400, ev.id).membershipId, null);
+  assert.equal(classesSvc.getClassDto(ev.id, 400).myPayment, 'studio');
+  assert.equal(classesSvc.getClassDto(ev.id, 400).payTo, 'Bit 050-0000000');
+});

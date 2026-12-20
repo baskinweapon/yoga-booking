@@ -1,9 +1,11 @@
-import type { ClassDto, ClassInput, ClassLevel, Lang, MeDto } from '@yoga/shared';
+import type { ClassDto, ClassInput, ClassKind, ClassLevel, Lang, MeDto } from '@yoga/shared';
 import { currentLocale, LANG_NATIVE, LANGS, useT } from '../../i18n/core';
 import { common } from '../../i18n/common';
-import { motion } from 'motion/react';
-import { useState } from 'react';
-import { useSaveClass, useStyles, useTeachers } from '../../api/hooks';
+import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, useRef, useState } from 'react';
+import { useEventCover, useSaveClass, useStyles, useTeachers } from '../../api/hooks';
+import { CameraIcon, CloseIcon } from '../../components/ui/Icons';
+import { prepareImage } from '../../lib/image';
 import { useNav } from '../../app/nav';
 import { Chip } from '../../components/ui/Chip';
 import { Field, inputCls, Segmented, Stepper, Toggle } from '../../components/ui/Form';
@@ -42,6 +44,26 @@ const shortDay = (d: string) =>
 
 const weekdayOf = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay();
 
+/** Минуты между двумя локальными датами-временами студии ('YYYY-MM-DD' + 'HH:mm'). */
+function minutesBetween(d1: string, t1: string, d2: string, t2: string): number | null {
+  const ok = (d: string, t: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && /^\d{2}:\d{2}$/.test(t);
+  if (!ok(d1, t1) || !ok(d2, t2)) return null;
+  return (Date.parse(`${d2}T${t2}:00Z`) - Date.parse(`${d1}T${t1}:00Z`)) / 60_000;
+}
+
+/** «2 дня 3 часа» / «2 h 30 min» — через Intl на языке интерфейса. */
+function lengthLabel(min: number): string {
+  const unit = (n: number, u: 'day' | 'hour' | 'minute') =>
+    new Intl.NumberFormat(currentLocale(), { style: 'unit', unit: u, unitDisplay: 'long' }).format(n);
+  const d = Math.floor(min / 1440);
+  const h = Math.floor((min % 1440) / 60);
+  const m = min % 60;
+  return [d && unit(d, 'day'), h && unit(h, 'hour'), m && unit(m, 'minute')].filter(Boolean).join(' ');
+}
+
+const EVENT_MAX_MIN = 7 * 1440;
+const KINDS: ClassKind[] = ['class', 'workshop', 'retreat', 'special'];
+
 /** Даты серии — тот же расчёт, что на сервере: первое занятие + отмеченные дни до until. */
 function seriesDates(first: string, weekdays: number[], until: string): string[] {
   const out: string[] = [];
@@ -63,6 +85,7 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
   const styles = useStyles();
   const teachers = useTeachers();
   const save = useSaveClass();
+  const coverMut = useEventCover();
   const t = useT(studioMsgs);
   const tc = useT(common);
   const WEEKDAYS = weekdayNames();
@@ -95,9 +118,56 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
   const [repeatDays, setRepeatDays] = useState<number[]>(() => [weekdayOf(start.date)]);
   const [until, setUntil] = useState(() => addDays(start.date, 7 * 8 - 1));
 
+  // Мероприятие: вид, окончание, предоплата, обложка
+  const [kind, setKind] = useState<ClassKind>(initial?.kind ?? 'class');
+  const isEvent = kind !== 'class';
+  const end0 = initial ? toLocalInput(new Date(new Date(initial.startsAt).getTime() + initial.durationMin * 60_000).toISOString(), tz) : null;
+  const [endDate, setEndDate] = useState(end0?.date ?? start.date);
+  const [endTime, setEndTime] = useState(end0?.time ?? '21:00');
+  const [depositOn, setDepositOn] = useState(!!initial?.deposit);
+  const [depositText, setDepositText] = useState(initial?.deposit ? String(initial.deposit) : '');
+  const deposit = depositOn && /^\d{1,5}$/.test(depositText.trim()) && Number(depositText) > 0 ? Number(depositText) : null;
+  const depositError = depositOn && deposit === null;
+  const [cover, setCover] = useState<Blob | null>(null);
+  const [coverPreview, setCoverPreview] = useState<string | null>(null);
+  const [coverRemoved, setCoverRemoved] = useState(false);
+  const coverRef = useRef<HTMLInputElement>(null);
+  useEffect(() => () => {
+    if (coverPreview) URL.revokeObjectURL(coverPreview);
+  }, [coverPreview]);
+  const shownCover = coverPreview ?? (coverRemoved ? null : (initial?.coverUrl ?? null));
+  const eventMin = minutesBetween(date, time, endDate, endTime);
+  const eventError = !isEvent
+    ? null
+    : !title.trim()
+      ? t('titleRequired')
+      : eventMin === null || eventMin <= 0
+        ? t('endBeforeStart')
+        : eventMin > EVENT_MAX_MIN
+          ? t('eventTooLong')
+          : depositError
+            ? t('depositInvalid')
+            : null;
+
+  const onCover = async (file: File | undefined) => {
+    if (!file || !file.type.startsWith('image/')) return;
+    const blob = await prepareImage(file);
+    setCover(blob);
+    setCoverPreview(URL.createObjectURL(blob));
+    setCoverRemoved(false);
+    haptic.soft();
+  };
+
+  /** Сменили дату начала мероприятия — сдвигаем окончание на столько же. */
+  const shiftEnd = (from: string, to: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) return;
+    const days = Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+    setEndDate(addDays(endDate, days));
+  };
+
   const isNew = !classId;
-  const dates = isNew && repeat ? seriesDates(date, repeatDays, until) : [];
-  const seriesError = !isNew || !repeat
+  const dates = isNew && repeat && !isEvent ? seriesDates(date, repeatDays, until) : [];
+  const seriesError = !isNew || !repeat || isEvent
     ? null
     : repeatDays.length === 0
       ? t('pickOneDay')
@@ -111,6 +181,7 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
 
   /** Сменили дату первого занятия — подставить её день недели, если дней ещё не выбирали вручную. */
   const changeDate = (d: string) => {
+    if (isEvent) shiftEnd(date, d);
     if (repeatDays.length === 1 && /^\d{4}-\d{2}-\d{2}$/.test(date) && repeatDays[0] === weekdayOf(date) && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
       setRepeatDays([weekdayOf(d)]);
     }
@@ -127,13 +198,14 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
     /^\d{2}:\d{2}$/.test(time) &&
     languages.length > 0 &&
     price !== null &&
-    !seriesError;
+    !seriesError &&
+    !eventError;
 
   const submit = () => {
     setTriedSubmit(true);
     if (!valid) {
       haptic.error();
-      toast(seriesError ?? (pickTeacher ? t('chooseStyleTeacher') : t('chooseStyle')), 'error');
+      toast(seriesError ?? eventError ?? (pickTeacher ? t('chooseStyleTeacher') : t('chooseStyle')), 'error');
       return;
     }
     const input: ClassInput = {
@@ -141,7 +213,7 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
       teacherId: pickTeacher ? teacherId : null,
       locationId,
       startsAtLocal: `${date}T${time}`,
-      durationMin,
+      durationMin: isEvent ? eventMin! : durationMin,
       capacity,
       title: title.trim() || null,
       location: locationId ? null : (initial?.place ? null : (initial?.location ?? null)),
@@ -151,13 +223,23 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
       price,
       languages: LANGS.filter((l) => languages.includes(l)),
       announce: !classId && announce,
-      repeat: isNew && repeat ? { weekdays: [...repeatDays].sort(), until } : null,
+      repeat: isNew && repeat && !isEvent ? { weekdays: [...repeatDays].sort(), until } : null,
+      kind,
+      deposit: isEvent ? deposit : null,
     };
     save.mutate(
       { id: classId, input },
       {
-        onSuccess: (res) => {
+        onSuccess: async (res) => {
           haptic.success();
+          // обложка — отдельным запросом, когда занятие уже сохранено
+          if (isEvent && (cover || (coverRemoved && initial?.coverUrl))) {
+            try {
+              await coverMut.mutateAsync({ id: res.class.id, photo: cover });
+            } catch (e) {
+              toast(t('coverFailed', { reason: (e as Error).message }), 'error');
+            }
+          }
           rememberClassLanguages(languages);
           rememberClassPrice(price);
           if (classId) toast(t('changesSaved'), 'success');
@@ -168,7 +250,7 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
             else toast(added + t('seriesToScheduleSuffix'), 'success');
           } else if (res.announced) toast(t('classAddedAnnounced'), 'success');
           else if (res.announced === false) toast(res.announceError ?? t('classAddedNotAnnounced'), 'error');
-          else toast(t('classAdded'), 'success');
+          else toast(isEvent ? t('eventAdded') : t('classAdded'), 'success');
           back();
         },
         onError: (e) => {
@@ -186,17 +268,97 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
       header={
         <div className="pb-4">
           <p className="text-[11px] font-bold tracking-widest text-muted uppercase">{classId ? t('edit') : t('teacherStudio')}</p>
-          <h2 className="mt-1 font-display text-2xl font-medium">{classId ? t('editClass') : t('createClass')}</h2>
+          <h2 className="mt-1 font-display text-2xl font-medium">
+            {isEvent ? (classId ? t('editEvent') : t('createEvent')) : classId ? t('editClass') : t('createClass')}
+          </h2>
         </div>
       }
       footer={
         isTop ? (
           <PrimaryAction
-            text={classId ? t('saveChanges') : repeat && dates.length > 1 && !seriesError ? t('createNClasses', { n: dates.length }) : t('createClass')} onClick={submit} loading={save.isPending} disabled={!valid} />
+            text={classId ? t('saveChanges') : isEvent ? t('createEvent') : repeat && dates.length > 1 && !seriesError ? t('createNClasses', { n: dates.length }) : t('createClass')}
+            onClick={submit}
+            loading={save.isPending || coverMut.isPending}
+            disabled={!valid}
+          />
         ) : undefined
       }
     >
       <div className="space-y-6 pb-6">
+        <Field label={t('kindLabel')}>
+          <Segmented group="form-kind" options={KINDS.map((k) => ({ value: k, label: t(`kind_${k}`) }))} value={kind} onChange={setKind} />
+          {isEvent && <p className="mt-2 text-xs text-muted">{t('eventHint')}</p>}
+        </Field>
+
+        <AnimatePresence initial={false}>
+          {isEvent && (
+            <motion.div key="event-top" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="space-y-6 overflow-hidden">
+              <Field label={t('eventTitle')}>
+                <input
+                  value={title}
+                  maxLength={80}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder={t('eventTitlePlaceholder')}
+                  className={`${inputCls} ${triedSubmit && !title.trim() ? 'ring-2 ring-clay' : ''}`}
+                />
+              </Field>
+
+              <div>
+                <p className="mb-2 text-[11px] font-bold tracking-widest text-muted uppercase">{t('cover')}</p>
+                <input
+                  ref={coverRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    void onCover(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+                {shownCover ? (
+                  <div className="relative overflow-hidden rounded-[20px]">
+                    <img src={shownCover} alt="" className="aspect-[16/9] w-full object-cover" />
+                    <div className="absolute end-2 top-2 flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => coverRef.current?.click()}
+                        className="rounded-full bg-black/55 px-3 py-1.5 text-[12px] font-semibold text-white backdrop-blur"
+                      >
+                        {t('changeCover')}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t('removeCover')}
+                        onClick={() => {
+                          haptic.select();
+                          setCover(null);
+                          setCoverPreview(null);
+                          setCoverRemoved(true);
+                        }}
+                        className="flex size-8 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur"
+                      >
+                        <CloseIcon width={15} height={15} />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptic.tap();
+                      coverRef.current?.click();
+                    }}
+                    className="flex aspect-[16/7] w-full flex-col items-center justify-center gap-2 rounded-[20px] border-2 border-dashed border-line text-[13px] font-semibold text-muted"
+                  >
+                    <CameraIcon width={22} height={22} />
+                    {t('addCover')}
+                  </button>
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         <Field label={t('yogaStyle')}>
           <div className="flex flex-wrap gap-2">
             {styles.data?.map((s) => (
@@ -250,7 +412,27 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
         </div>
         <p className="-mt-4 text-xs text-muted">{t('studioTime', { tz })}</p>
 
-        {isNew && (
+        {isEvent && (
+          <div className="-mt-1 space-y-2">
+            <div className="grid grid-cols-[1.4fr_1fr] gap-3">
+              <Field label={t('ends')}>
+                <input type="date" value={endDate} min={date} onChange={(e) => setEndDate(e.target.value)} className={inputCls} />
+              </Field>
+              <Field label={"\u00A0"}>
+                <input type="time" value={endTime} step={300} onChange={(e) => setEndTime(e.target.value)} className={inputCls} />
+              </Field>
+            </div>
+            <p className={`text-xs ${eventMin !== null && (eventMin <= 0 || eventMin > EVENT_MAX_MIN) ? 'font-semibold text-clay' : 'text-muted'}`}>
+              {eventMin !== null && eventMin > 0 && eventMin <= EVENT_MAX_MIN
+                ? t('eventLength', { len: lengthLabel(eventMin) })
+                : eventMin !== null && eventMin > EVENT_MAX_MIN
+                  ? t('eventTooLong')
+                  : t('endBeforeStart')}
+            </p>
+          </div>
+        )}
+
+        {isNew && !isEvent && (
           <div className="-mt-1 space-y-3 rounded-[24px] bg-bg p-4 ring-1 ring-line/70">
             <Toggle checked={repeat} onChange={setRepeat} label={t('repeatWeekly')} />
             {repeat && (
@@ -299,14 +481,14 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
           </div>
         )}
 
-        <Field label={t('duration')}>
+        {!isEvent && <Field label={t('duration')}>
           <Segmented
             group="form-duration"
             options={durations.map((d) => ({ value: String(d), label: tc('minutes', { n: d }) }))}
             value={String(durationMin)}
             onChange={(v) => setDuration(Number(v))}
           />
-        </Field>
+        </Field>}
 
         <Field label={t('capacity')}>
           <div className="flex items-center gap-3">
@@ -365,20 +547,40 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
           showError={triedSubmit && priceMode === 'paid' && price === null}
         />
 
+        {isEvent && (
+          <div className="space-y-3 rounded-[24px] bg-gold/10 p-4 ring-1 ring-gold/25">
+            <Toggle checked={depositOn} onChange={setDepositOn} label={t('depositToggle')} />
+            {depositOn && (
+              <Field label={t('depositAmount')}>
+                <input
+                  inputMode="numeric"
+                  value={depositText}
+                  onChange={(e) => setDepositText(e.target.value.replace(/\D/g, '').slice(0, 5))}
+                  placeholder="300"
+                  className={`${inputCls} ${triedSubmit && depositError ? 'ring-2 ring-clay' : ''}`}
+                />
+              </Field>
+            )}
+            <p className="text-xs leading-snug text-muted">{t('depositHint')}</p>
+          </div>
+        )}
+
         <Toggle checked={matsProvided} onChange={setMats} label={t('matsProvided')} />
 
-        <Field label={t('titleOptional')}>
-          <input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder={t('titlePlaceholder')} className={inputCls} />
-        </Field>
+        {!isEvent && (
+          <Field label={t('titleOptional')}>
+            <input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder={t('titlePlaceholder')} className={inputCls} />
+          </Field>
+        )}
 
         <Field label={t('description')}>
           <textarea
             value={description}
-            maxLength={1000}
-            rows={3}
+            maxLength={isEvent ? 3000 : 1000}
+            rows={isEvent ? 6 : 3}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder={t('descriptionPlaceholder')}
-            className={`${inputCls} resize-none`}
+            placeholder={isEvent ? t('eventDescriptionPlaceholder') : t('descriptionPlaceholder')}
+            className={`${inputCls} ${isEvent ? 'resize-y' : 'resize-none'}`}
           />
         </Field>
 
@@ -386,7 +588,7 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
           <Toggle
             checked={announce}
             onChange={setAnnounce}
-            label={repeat ? t('announceFirst') : t('announceNew')}
+            label={repeat && !isEvent ? t('announceFirst') : t('announceNew')}
           />
         )}
 

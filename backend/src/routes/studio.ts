@@ -2,12 +2,14 @@
  * Teacher Studio — роли teacher и admin.
  * Учитель управляет только своими занятиями (создал или ведёт) и своими асанами; admin — любыми.
  */
-import type { AsanaLevel, AttendeeDto, ClassDto, CreateAsanaResult, LocationDto, SaveClassResult } from '@yoga/shared';
-import { LANGS } from '../db/schema.js';
+import type { AsanaLevel, AttendeeDto, ClassDto, CreateAsanaResult, LocationDto, SaveClassResult, TeacherProfileEditDto } from '@yoga/shared';
+import type { FastifyRequest } from 'fastify';
+import { CLASS_KINDS, LANGS } from '../db/schema.js';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { GroupNotConfiguredError } from '../bot/group.js';
-import { notifyClassCancelled, notifyClassRescheduled } from '../bot/notify.js';
+import { notifyClassCancelled, notifyClassRescheduled, notifyFollowersNewClass, notifyFollowersSubstitute } from '../bot/notify.js';
+import { followersToNotify, getTeacherEdit, setTeacherPhoto, updateTeacherProfile } from '../services/teachers.js';
 import { validation } from '../lib/errors.js';
 import { isLocalDate, isLocalDateTime } from '../lib/time.js';
 import { removeUpload, saveImage } from '../lib/uploads.js';
@@ -24,6 +26,7 @@ import {
   listStudioClasses,
   markAllAttended,
   markAttendance,
+  setClassCover,
   updateClass,
 } from '../services/classes.js';
 import { listWaitlist } from '../services/waitlist.js';
@@ -35,9 +38,10 @@ const ClassBody = z.object({
   teacherId: z.number().int().positive().nullish().transform((v) => v ?? null),
   locationId: z.number().int().positive().nullish().transform((v) => v ?? null),
   title: optionalText(80),
-  description: optionalText(1000),
+  description: optionalText(3000),
   startsAtLocal: z.string().refine(isLocalDateTime, 'startsAtLocal must be YYYY-MM-DDTHH:mm'),
-  durationMin: z.number().int().min(15).max(480),
+  /** До 8 часов; у мероприятий — до 7 дней (ретрит) */
+  durationMin: z.number().int().min(15).max(7 * 1440),
   capacity: z.number().int().min(1).max(500),
   location: optionalText(120),
   level: z.enum(['all', 'beginner', 'intermediate', 'advanced']).nullish().transform((v) => v ?? null),
@@ -49,6 +53,8 @@ const ClassBody = z.object({
     .max(LANGS.length)
     .default(['en'])
     .transform((ls) => LANGS.filter((l) => ls.includes(l))),
+  kind: z.enum(CLASS_KINDS).default('class'),
+  deposit: z.number().int('Deposit in whole shekels').min(1).max(20000).nullish().transform((v) => v ?? null),
   announce: z.boolean().default(false),
   /** Только при создании: серия повторяющихся занятий */
   repeat: z
@@ -57,6 +63,13 @@ const ClassBody = z.object({
       until: z.string().refine(isLocalDate, 'until must be YYYY-MM-DD'),
     })
     .nullish(),
+}).superRefine((v, ctx) => {
+  if (v.kind === 'class' && v.durationMin > 480) {
+    ctx.addIssue({ code: 'custom', path: ['durationMin'], message: 'A class can be up to 8 hours — make it an event for longer' });
+  }
+  if (v.kind === 'class' && v.deposit !== null) {
+    ctx.addIssue({ code: 'custom', path: ['deposit'], message: 'A deposit is only for events' });
+  }
 });
 
 const CancelBody = z
@@ -112,6 +125,45 @@ const AsanaFieldsSchema = z.object({
   publish: z.stringbool().default(true),
 });
 
+const TeacherProfileBody = z.object({
+  name: z.string().trim().min(2, 'Name is required').max(60),
+  tagline: optionalText(90),
+  bio: optionalText(2000),
+  languages: z
+    .array(z.enum(LANGS))
+    .max(LANGS.length)
+    .default([])
+    .transform((ls) => LANGS.filter((l) => ls.includes(l))),
+  teachingSince: z.number().int().min(1960).max(new Date().getFullYear()).nullish().transform((v) => v ?? null),
+  certifications: z.array(z.string().trim().min(1).max(80)).max(8, 'Up to 8 certifications').default([]),
+  instagram: optionalText(40).transform((v) => (v ? v.replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/\/.*$/, '') : null)).refine(
+    (v) => v === null || /^[A-Za-z0-9._]{1,30}$/.test(v),
+    'Instagram: just the username',
+  ),
+  paymentNote: optionalText(300),
+});
+
+/** multipart с одним файлом «photo» → имя файла в uploads. */
+async function readPhoto(req: FastifyRequest): Promise<string> {
+  if (!req.isMultipart()) throw validation('Expected multipart/form-data');
+  let file: string | null = null;
+  try {
+    for await (const part of req.parts()) {
+      if (part.type !== 'file') continue;
+      if (part.fieldname !== 'photo' || file) {
+        part.file.resume();
+        continue;
+      }
+      file = await saveImage(part);
+    }
+  } catch (err) {
+    if (file) await removeUpload(file);
+    throw err;
+  }
+  if (!file) throw validation('Please attach a photo');
+  return file;
+}
+
 function announceErrorText(err: unknown): string {
   return err instanceof GroupNotConfiguredError
     ? 'The class is live, but the announcements topic is not connected yet.'
@@ -136,6 +188,9 @@ export const studioRoutes: FastifyPluginAsync = async (studio) => {
       ? (({ first, count }) => ({ dto: first, seriesCount: count }))(createClassSeries(body, repeat, req.actor))
       : { dto: createClass(body, req.actor), seriesCount: undefined };
     reply.status(201);
+    // Подписчикам учителя — личное сообщение о новом занятии / серии
+    const followers = followersToNotify(dto.teacher.id, [req.actor.id]);
+    if (followers.length) background(notifyFollowersNewClass(dto.id, followers, seriesCount ?? 1), req.log);
     const base = { class: dto, ...(seriesCount ? { seriesCount } : {}) };
     if (!announce) return { ...base, announced: null };
     try {
@@ -150,8 +205,13 @@ export const studioRoutes: FastifyPluginAsync = async (studio) => {
   studio.patch('/classes/:id', async (req): Promise<SaveClassResult> => {
     const { id } = IdParams.parse(req.params);
     const { announce: _ignored, repeat: _noRepeat, ...body } = ClassBody.parse(req.body);
-    const { rescheduledUserIds } = updateClass(id, body, req.actor);
+    const { dto, rescheduledUserIds, substituteTeacherId } = updateClass(id, body, req.actor);
     if (rescheduledUserIds.length) background(notifyClassRescheduled(id, rescheduledUserIds), req.log);
+    // Замена: подписчикам нового учителя (если занятие ещё впереди)
+    if (substituteTeacherId && dto.status === 'scheduled' && new Date(dto.startsAt).getTime() > Date.now()) {
+      const followers = followersToNotify(substituteTeacherId, [req.actor.id]);
+      if (followers.length) background(notifyFollowersSubstitute(id, followers), req.log);
+    }
     // Вместимость могли увеличить — новые места достаются очереди.
     fillWaitlistAndNotify(id, req.log);
     return { class: getClassDto(id, req.actor.id), announced: null };
@@ -195,6 +255,52 @@ export const studioRoutes: FastifyPluginAsync = async (studio) => {
   studio.post('/classes/:id/attendance/all', async (req): Promise<AttendeeDto[]> => {
     const { id } = IdParams.parse(req.params);
     return markAllAttended(id, req.actor);
+  });
+
+  /** Обложка мероприятия (multipart: photo). */
+  studio.post('/classes/:id/cover', async (req): Promise<ClassDto> => {
+    const { id } = IdParams.parse(req.params);
+    const file = await readPhoto(req);
+    try {
+      const { dto, oldFile } = setClassCover(id, file, req.actor);
+      if (oldFile) await removeUpload(oldFile);
+      return dto;
+    } catch (err) {
+      await removeUpload(file);
+      throw err;
+    }
+  });
+
+  studio.delete('/classes/:id/cover', async (req): Promise<ClassDto> => {
+    const { id } = IdParams.parse(req.params);
+    const { dto, oldFile } = setClassCover(id, null, req.actor);
+    if (oldFile) await removeUpload(oldFile);
+    return dto;
+  });
+
+  /* ---------- профиль преподавателя ---------- */
+
+  studio.get('/teachers/:id/profile', async (req): Promise<TeacherProfileEditDto> => {
+    const { id } = IdParams.parse(req.params);
+    return getTeacherEdit(id, req.actor);
+  });
+
+  studio.patch('/teachers/:id/profile', async (req): Promise<TeacherProfileEditDto> => {
+    const { id } = IdParams.parse(req.params);
+    return updateTeacherProfile(id, TeacherProfileBody.parse(req.body), req.actor);
+  });
+
+  studio.post('/teachers/:id/photo', async (req): Promise<TeacherProfileEditDto> => {
+    const { id } = IdParams.parse(req.params);
+    const file = await readPhoto(req);
+    try {
+      const { dto, oldFile } = setTeacherPhoto(id, file, req.actor);
+      if (oldFile) await removeUpload(oldFile);
+      return dto;
+    } catch (err) {
+      await removeUpload(file);
+      throw err;
+    }
   });
 
   /* ---------- локации ---------- */

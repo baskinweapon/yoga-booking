@@ -88,3 +88,47 @@ export function toLocalInput(iso: string, tz: string): { date: string; time: str
 export const seatsLeftLabel = (left: number) =>
   left <= 0 ? translate(common, 'fullyBooked') : left === 1 ? translate(common, 'lastSpot') : translate(common, 'spotsLeft', { n: left });
 
+
+/**
+ * Когда проходит мероприятие: в один день — «Fri 26 Dec · 18:00–20:30»,
+ * несколько дней — «26–28 Dec» (через Intl.formatRange, на языке интерфейса).
+ */
+export function eventWhen(iso: string, durationMin: number, tz: string): string {
+  const start = new Date(iso);
+  const end = new Date(start.getTime() + durationMin * 60_000 - 1);
+  if (dayKey(start, tz) === dayKey(end, tz)) {
+    return `${relativeDay(iso, tz)} · ${timeOf(iso, tz)}–${endTimeOf(iso, durationMin, tz)}`;
+  }
+  const f = fmt(currentLocale(), { timeZone: tz, day: 'numeric', month: 'short' });
+  return `${f.formatRange(start, end)} · ${timeOf(iso, tz)}`;
+}
+
+/** Мероприятие на несколько дней: сколько календарных дней оно занимает (1 — один день). */
+export function eventDays(iso: string, durationMin: number, tz: string): number {
+  const a = dayKey(iso, tz);
+  const b = dayKey(new Date(new Date(iso).getTime() + durationMin * 60_000 - 1), tz);
+  return Math.round((dayToUtc(b).getTime() - dayToUtc(a).getTime()) / 86_400_000) + 1;
+}
+
+/** Длительность коротко: «75 мин» / «2 ч 30 мин» / «2 дн.» — через Intl на языке интерфейса. */
+export function durationShort(min: number): string {
+  const u = (n: number, unit: 'day' | 'hour' | 'minute') =>
+    fmtUnit(unit).format(n);
+  if (min < 120) return u(min, 'minute');
+  const d = Math.floor(min / 1440);
+  const h = Math.floor((min % 1440) / 60);
+  const m = min % 60;
+  if (d) return [u(d, 'day'), h && u(h, 'hour')].filter(Boolean).join(' ');
+  return [u(h, 'hour'), m && u(m, 'minute')].filter(Boolean).join(' ');
+}
+
+const unitCache = new Map<string, Intl.NumberFormat>();
+function fmtUnit(unit: 'day' | 'hour' | 'minute') {
+  const key = currentLocale() + unit;
+  let f = unitCache.get(key);
+  if (!f) {
+    f = new Intl.NumberFormat(currentLocale(), { style: 'unit', unit, unitDisplay: 'short' });
+    unitCache.set(key, f);
+  }
+  return f;
+}

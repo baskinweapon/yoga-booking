@@ -7,7 +7,10 @@ export type Sheet =
   | { kind: 'asana'; asana: AsanaDto }
   | { kind: 'class-form'; classId?: number; initial?: ClassDto; day?: string }
   | { kind: 'attendees'; cls: ClassDto }
-  | { kind: 'asana-form' };
+  | { kind: 'asana-form' }
+  | { kind: 'teacher'; teacherId: number }
+  | { kind: 'teacher-edit'; teacherId: number }
+  | { kind: 'event'; cls: ClassDto };
 
 interface Nav {
   tab: Tab;

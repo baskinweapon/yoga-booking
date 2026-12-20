@@ -1,5 +1,6 @@
-import type { Attendance, AttendeeDto, ClassLevel, ClassDto, Lang, DeleteClassResult, StyleDto, TeacherDto } from '@yoga/shared';
-import { and, asc, count, eq, gte, isNull, lt, sql, type SQL } from 'drizzle-orm';
+import type { Attendance, AttendeeDto, ClassKind, ClassLevel, ClassDto, Lang, DeleteClassResult, StyleDto, TeacherDto } from '@yoga/shared';
+import { and, asc, count, eq, gte, isNull, lt, ne, sql, type SQL } from 'drizzle-orm';
+import { removeUpload } from '../lib/uploads.js';
 import { config } from '../config.js';
 import { db } from '../db/client.js';
 import { bookings, classes, locations, styles, teachers, users, type YogaClass } from '../db/schema.js';
@@ -26,6 +27,8 @@ export interface ClassFields {
   matsProvided: boolean;
   price: number | null;
   languages: Lang[];
+  kind: ClassKind;
+  deposit: number | null;
 }
 
 export function listStyles(): StyleDto[] {
@@ -61,6 +64,30 @@ export function listClasses(opts: {
     .orderBy(asc(classes.startsAt))
     .all()
     .map(toClassDto);
+}
+
+/** Мероприятия (воркшопы, ретриты, особые практики) — ближайшие 4 месяца, включая идущие сейчас. */
+export function listEvents(userId: number, now = Date.now()): ClassDto[] {
+  return selectClassRows(userId)
+    .where(
+      and(
+        ne(classes.kind, 'class'),
+        eq(classes.status, 'scheduled'),
+        gte(classes.startsAt, new Date(now - 7 * 86_400_000)),
+        lt(classes.startsAt, new Date(now + 120 * 86_400_000)),
+      ),
+    )
+    .orderBy(asc(classes.startsAt))
+    .all()
+    .map(toClassDto)
+    .filter((c) => new Date(c.startsAt).getTime() + c.durationMin * 60_000 > now);
+}
+
+/** Обложка мероприятия: имя файла в uploads (null — убрать). Возвращает старый файл. */
+export function setClassCover(classId: number, file: string | null, actor: Actor): { dto: ClassDto; oldFile: string | null } {
+  const cls = assertCanManage(classId, actor);
+  db.update(classes).set({ coverUrl: file }).where(eq(classes.id, classId)).run();
+  return { dto: getClassDto(classId, actor.id), oldFile: cls.coverUrl };
 }
 
 export function getClassDto(classId: number, userId: number): ClassDto {
@@ -243,6 +270,8 @@ export interface UpdateResult {
   dto: ClassDto;
   /** Пользователи, которых надо уведомить о переносе (пусто, если время не менялось). */
   rescheduledUserIds: number[];
+  /** Преподаватель сменился (замена) — новый teacherId, иначе null */
+  substituteTeacherId: number | null;
 }
 
 export function updateClass(classId: number, input: ClassFields, actor: Actor): UpdateResult {
@@ -251,6 +280,7 @@ export function updateClass(classId: number, input: ClassFields, actor: Actor): 
   assertRefs(input.styleId, teacherId, input.locationId, existing.locationId);
   const startsAt = zonedToUtc(input.startsAtLocal, config.STUDIO_TZ);
 
+  let substituteTeacherId: number | null = null;
   const rescheduledUserIds = db.transaction((tx) => {
     const current = tx.select().from(classes).where(eq(classes.id, classId)).get();
     if (!current) throw notFound('Class not found');
@@ -266,7 +296,8 @@ export function updateClass(classId: number, input: ClassFields, actor: Actor): 
 
     const { startsAtLocal: _ignored, ...rest } = input;
     tx.update(classes).set({ ...rest, teacherId, startsAt }).where(eq(classes.id, classId)).run();
-    if (current.price !== input.price) syncClassPayments(tx, classId, input.price, startsAt);
+    if (current.teacherId !== teacherId) substituteTeacherId = teacherId;
+    if (current.price !== input.price || current.kind !== input.kind) syncClassPayments(tx, classId, input.price, startsAt, input.kind);
 
     if (!timeChanged) return [];
     // Новое время — напоминание нужно отправить заново.
@@ -282,7 +313,7 @@ export function updateClass(classId: number, input: ClassFields, actor: Actor): 
       .map((r) => r.userId);
   });
 
-  return { dto: getClassDto(classId, actor.id), rescheduledUserIds };
+  return { dto: getClassDto(classId, actor.id), rescheduledUserIds, substituteTeacherId };
 }
 
 /**
@@ -308,6 +339,7 @@ export function deleteOrCancelClass(
 
     if (userIds.length === 0) {
       tx.delete(classes).where(eq(classes.id, classId)).run();
+      if (current.coverUrl) void removeUpload(current.coverUrl);
       return { deleted: true, notified: 0, notifyUserIds: [] };
     }
 
