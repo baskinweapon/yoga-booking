@@ -281,3 +281,31 @@ export async function notifyTeacherWelcome(userId: number): Promise<void> {
     button: m.buttons.openTeacherStudio,
   }));
 }
+
+/** Сообщение преподавателя записавшимся. Возвращает, скольким дошло. */
+export async function notifyAttendeesMessage(classId: number, userIds: number[], sender: string, text: string): Promise<number> {
+  const info = loadClassInfo(classId);
+  if (!info) return 0;
+  const senderHtml = escapeHtml(sender);
+  const textHtml = escapeHtml(text);
+  let sent = 0;
+  for (const id of userIds) {
+    const r = await sendToUser(id, (m, lang) => ({
+      html: m.dm.teacherMessage(senderHtml, classBlock(info, lang), textHtml),
+      button: m.buttons.manageBooking,
+    }));
+    if (r === 'sent') sent++;
+    await sleep(40);
+  }
+  return sent;
+}
+
+/** Ученику: преподаватель отметил оплату. */
+export async function notifyPaymentReceived(classId: number, userId: number): Promise<void> {
+  const info = loadClassInfo(classId);
+  if (!info) return;
+  await sendToUser(userId, (m, lang) => ({
+    html: m.dm.paymentReceived(escapeHtml(info.teacher), classBlock(info, lang)),
+    button: m.buttons.manageBooking,
+  }));
+}

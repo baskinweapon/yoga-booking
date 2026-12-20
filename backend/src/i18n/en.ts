@@ -83,6 +83,8 @@ export const en: Messages = {
       `\n\n💳 <b>Payment goes directly to your teacher</b>` +
       (deposit ? ` — a ₪${deposit} deposit holds your spot` : ``) +
       `:\n${note}`,
+    teacherMessage: (sender, block, text) => `💬 <b>Message from ${sender}</b>\n\n${text}\n\n<i>About your booking:</i>\n${block}`,
+    paymentReceived: (teacher, block) => `✅ <b>${teacher} got your payment</b>\n\n${block}\n\nSee you on the mat 🌿`,
     teacherWelcome: (studio) =>
       `🪷 <b>Welcome to the ${studio} teaching team!</b>\n\n` +
       `Your <b>Teacher Studio</b> is now open in the app: add classes at your favourite beaches, parks and studios, ` +

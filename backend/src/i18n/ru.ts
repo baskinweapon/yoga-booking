@@ -92,6 +92,8 @@ export const ru: Messages = {
       `\n\n💳 <b>Оплата — напрямую преподавателю</b>` +
       (deposit ? ` (предоплата ₪${deposit} закрепляет место)` : ``) +
       `:\n${note}`,
+    teacherMessage: (sender, block, text) => `💬 <b>Сообщение от ${sender}</b>\n\n${text}\n\n<i>По вашей записи:</i>\n${block}`,
+    paymentReceived: (teacher, block) => `✅ <b>${teacher}: оплата получена</b>\n\n${block}\n\nДо встречи на коврике 🌿`,
     teacherWelcome: (studio) =>
       `🪷 <b>Добро пожаловать в команду преподавателей ${studio}!</b>\n\n` +
       `В приложении для вас открыта <b>Teacher Studio</b>: добавляйте занятия на любимых пляжах, в парках и студиях, ` +

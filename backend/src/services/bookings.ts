@@ -103,6 +103,7 @@ export function listMyBookings(userId: number, now = Date.now()): MyBookingDto[]
       own: isOwnSql(userId),
       wl: waitlistCountSql,
       membershipId: bookings.membershipId,
+      paidAt: bookings.paidAt,
     })
     .from(bookings)
     .innerJoin(classes, eq(bookings.classId, classes.id))
@@ -121,7 +122,7 @@ export function listMyBookings(userId: number, now = Date.now()): MyBookingDto[]
     .map((r) => ({
       id: r.bookingId,
       createdAt: r.createdAt.toISOString(),
-      class: toClassDto({ c: r.c, s: r.s, t: r.t, l: r.l, bookedCount: r.bookedCount, mine: 1, own: r.own, wl: r.wl, pos: 0, paid: r.membershipId !== null ? 1 : 0 }),
+      class: toClassDto({ c: r.c, s: r.s, t: r.t, l: r.l, bookedCount: r.bookedCount, mine: 1, own: r.own, wl: r.wl, pos: 0, paid: r.membershipId !== null ? 1 : 0, paidMark: r.paidAt ? 1 : 0 }),
     }));
 }
 

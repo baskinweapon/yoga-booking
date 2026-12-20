@@ -5,6 +5,9 @@ export const eventMsgs = defineMessages({
   en: {
     title: 'Events & retreats',
     see: 'Details',
+    share: 'Share',
+    manage: 'Manage',
+    shareText: '{title} — {when}. Book in the app 🌿',
     about: 'About this event',
     price: 'Price',
     deposit: 'Deposit',
@@ -16,6 +19,9 @@ export const eventMsgs = defineMessages({
   ru: {
     title: 'Мероприятия и ретриты',
     see: 'Подробнее',
+    share: 'Поделиться',
+    manage: 'Управлять',
+    shareText: '{title} — {when}. Записаться в приложении 🌿',
     about: 'О мероприятии',
     price: 'Стоимость',
     deposit: 'Предоплата',
@@ -25,6 +31,9 @@ export const eventMsgs = defineMessages({
     days: { one: '{n} день', few: '{n} дня', many: '{n} дней', other: '{n} дня' },
   },
   he: {
+    share: 'שיתוף',
+    manage: 'ניהול',
+    shareText: '{title} — {when}. הרשמה באפליקציה 🌿',
     title: 'אירועים וריטריטים',
     see: 'פרטים',
     about: 'על האירוע',

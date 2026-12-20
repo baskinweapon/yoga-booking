@@ -15,6 +15,7 @@ import type {
   LocationDto,
   LocationInput,
   MeDto,
+  MessageAttendeesResult,
   MeditationFinishDto,
   MeditationStartDto,
   MyBookingDto,
@@ -284,6 +285,31 @@ export function useMarkAllAttended(classId: number) {
   return useMutation({
     mutationFn: () => api<AttendeeDto[]>('POST', `/studio/classes/${classId}/attendance/all`),
     onSuccess: (list) => qc.setQueryData(qk.attendees(classId), list),
+  });
+}
+
+/** Оплата напрямую преподавателю: отметить «получено» (мгновенно в списке). */
+export function useMarkPaid(classId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { bookingId: number; paid: boolean }) =>
+      api<AttendeeDto[]>('POST', `/studio/classes/${classId}/paid`, body),
+    onMutate: (body) => {
+      const prev = qc.getQueryData<AttendeeDto[]>(qk.attendees(classId));
+      qc.setQueryData<AttendeeDto[]>(qk.attendees(classId), (list) =>
+        list?.map((a) => (a.bookingId === body.bookingId ? { ...a, paidAt: body.paid ? new Date().toISOString() : null } : a)),
+      );
+      return prev;
+    },
+    onError: (_e, _b, prev) => prev && qc.setQueryData(qk.attendees(classId), prev),
+    onSuccess: (list) => qc.setQueryData(qk.attendees(classId), list),
+  });
+}
+
+/** Сообщение всем записавшимся (бот пишет в личку). */
+export function useMessageAttendees(classId: number) {
+  return useMutation({
+    mutationFn: (text: string) => api<MessageAttendeesResult>('POST', `/studio/classes/${classId}/message`, { text }),
   });
 }
 

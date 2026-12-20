@@ -1,11 +1,12 @@
-import type { AsanaDto, ClassDto } from '@yoga/shared';
+import type { AsanaDto, ClassDto, ClassKind } from '@yoga/shared';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 
 export type Tab = 'schedule' | 'asanas' | 'practice' | 'yogi' | 'studio';
 
 export type Sheet =
   | { kind: 'asana'; asana: AsanaDto }
-  | { kind: 'class-form'; classId?: number; initial?: ClassDto; day?: string }
+  /** initial без classId — копия занятия; preset — сразу мероприятие */
+  | { kind: 'class-form'; classId?: number; initial?: ClassDto; day?: string; preset?: ClassKind }
   | { kind: 'attendees'; cls: ClassDto }
   | { kind: 'asana-form' }
   | { kind: 'teacher'; teacherId: number }

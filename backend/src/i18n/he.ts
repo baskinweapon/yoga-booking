@@ -84,6 +84,8 @@ export const he: Messages = {
       `\n\n💳 <b>התשלום ישירות למורה</b>` +
       (deposit ? ` (מקדמה של ₪${deposit} שומרת את המקום)` : ``) +
       `:\n${note}`,
+    teacherMessage: (sender, block, text) => `💬 <b>הודעה מ־${sender}</b>\n\n${text}\n\n<i>לגבי ההרשמה שלכם:</i>\n${block}`,
+    paymentReceived: (teacher, block) => `✅ <b>${teacher}: התשלום התקבל</b>\n\n${block}\n\nנתראה על המזרן 🌿`,
     teacherWelcome: (studio) =>
       `🪷 <b>ברוכים הבאים לצוות המורים של ${studio}!</b>\n\n` +
       `ה־<b>Teacher Studio</b> שלכם פתוח עכשיו באפליקציה: הוסיפו שיעורים בחופים, בפארקים ובסטודיו האהובים עליכם, ` +

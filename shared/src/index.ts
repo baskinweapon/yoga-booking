@@ -130,6 +130,8 @@ export interface ClassDto {
   deposit: number | null;
   /** Как оплатить преподавателю — только для записавшихся на платное занятие */
   payTo: string | null;
+  /** Преподаватель отметил, что моя оплата получена */
+  paidConfirmed: boolean;
 }
 
 export type Payment = 'pass' | 'studio' | 'free';
@@ -141,6 +143,8 @@ export interface AppConfigDto {
   cancelDeadlineMin: number;
   /** Отмена позже, чем за N минут до начала, считается поздней (0 — не отмечается). */
   lateCancelMin: number;
+  /** Ссылка на Mini App в Telegram (t.me/<bot>/<app>); к ней добавляется ?startapp=class_<id> */
+  appLink: string;
 }
 
 export interface MyBookingDto {
@@ -237,6 +241,8 @@ export interface AttendeeDto {
   /** История ученика за 90 дней (по всем занятиям) — чтобы учитель видел надёжность */
   noShows90: number;
   lateCancels90: number;
+  /** ISO: преподаватель отметил оплату напрямую ему (null — не отмечено) */
+  paidAt: string | null;
 }
 
 export type Attendance = 'attended' | 'no_show';
@@ -281,6 +287,8 @@ export interface ClassInput {
   kind?: ClassKind;
   /** Предоплата в ₪ для мероприятия */
   deposit?: number | null;
+  /** Копия: взять обложку этого мероприятия (дублирование) */
+  copyCoverFrom?: number;
   /** Сразу опубликовать анонс нового занятия в топик анонсов */
   announce?: boolean;
   /** Только при создании: повторять по дням недели (0 = вс … 6 = сб) до даты включительно */
@@ -428,3 +436,10 @@ export type AttendeePayment =
   | { kind: 'pass'; membershipId: number; left: number | null; expiresOn: string }
   | { kind: 'studio' }
   | { kind: 'free' };
+
+/** Результат рассылки записавшимся */
+export interface MessageAttendeesResult {
+  sent: number;
+  /** Не открыли личку с ботом — им не дошло */
+  skipped: number;
+}

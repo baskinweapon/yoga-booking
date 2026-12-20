@@ -2,6 +2,7 @@ import type { ClassDto, MeDto, MeditationFinishDto, MembershipDto, MyBookingDto,
 import { myMemberships } from '../services/memberships.js';
 import type { FastifyPluginAsync } from 'fastify';
 import { config } from '../config.js';
+import { miniAppBase } from '../bot/instance.js';
 import { listMyBookings, practiceStats } from '../services/bookings.js';
 import { getClassDto } from '../services/classes.js';
 import { setCanMessage } from '../services/users.js';
@@ -60,6 +61,7 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
         studioTz: config.STUDIO_TZ,
         cancelDeadlineMin: config.CANCEL_DEADLINE_MINUTES,
         lateCancelMin: config.LATE_CANCEL_MINUTES,
+        appLink: miniAppBase(),
       },
       bookings: listMyBookings(u.id),
       stats: { ...practiceStats(u.id), ...meditationsDto(u.id) },

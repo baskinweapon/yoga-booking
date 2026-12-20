@@ -373,6 +373,7 @@ export function listAttendees(classId: number, actor: Actor, now = Date.now()): 
       fromWaitlist: bookings.fromWaitlist,
       confirmedAt: bookings.confirmedAt,
       membershipId: bookings.membershipId,
+      paidAt: bookings.paidAt,
       // История ученика за 90 дней по всем занятиям студии
       noShows90: sql<number>`(select count(*) from bookings h join classes hc on hc.id = h.class_id where h.user_id = ${users.id} and h.attendance = 'no_show' and hc.starts_at >= ${since})`.mapWith(Number),
       lateCancels90: sql<number>`(select count(*) from bookings h where h.user_id = ${users.id} and h.late_cancel = 1 and h.cancelled_at >= ${since})`.mapWith(Number),
@@ -387,6 +388,7 @@ export function listAttendees(classId: number, actor: Actor, now = Date.now()): 
     ...r,
     confirmed: confirmedAt !== null,
     bookedAt: r.bookedAt.toISOString(),
+    paidAt: r.paidAt ? r.paidAt.toISOString() : null,
     payment: payments.get(r.bookingId) ?? { kind: 'studio' as const },
   }));
 }
@@ -438,4 +440,59 @@ export function markAllAttended(classId: number, actor: Actor, now = Date.now())
     .where(and(eq(bookings.classId, classId), eq(bookings.status, 'active'), isNull(bookings.attendance)))
     .run();
   return listAttendees(classId, actor, now);
+}
+
+/**
+ * Оплата напрямую преподавателю: отметить «получено» / снять отметку.
+ * notifyUserId — ученик, которому только что поставили отметку (для сообщения).
+ */
+export function markPaid(
+  classId: number,
+  bookingId: number,
+  paid: boolean,
+  actor: Actor,
+  now = Date.now(),
+): { attendees: AttendeeDto[]; notifyUserId: number | null } {
+  const cls = assertCanManage(classId, actor);
+  if (cls.price === 0) throw validation('This class is free');
+  const b = db
+    .select({ userId: bookings.userId, paidAt: bookings.paidAt })
+    .from(bookings)
+    .where(and(eq(bookings.id, bookingId), eq(bookings.classId, classId), eq(bookings.status, 'active')))
+    .get();
+  if (!b) throw notFound('Booking not found');
+  db.update(bookings)
+    .set(paid ? { paidAt: b.paidAt ?? new Date(now), paidMarkedBy: actor.id } : { paidAt: null, paidMarkedBy: null })
+    .where(eq(bookings.id, bookingId))
+    .run();
+  return { attendees: listAttendees(classId, actor, now), notifyUserId: paid && !b.paidAt ? b.userId : null };
+}
+
+/** Кому писать от имени преподавателя: активные записи занятия, которое не отменено и закончилось не больше суток назад. */
+export function attendeeRecipients(
+  classId: number,
+  actor: Actor,
+  now = Date.now(),
+): { cls: YogaClass; userIds: number[]; skipped: number; sender: string } {
+  const cls = assertCanManage(classId, actor);
+  if (cls.status === 'cancelled') throw new AppError(409, 'CLASS_CANCELLED', 'This class has been cancelled');
+  if (cls.startsAt.getTime() + cls.durationMin * 60_000 + 86_400_000 < now) throw validation('This class is over');
+  const rows = db
+    .select({ id: users.id, canMessage: users.canMessage })
+    .from(bookings)
+    .innerJoin(users, eq(bookings.userId, users.id))
+    .where(and(eq(bookings.classId, classId), eq(bookings.status, 'active')))
+    .all();
+  const ok = rows.filter((r) => r.canMessage).map((r) => r.id);
+  // Подпись: карточка преподавателя отправителя, иначе его имя в Telegram
+  const t = actor.teacherId ? db.select({ name: teachers.name }).from(teachers).where(eq(teachers.id, actor.teacherId)).get() : undefined;
+  const u = db.select({ firstName: users.firstName }).from(users).where(eq(users.id, actor.id)).get();
+  return { cls, userIds: ok, skipped: rows.length - ok.length, sender: t?.name ?? u?.firstName ?? config.STUDIO_NAME };
+}
+
+/** Файл обложки занятия, которым управляет actor, — для дублирования мероприятия. */
+export function coverFileOf(classId: number, actor: Actor): string | null {
+  const cls = db.select().from(classes).where(eq(classes.id, classId)).get();
+  if (!cls || !canManageClass(cls, actor)) return null;
+  return cls.coverUrl;
 }

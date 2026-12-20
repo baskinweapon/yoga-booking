@@ -34,6 +34,7 @@ export const scheduleMsgs = defineMessages({
     payTeacher: 'Payment goes directly to the teacher',
     payTeacherTo: 'How to pay {name}',
     depositHolds: 'A ₪{n} deposit holds your spot',
+    paidToTeacher: 'Payment received by the teacher',
     payAfterBooking: 'Payment goes directly to the teacher — you will see how to pay once you book.',
   },
   ru: {
@@ -67,6 +68,7 @@ export const scheduleMsgs = defineMessages({
     payTeacher: 'Оплата — напрямую преподавателю',
     payTeacherTo: 'Как оплатить: {name}',
     depositHolds: 'Предоплата ₪{n} закрепляет место',
+    paidToTeacher: 'Преподаватель получил оплату',
     payAfterBooking: 'Оплата — напрямую преподавателю: реквизиты появятся сразу после записи.',
   },
   he: {
@@ -100,6 +102,7 @@ export const scheduleMsgs = defineMessages({
     payTeacher: 'התשלום ישירות למורה',
     payTeacherTo: 'איך משלמים ל{name}',
     depositHolds: 'מקדמה של ₪{n} שומרת את המקום',
+    paidToTeacher: 'התשלום התקבל אצל המורה',
     payAfterBooking: 'התשלום ישירות למורה — פרטי התשלום יופיעו מיד אחרי ההרשמה.',
   },
 });

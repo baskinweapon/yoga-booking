@@ -23,6 +23,8 @@ interface Props {
   classId?: number;
   initial?: ClassDto;
   day?: string;
+  /** Новое мероприятие из Студии: сразу выбран вид «Воркшоп» */
+  preset?: ClassKind;
   depth: number;
   isTop: boolean;
 }
@@ -78,9 +80,11 @@ function seriesDates(first: string, weekdays: number[], until: string): string[]
  * Create Class / Edit Class (Teacher Studio).
  * Учитель всегда ведёт своё занятие сам; admin выбирает преподавателя.
  */
-export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Props) {
+export function ClassFormSheet({ me, classId, initial, day, preset, depth, isTop }: Props) {
   const tz = me.config.studioTz;
-  const { back } = useNav();
+  const { back, closeAll } = useNav();
+  /** Копия: все поля из initial, дата — на неделю позже */
+  const isCopy = !classId && !!initial;
   const toast = useToast();
   const styles = useStyles();
   const teachers = useTeachers();
@@ -96,7 +100,8 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
     { value: 'advanced', label: t('levelAdvanced') },
   ];
 
-  const start = initial ? toLocalInput(initial.startsAt, tz) : { date: day ?? addDays(todayKey(tz), 1), time: '19:00' };
+  const start0 = initial ? toLocalInput(initial.startsAt, tz) : { date: day ?? addDays(todayKey(tz), 1), time: preset ? '10:00' : '19:00' };
+  const start = isCopy ? { ...start0, date: addDays(start0.date, 7) } : start0;
   const [styleId, setStyleId] = useState<number | null>(initial?.style.id ?? null);
   const [teacherId, setTeacherId] = useState<number | null>(initial?.teacher.id ?? me.teacherId);
   const [locationId, setLocationId] = useState<number | null>(initial?.place?.id ?? null);
@@ -119,11 +124,11 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
   const [until, setUntil] = useState(() => addDays(start.date, 7 * 8 - 1));
 
   // Мероприятие: вид, окончание, предоплата, обложка
-  const [kind, setKind] = useState<ClassKind>(initial?.kind ?? 'class');
+  const [kind, setKind] = useState<ClassKind>(initial?.kind ?? preset ?? 'class');
   const isEvent = kind !== 'class';
   const end0 = initial ? toLocalInput(new Date(new Date(initial.startsAt).getTime() + initial.durationMin * 60_000).toISOString(), tz) : null;
-  const [endDate, setEndDate] = useState(end0?.date ?? start.date);
-  const [endTime, setEndTime] = useState(end0?.time ?? '21:00');
+  const [endDate, setEndDate] = useState(end0 ? (isCopy ? addDays(end0.date, 7) : end0.date) : start.date);
+  const [endTime, setEndTime] = useState(end0?.time ?? (preset ? '13:00' : '21:00'));
   const [depositOn, setDepositOn] = useState(!!initial?.deposit);
   const [depositText, setDepositText] = useState(initial?.deposit ? String(initial.deposit) : '');
   const deposit = depositOn && /^\d{1,5}$/.test(depositText.trim()) && Number(depositText) > 0 ? Number(depositText) : null;
@@ -190,7 +195,7 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
 
   const pickTeacher = me.isAdmin;
   const durations = DURATIONS.includes(durationMin) ? DURATIONS : [...DURATIONS, durationMin].sort((a, b) => a - b);
-  const minCapacity = Math.max(1, initial?.bookedCount ?? 1);
+  const minCapacity = Math.max(1, (classId && initial?.bookedCount) || 1);
   const valid =
     styleId !== null &&
     (!pickTeacher || teacherId !== null) &&
@@ -226,6 +231,8 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
       repeat: isNew && repeat && !isEvent ? { weekdays: [...repeatDays].sort(), until } : null,
       kind,
       deposit: isEvent ? deposit : null,
+      // копия мероприятия — с той же обложкой, если её не меняли
+      ...(isCopy && isEvent && !cover && !coverRemoved && initial?.coverUrl ? { copyCoverFrom: initial.id } : {}),
     };
     save.mutate(
       { id: classId, input },
@@ -233,7 +240,7 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
         onSuccess: async (res) => {
           haptic.success();
           // обложка — отдельным запросом, когда занятие уже сохранено
-          if (isEvent && (cover || (coverRemoved && initial?.coverUrl))) {
+          if (isEvent && (cover || (classId && coverRemoved && initial?.coverUrl))) {
             try {
               await coverMut.mutateAsync({ id: res.class.id, photo: cover });
             } catch (e) {
@@ -248,10 +255,12 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
             if (res.announced) toast(added + t('seriesAnnouncedSuffix'), 'success');
             else if (res.announced === false) toast(res.announceError ?? added + t('seriesNotAnnouncedSuffix'), 'error');
             else toast(added + t('seriesToScheduleSuffix'), 'success');
-          } else if (res.announced) toast(t('classAddedAnnounced'), 'success');
+          } else if (res.announced) toast(isEvent ? t('eventAddedAnnounced') : t('classAddedAnnounced'), 'success');
           else if (res.announced === false) toast(res.announceError ?? t('classAddedNotAnnounced'), 'error');
           else toast(isEvent ? t('eventAdded') : t('classAdded'), 'success');
-          back();
+          // копию открывали из карточки занятия — возвращаемся сразу в Студию, к новому занятию
+          if (isCopy) closeAll();
+          else back();
         },
         onError: (e) => {
           haptic.error();
@@ -267,7 +276,7 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
       depth={depth}
       header={
         <div className="pb-4">
-          <p className="text-[11px] font-bold tracking-widest text-muted uppercase">{classId ? t('edit') : t('teacherStudio')}</p>
+          <p className="text-[11px] font-bold tracking-widest text-muted uppercase">{classId ? t('edit') : isCopy ? t('copyKicker') : t('teacherStudio')}</p>
           <h2 className="mt-1 font-display text-2xl font-medium">
             {isEvent ? (classId ? t('editEvent') : t('createEvent')) : classId ? t('editClass') : t('createClass')}
           </h2>
@@ -506,7 +515,7 @@ export function ClassFormSheet({ me, classId, initial, day, depth, isTop }: Prop
             <Stepper label={t('moreSpots')} onClick={() => setCapacity((c) => Math.min(500, c + 1))}>
               +
             </Stepper>
-            {initial && initial.bookedCount > 0 && <span className="text-xs text-muted">{t('alreadyBooked', { n: initial.bookedCount })}</span>}
+            {classId && initial && initial.bookedCount > 0 && <span className="text-xs text-muted">{t('alreadyBooked', { n: initial.bookedCount })}</span>}
           </div>
         </Field>
 

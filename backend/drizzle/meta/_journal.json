@@ -99,6 +99,13 @@
       "when": 1797765212261,
       "tag": "0013_teachers_events",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1797773608633,
+      "tag": "0014_booking_paid",
+      "breakpoints": true
     }
   ]
 }

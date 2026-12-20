@@ -1,7 +1,7 @@
 import type { MultipartFile } from '@fastify/multipart';
 import { randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { open, rename, unlink } from 'node:fs/promises';
+import { copyFile, open, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { config } from '../config.js';
@@ -41,3 +41,16 @@ export async function saveImage(part: MultipartFile): Promise<string> {
 }
 
 export const removeUpload = (name: string) => unlink(join(config.uploadsDir, name)).catch(() => undefined);
+
+/** Копия загруженного файла под новым именем (дублирование мероприятия с обложкой). null — исходника нет. */
+export async function copyUpload(name: string): Promise<string | null> {
+  const ext = name.split('.').pop();
+  if (!ext || !/^(jpg|png|webp)$/.test(ext) || name.includes('/') || name.includes('\\')) return null;
+  const copy = `${randomUUID()}.${ext}`;
+  try {
+    await copyFile(join(config.uploadsDir, name), join(config.uploadsDir, copy));
+    return copy;
+  } catch {
+    return null;
+  }
+}

@@ -22,6 +22,8 @@ export interface ClassRow {
   pos: number;
   /** Моя запись оплачена абонементом (1) или в студии (0) */
   paid?: number;
+  /** Преподаватель отметил мою оплату (1) */
+  paidMark?: number;
 }
 
 export const toStyleDto = (s: Style): StyleDto => ({
@@ -69,7 +71,8 @@ export const toClassDto = (r: ClassRow): ClassDto => ({
   coverUrl: uploadUrl(r.c.coverUrl),
   deposit: r.c.deposit,
   // Платёжные реквизиты учителя — только тому, кто записан на платное
-  payTo: r.mine === 1 && r.c.price !== 0 && !r.paid ? r.t.paymentNote : null,
+  payTo: r.mine === 1 && r.c.price !== 0 && !r.paid && !r.paidMark ? r.t.paymentNote : null,
+  paidConfirmed: r.mine === 1 && r.paidMark === 1,
 });
 
 /** Кол-во активных записей на занятие (коррелированный подзапрос). */
@@ -81,6 +84,10 @@ export const isMineSql = (userId: number) =>
 /** Моя активная запись списана с абонемента */
 export const isPaidSql = (userId: number) =>
   sql<number>`exists(select 1 from bookings b where b.class_id = ${classes.id} and b.user_id = ${userId} and b.status = 'active' and b.membership_id is not null)`.mapWith(Number);
+
+/** Преподаватель отметил оплату моей активной записи */
+export const isPaidMarkSql = (userId: number) =>
+  sql<number>`exists(select 1 from bookings b where b.class_id = ${classes.id} and b.user_id = ${userId} and b.status = 'active' and b.paid_at is not null)`.mapWith(Number);
 
 /** Сколько человек ждёт места. */
 export const waitlistCountSql = sql<number>`(select count(*) from waitlist w where w.class_id = ${classes.id} and w.status = 'waiting')`.mapWith(Number);
@@ -109,6 +116,7 @@ export function selectClassRows(userId: number) {
       wl: waitlistCountSql,
       pos: myWaitlistPosSql(userId),
       paid: isPaidSql(userId),
+      paidMark: isPaidMarkSql(userId),
     })
     .from(classes)
     .innerJoin(styles, eq(classes.styleId, styles.id))

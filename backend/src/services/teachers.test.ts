@@ -160,3 +160,44 @@ test('an event never uses a class pass, a regular class does', async () => {
   assert.equal(classesSvc.getClassDto(ev.id, 400).myPayment, 'studio');
   assert.equal(classesSvc.getClassDto(ev.id, 400).payTo, 'Bit 050-0000000');
 });
+
+test('teacher marks a direct payment: student sees it, payment details hide', () => {
+  const cls = classesSvc.createClass(input({ startsAtLocal: `${day(6)}T18:00` }), actor(200));
+  bookClass(500, cls.id);
+  const bookingId = classesSvc.listAttendees(cls.id, actor(200))[0]!.bookingId;
+  assert.equal(classesSvc.getClassDto(cls.id, 500).payTo, 'Bit 050-0000000');
+
+  // чужой преподаватель не может отмечать
+  assert.throws(() => classesSvc.markPaid(cls.id, bookingId, true, actor(300)), AppError);
+
+  const r = classesSvc.markPaid(cls.id, bookingId, true, actor(200));
+  assert.ok(r.attendees[0]!.paidAt);
+  assert.equal(r.notifyUserId, 500);
+  const seen = classesSvc.getClassDto(cls.id, 500);
+  assert.equal(seen.paidConfirmed, true);
+  assert.equal(seen.payTo, null);
+  // повторная отметка не шлёт второе сообщение
+  assert.equal(classesSvc.markPaid(cls.id, bookingId, true, actor(200)).notifyUserId, null);
+
+  const undone = classesSvc.markPaid(cls.id, bookingId, false, actor(200));
+  assert.equal(undone.attendees[0]!.paidAt, null);
+  assert.equal(classesSvc.getClassDto(cls.id, 500).paidConfirmed, false);
+
+  const free = classesSvc.createClass(input({ startsAtLocal: `${day(6)}T20:00`, price: 0 }), actor(200));
+  bookClass(500, free.id);
+  const fb = classesSvc.listAttendees(free.id, actor(200))[0]!.bookingId;
+  assert.throws(() => classesSvc.markPaid(free.id, fb, true, actor(200)), AppError);
+});
+
+test('message recipients: only students the bot can write to; signed by the teacher card', () => {
+  const cls = classesSvc.createClass(input({ startsAtLocal: `${day(7)}T18:00` }), actor(200));
+  bookClass(400, cls.id);
+  bookClass(500, cls.id);
+  setCanMessage(400, false);
+  setCanMessage(500, true);
+  const r = classesSvc.attendeeRecipients(cls.id, actor(200));
+  assert.deepEqual(r.userIds, [500]);
+  assert.equal(r.skipped, 1);
+  assert.equal(r.sender, 'Noa Levi');
+  assert.throws(() => classesSvc.attendeeRecipients(cls.id, actor(300)), AppError);
+});

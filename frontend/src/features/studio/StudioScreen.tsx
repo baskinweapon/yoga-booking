@@ -7,7 +7,7 @@ import { useNav } from '../../app/nav';
 import { CardSkeleton, EmptyState } from '../../components/EmptyState';
 import { SeatsBar } from '../../components/SeatsBar';
 import { Segmented } from '../../components/ui/Form';
-import { CameraIcon, PinIcon, PlusIcon, UsersIcon } from '../../components/ui/Icons';
+import { CameraIcon, PinIcon, PlusIcon, SparkleIcon, UsersIcon } from '../../components/ui/Icons';
 import { addDays, dayKey, dayTitle, timeOf, todayKey } from '../../lib/dates';
 import { itemVariants, listVariants } from '../../lib/motion';
 import { haptic } from '../../lib/telegram';
@@ -48,13 +48,20 @@ export function StudioScreen({ me }: { me: MeDto }) {
       <div className="grid grid-cols-2 gap-3">
         <ActionTile icon={<PlusIcon />} title={t('createClass')} sub={t('createClassSub')} onClick={() => open({ kind: 'class-form' })} />
         <ActionTile
-          icon={<CameraIcon />}
-          title={t('publishAsana')}
-          sub={asanas.data ? t('posesInCatalog', { n: asanas.data.length }) : t('photoTechnique')}
+          icon={<SparkleIcon />}
+          title={t('newEvent')}
+          sub={t('newEventSub')}
           tone="clay"
-          onClick={() => open({ kind: 'asana-form' })}
+          onClick={() => open({ kind: 'class-form', preset: 'workshop' })}
         />
       </div>
+
+      <RowButton
+        icon={<CameraIcon width={20} height={20} />}
+        title={t('publishAsana')}
+        sub={asanas.data ? t('posesInCatalog', { n: asanas.data.length }) : t('photoTechnique')}
+        onClick={() => open({ kind: 'asana-form' })}
+      />
 
       {me.teacherId !== null && <MyProfileRow teacherId={me.teacherId} />}
 
@@ -260,6 +267,28 @@ function ActionTile({
         <span className="block text-[15px] leading-tight font-bold">{title}</span>
         <span className="mt-1 block text-xs opacity-85">{sub}</span>
       </span>
+    </motion.button>
+  );
+}
+
+/** Строка-действие (Asana Lab) — компактнее больших плиток. */
+function RowButton({ icon, title, sub, onClick }: { icon: ReactNode; title: string; sub: string; onClick: () => void }) {
+  return (
+    <motion.button
+      type="button"
+      whileTap={{ scale: 0.98 }}
+      onClick={() => {
+        haptic.tap();
+        onClick();
+      }}
+      className="flex w-full items-center gap-3 rounded-[22px] bg-card p-3.5 text-start shadow-soft ring-1 ring-line/60"
+    >
+      <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#a95f3f]/12 text-[#a95f3f]">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold">{title}</span>
+        <span className="block truncate text-xs text-muted">{sub}</span>
+      </span>
+      <ChevronIcon width={16} height={16} className="shrink-0 -rotate-90 text-muted rtl:rotate-90" />
     </motion.button>
   );
 }

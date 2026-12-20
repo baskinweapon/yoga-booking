@@ -6,13 +6,13 @@ import { LevelBadge } from '../../components/Avatar';
 import { BookButton } from '../../components/BookButton';
 import { langNames } from '../../components/LangTags';
 import { SeatsBar } from '../../components/SeatsBar';
-import { ClockIcon, MatIcon } from '../../components/ui/Icons';
+import { ClockIcon, MatIcon, ShareIcon, UsersIcon } from '../../components/ui/Icons';
 import { Sheet } from '../../components/ui/Sheet';
 import { useBookingActions } from '../../hooks/useBookingActions';
 import { useT } from '../../i18n/core';
 import { eventDays, eventWhen } from '../../lib/dates';
 import { ease } from '../../lib/motion';
-import { haptic } from '../../lib/telegram';
+import { classShareUrl, haptic, shareLink } from '../../lib/telegram';
 import { KindBadge, MyBookingExtras, PayToTeacher, PlaceCard, TeacherRow } from '../schedule/ClassCard';
 import { scheduleMsgs } from '../schedule/messages';
 import { EventCover } from './EventCover';
@@ -72,9 +72,36 @@ export function EventSheet({ initial, me, depth, isTop }: { initial: ClassDto; m
           initial={{ opacity: 0, scale: 0.97 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.4, ease }}
-          className="overflow-hidden rounded-[24px] shadow-soft"
+          className="relative overflow-hidden rounded-[24px] shadow-soft"
         >
           <EventCover cls={cls} className="aspect-[16/10] w-full" />
+          <div className="absolute end-3 top-3 flex gap-2">
+            {(cls.isOwn || me.isAdmin) && (
+              <button
+                type="button"
+                onClick={() => {
+                  haptic.tap();
+                  open({ kind: 'attendees', cls });
+                }}
+                className="flex h-9 items-center gap-1.5 rounded-full bg-black/45 px-3 text-xs font-bold text-white backdrop-blur-md"
+              >
+                <UsersIcon width={15} height={15} /> {t('manage')}
+              </button>
+            )}
+            {!cancelled && (
+              <button
+                type="button"
+                aria-label={t('share')}
+                onClick={() => {
+                  haptic.tap();
+                  shareLink(classShareUrl(me.config.appLink, cls.id), t('shareText', { title: cls.title ?? cls.style.name, when: eventWhen(cls.startsAt, cls.durationMin, tz) }));
+                }}
+                className="flex size-9 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-md"
+              >
+                <ShareIcon width={17} height={17} />
+              </button>
+            )}
+          </div>
         </motion.div>
 
         <div>

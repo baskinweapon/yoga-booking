@@ -1,22 +1,22 @@
 import type { Attendance, AttendeeDto, ClassDto, MeDto } from '@yoga/shared';
 import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
-import { useAttendees, useClass, useClassWaitlist, useDeleteClass, useMarkAllAttended, useMarkAttendance } from '../../api/hooks';
+import { useAttendees, useClass, useClassWaitlist, useDeleteClass, useMarkAllAttended, useMarkAttendance, useMarkPaid, useMessageAttendees } from '../../api/hooks';
 import { useNav } from '../../app/nav';
 import { Avatar } from '../../components/Avatar';
 import { EmptyState } from '../../components/EmptyState';
 import { SeatsBar } from '../../components/SeatsBar';
-import { CheckIcon, CloseIcon, PencilIcon } from '../../components/ui/Icons';
+import { ChatIcon, CheckIcon, CloseIcon, CopyIcon, PencilIcon, ShareIcon } from '../../components/ui/Icons';
 import { inputCls } from '../../components/ui/Form';
 import { Sheet } from '../../components/ui/Sheet';
 import { useToast } from '../../components/ui/Toast';
-import { dayTitle, dayKey, endTimeOf, relativeDay, timeOf } from '../../lib/dates';
+import { dayTitle, dayKey, endTimeOf, eventWhen, relativeDay, timeOf } from '../../lib/dates';
 import { useT } from '../../i18n/core';
 import { common } from '../../i18n/common';
 import { studioMsgs } from './messages';
 import { passMsgs } from '../passes/messages';
 import { itemVariants } from '../../lib/motion';
-import { confirmDialog, haptic, openTelegramProfile } from '../../lib/telegram';
+import { classShareUrl, confirmDialog, haptic, openTelegramProfile, shareLink } from '../../lib/telegram';
 
 /** Записавшиеся на занятие (имя, @username) + управление: изменить, отменить/удалить. */
 export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me: MeDto; depth: number }) {
@@ -31,6 +31,8 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
   const waitlist = useClassWaitlist(initial.id);
   const mark = useMarkAttendance(initial.id);
   const markAll = useMarkAllAttended(initial.id);
+  const markPaid = useMarkPaid(initial.id);
+  const [composing, setComposing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [reason, setReason] = useState('');
   /** Для серии: отменить и все следующие занятия */
@@ -52,6 +54,17 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
   const present = q.data?.filter((a) => a.attendance === 'attended').length ?? 0;
   const noShows = q.data?.filter((a) => a.attendance === 'no_show').length ?? 0;
   const unmarked = n - present - noShows;
+  // Оплата напрямую преподавателю: кто платит не абонементом
+  const payable = cls.price !== 0 ? (q.data?.filter((a) => a.payment.kind === 'studio') ?? []) : [];
+  const paidCount = payable.filter((a) => a.paidAt).length;
+  const togglePaid = (a: AttendeeDto) => {
+    haptic.tap();
+    markPaid.mutate({ bookingId: a.bookingId, paid: !a.paidAt }, { onError: (e) => toast(e.message, 'error') });
+  };
+  const share = () => {
+    haptic.tap();
+    shareLink(classShareUrl(me.config.appLink, cls.id), t('shareText', { title: cls.title ?? cls.style.name, when: eventWhen(cls.startsAt, cls.durationMin, tz) }));
+  };
 
   const setAttendance = (a: AttendeeDto, value: Attendance) => {
     haptic.tap();
@@ -98,10 +111,16 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
       header={
         <div className="pb-4">
           <p className="text-[11px] font-bold tracking-widest text-muted uppercase">
-            {dayTitle(dayKey(cls.startsAt, tz))} ·{' '}
-            <span dir="ltr">
-              {timeOf(cls.startsAt, tz)}–{endTimeOf(cls.startsAt, cls.durationMin, tz)}
-            </span>
+            {cls.durationMin > 24 * 60 ? (
+              eventWhen(cls.startsAt, cls.durationMin, tz)
+            ) : (
+              <>
+                {dayTitle(dayKey(cls.startsAt, tz))} ·{' '}
+                <span dir="ltr">
+                  {timeOf(cls.startsAt, tz)}–{endTimeOf(cls.startsAt, cls.durationMin, tz)}
+                </span>
+              </>
+            )}
           </p>
           <h2 className="mt-1 font-display text-2xl font-medium">{cls.title ?? cls.style.name}</h2>
           <p className="mt-0.5 text-sm text-muted">
@@ -155,7 +174,41 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
             >
               <CloseIcon width={16} height={16} /> {cls.bookedCount > 0 ? t('cancelClass') : t('delete')}
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                haptic.tap();
+                open({ kind: 'class-form', initial: cls });
+              }}
+              className="flex items-center justify-center gap-2 rounded-2xl bg-card py-3 text-sm font-bold ring-1 ring-line"
+            >
+              <CopyIcon width={16} height={16} /> {t('duplicate')}
+            </button>
+            <button
+              type="button"
+              onClick={share}
+              className="flex items-center justify-center gap-2 rounded-2xl bg-card py-3 text-sm font-bold ring-1 ring-line"
+            >
+              <ShareIcon width={16} height={16} /> {t('shareClass')}
+            </button>
           </div>
+        )}
+
+        {!cancelled && canManage && n > 0 && (
+          composing ? (
+            <MessageComposer classId={cls.id} onDone={() => setComposing(false)} />
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                haptic.tap();
+                setComposing(true);
+              }}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-sage-soft py-3 text-sm font-bold text-sage ring-1 ring-sage/30"
+            >
+              <ChatIcon width={17} height={17} /> {t('messageAll')}
+            </button>
+          )
         )}
 
         <AnimatePresence initial={false}>
@@ -239,6 +292,12 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
           {attendanceOpen && n > 0 && unmarked > 0 && (
             <p className="mb-1 text-xs text-muted">{t('markHint')}</p>
           )}
+          {canManage && payable.length > 0 && (
+            <p className="mb-1 text-xs text-muted">
+              <b className={paidCount === payable.length ? 'text-sage' : 'text-gold'}>{t('paidSummary', { paid: paidCount, total: payable.length })}</b>
+              {paidCount < payable.length ? ' · ' + t('paidHint') : ''}
+            </p>
+          )}
           {q.isPending ? (
             <p className="py-10 text-center text-sm text-muted">{tc('loading')}</p>
           ) : q.isError ? (
@@ -273,7 +332,7 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
                       {' · '}
                       {t('bookedWhen', { when: relativeDay(a.bookedAt, tz) })} · {timeOf(a.bookedAt, tz)}
                     </p>
-                    <HistoryBadges a={a} />
+                    <HistoryBadges a={a} paidToggle={canManage && cls.price !== 0 && a.payment.kind === 'studio' ? () => togglePaid(a) : null} />
                   </div>
                   {attendanceOpen && (
                     <div className="flex shrink-0 gap-1.5">
@@ -339,7 +398,7 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
 const ATTENDANCE_OPENS_MIN = 30;
 
 /** Небольшие пометки: записан из очереди, история за 90 дней. */
-function HistoryBadges({ a }: { a: AttendeeDto }) {
+function HistoryBadges({ a, paidToggle }: { a: AttendeeDto; paidToggle: (() => void) | null }) {
   const t = useT(studioMsgs);
   const tp = useT(passMsgs);
   const items: { text: string; warn?: boolean }[] = [];
@@ -348,14 +407,25 @@ function HistoryBadges({ a }: { a: AttendeeDto }) {
     items.push({
       text: a.payment.left === null ? tp('badgePassUnlimited') : tp('badgePass', { left: tp('badgeLeft', { n: a.payment.left }) }),
     });
-  } else if (a.payment.kind === 'studio') items.push({ text: tp('badgeStudio'), warn: true });
+  } else if (a.payment.kind === 'studio' && !paidToggle) items.push({ text: tp('badgeStudio'), warn: true });
   if (a.confirmed && !a.attendance) items.push({ text: t('confirmed') });
   if (a.fromWaitlist) items.push({ text: t('fromWaitlist') });
   if (a.noShows90 > 0) items.push({ text: t('noShows90', { n: a.noShows90 }), warn: true });
   if (a.lateCancels90 > 0) items.push({ text: t('lateCancels90', { n: a.lateCancels90 }), warn: true });
-  if (!items.length) return null;
+  if (!items.length && !paidToggle) return null;
   return (
     <div className="mt-1 flex flex-wrap gap-1">
+      {paidToggle && (
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.9 }}
+          aria-pressed={!!a.paidAt}
+          onClick={paidToggle}
+          className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-bold ring-1 transition-colors ${a.paidAt ? 'bg-sage text-on-sage ring-sage' : 'bg-gold/20 text-ink ring-gold/50'}`}
+        >
+          {a.paidAt ? <CheckIcon width={11} height={11} strokeWidth={3} /> : '₪'} {a.paidAt ? t('paid') : t('markPaid')}
+        </motion.button>
+      )}
       {items.map((it) => (
         <span
           key={it.text}
@@ -394,5 +464,73 @@ function MarkButton({
     >
       {children}
     </motion.button>
+  );
+}
+
+/** Сообщение всем записавшимся: бот пишет каждому в личку с подписью преподавателя. */
+function MessageComposer({ classId, onDone }: { classId: number; onDone: () => void }) {
+  const t = useT(studioMsgs);
+  const tc = useT(common);
+  const toast = useToast();
+  const send = useMessageAttendees(classId);
+  const [text, setText] = useState('');
+  const templates = [t('tplWater'), t('tplPlace'), t('tplSoon')];
+  const submit = () => {
+    const v = text.trim();
+    if (!v) return;
+    send.mutate(v, {
+      onSuccess: (r) => {
+        haptic.success();
+        toast(t('messageSent', { n: r.sent }) + (r.skipped ? t('messageSkipped', { n: r.skipped }) : ''), 'success');
+        onDone();
+      },
+      onError: (e) => {
+        haptic.error();
+        toast(e.message, 'error');
+      },
+    });
+  };
+  return (
+    <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="space-y-2.5 rounded-[24px] bg-sage-soft/60 p-4 ring-1 ring-sage/20">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-bold">{t('messageAll')}</span>
+        <button type="button" onClick={onDone} aria-label={t('closeComposer')} className="text-muted">
+          <CloseIcon width={18} height={18} />
+        </button>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {templates.map((tpl) => (
+          <button
+            key={tpl}
+            type="button"
+            onClick={() => {
+              haptic.select();
+              setText((cur) => (cur.trim() ? `${cur.trimEnd()}\n${tpl}` : tpl));
+            }}
+            className="rounded-full bg-card px-2.5 py-1 text-xs font-semibold ring-1 ring-line"
+          >
+            {tpl.trim()}
+          </button>
+        ))}
+      </div>
+      <textarea
+        value={text}
+        autoFocus
+        rows={3}
+        maxLength={1000}
+        onChange={(e) => setText(e.target.value)}
+        placeholder={t('messagePlaceholder')}
+        className={`${inputCls} resize-none`}
+      />
+      <p className="text-xs text-muted">{t('messageHint')}</p>
+      <button
+        type="button"
+        disabled={!text.trim() || send.isPending}
+        onClick={submit}
+        className="w-full rounded-2xl bg-sage py-3 font-bold text-on-sage disabled:opacity-50"
+      >
+        {send.isPending ? tc('loading') : t('send')}
+      </button>
+    </motion.div>
   );
 }

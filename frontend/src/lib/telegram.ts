@@ -130,3 +130,17 @@ export function downloadFile(url: string, fileName: string) {
   }
   openExternal(url);
 }
+
+/** Ссылка, открывающая занятие / мероприятие прямо в Mini App (обрабатывается в App: start_param class_<id>). */
+export function classShareUrl(appLink: string, classId: number): string {
+  const sep = appLink.includes('?') ? '&' : '?';
+  return `${appLink}${sep}startapp=class_${classId}`;
+}
+
+/** class_<id> из ссылки t.me/<bot>/<app>?startapp=… (или ?startapp= в обычном браузере) */
+export function startClassId(): number | null {
+  const fromTg = (WebApp.initDataUnsafe as { start_param?: string } | undefined)?.start_param;
+  const p = fromTg ?? new URLSearchParams(location.search).get('startapp') ?? new URLSearchParams(location.search).get('tgWebAppStartParam');
+  const m = p?.match(/^class_(\d+)$/);
+  return m ? Number(m[1]) : null;
+}

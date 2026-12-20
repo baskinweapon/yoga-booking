@@ -60,6 +60,10 @@ export interface Messages {
     followSubstitute: (teacherHtml: string, block: string) => string;
     /** Строка к подтверждению записи: как оплатить напрямую преподавателю */
     payTo: (noteHtml: string, deposit: number | null) => string;
+    /** Сообщение преподавателя всем записавшимся */
+    teacherMessage: (senderHtml: string, block: string, textHtml: string) => string;
+    /** Преподаватель отметил, что оплата получена */
+    paymentReceived: (teacherHtml: string, block: string) => string;
     teacherWelcome: (studioHtml: string) => string;
     /** Новый уровень йога; unlocked — что открылось (уже на языке получателя) */
     yogiLevelUp: (level: number, unlocked: string[], practices: number) => string;

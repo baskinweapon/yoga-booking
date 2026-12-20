@@ -2,21 +2,31 @@
  * Teacher Studio — роли teacher и admin.
  * Учитель управляет только своими занятиями (создал или ведёт) и своими асанами; admin — любыми.
  */
-import type { AsanaLevel, AttendeeDto, ClassDto, CreateAsanaResult, LocationDto, SaveClassResult, TeacherProfileEditDto } from '@yoga/shared';
+import type { AsanaLevel, AttendeeDto, MessageAttendeesResult, ClassDto, CreateAsanaResult, LocationDto, SaveClassResult, TeacherProfileEditDto } from '@yoga/shared';
 import type { FastifyRequest } from 'fastify';
 import { CLASS_KINDS, LANGS } from '../db/schema.js';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { GroupNotConfiguredError } from '../bot/group.js';
-import { notifyClassCancelled, notifyClassRescheduled, notifyFollowersNewClass, notifyFollowersSubstitute } from '../bot/notify.js';
+import {
+  notifyAttendeesMessage,
+  notifyClassCancelled,
+  notifyClassRescheduled,
+  notifyFollowersNewClass,
+  notifyFollowersSubstitute,
+  notifyPaymentReceived,
+} from '../bot/notify.js';
 import { followersToNotify, getTeacherEdit, setTeacherPhoto, updateTeacherProfile } from '../services/teachers.js';
 import { validation } from '../lib/errors.js';
 import { isLocalDate, isLocalDateTime } from '../lib/time.js';
-import { removeUpload, saveImage } from '../lib/uploads.js';
+import { copyUpload, removeUpload, saveImage } from '../lib/uploads.js';
 import { requireStaff } from '../middleware/auth.js';
 import { assertCanManageAsana, createAsana, deleteAsana, getAsana, publishAsana, toAsanaDto } from '../services/asanas.js';
 import { announceNewClass } from '../services/classAnnounce.js';
 import {
+  attendeeRecipients,
+  coverFileOf,
+  markPaid,
   cancelSeriesFrom,
   createClass,
   createClassSeries,
@@ -56,6 +66,8 @@ const ClassBody = z.object({
   kind: z.enum(CLASS_KINDS).default('class'),
   deposit: z.number().int('Deposit in whole shekels').min(1).max(20000).nullish().transform((v) => v ?? null),
   announce: z.boolean().default(false),
+  /** Дублирование мероприятия: скопировать обложку этого занятия */
+  copyCoverFrom: z.number().int().positive().optional(),
   /** Только при создании: серия повторяющихся занятий */
   repeat: z
     .object({
@@ -71,6 +83,10 @@ const ClassBody = z.object({
     ctx.addIssue({ code: 'custom', path: ['deposit'], message: 'A deposit is only for events' });
   }
 });
+
+/** Защита от двойного нажатия «Отправить»: classId → время последней рассылки */
+const lastMessageAt = new Map<number, number>();
+const MESSAGE_COOLDOWN_MS = 60_000;
 
 const CancelBody = z
   .object({
@@ -182,11 +198,17 @@ export const studioRoutes: FastifyPluginAsync = async (studio) => {
   });
 
   studio.post('/classes', async (req, reply): Promise<SaveClassResult> => {
-    const { announce, repeat, ...body } = ClassBody.parse(req.body);
+    const { announce, repeat, copyCoverFrom, ...body } = ClassBody.parse(req.body);
     // Серия: анонсируется только первое занятие — остальные попадут в субботний анонс недели
-    const { dto, seriesCount } = repeat
+    let { dto, seriesCount } = repeat
       ? (({ first, count }) => ({ dto: first, seriesCount: count }))(createClassSeries(body, repeat, req.actor))
       : { dto: createClass(body, req.actor), seriesCount: undefined };
+    // Копия мероприятия — с той же обложкой (до анонса, чтобы пост вышел с картинкой)
+    if (copyCoverFrom && body.kind !== 'class') {
+      const src = coverFileOf(copyCoverFrom, req.actor);
+      const copy = src ? await copyUpload(src) : null;
+      if (copy) dto = setClassCover(dto.id, copy, req.actor).dto;
+    }
     reply.status(201);
     // Подписчикам учителя — личное сообщение о новом занятии / серии
     const followers = followersToNotify(dto.teacher.id, [req.actor.id]);
@@ -204,7 +226,7 @@ export const studioRoutes: FastifyPluginAsync = async (studio) => {
 
   studio.patch('/classes/:id', async (req): Promise<SaveClassResult> => {
     const { id } = IdParams.parse(req.params);
-    const { announce: _ignored, repeat: _noRepeat, ...body } = ClassBody.parse(req.body);
+    const { announce: _ignored, repeat: _noRepeat, copyCoverFrom: _noCopy, ...body } = ClassBody.parse(req.body);
     const { dto, rescheduledUserIds, substituteTeacherId } = updateClass(id, body, req.actor);
     if (rescheduledUserIds.length) background(notifyClassRescheduled(id, rescheduledUserIds), req.log);
     // Замена: подписчикам нового учителя (если занятие ещё впереди)
@@ -255,6 +277,27 @@ export const studioRoutes: FastifyPluginAsync = async (studio) => {
   studio.post('/classes/:id/attendance/all', async (req): Promise<AttendeeDto[]> => {
     const { id } = IdParams.parse(req.params);
     return markAllAttended(id, req.actor);
+  });
+
+  /** Оплата напрямую преподавателю: отметить / снять. Ученику при отметке — сообщение «оплата получена». */
+  studio.post('/classes/:id/paid', async (req): Promise<AttendeeDto[]> => {
+    const { id } = IdParams.parse(req.params);
+    const body = z.object({ bookingId: z.number().int().positive(), paid: z.boolean() }).parse(req.body);
+    const r = markPaid(id, body.bookingId, body.paid, req.actor);
+    if (r.notifyUserId) background(notifyPaymentReceived(id, r.notifyUserId), req.log);
+    return r.attendees;
+  });
+
+  /** Сообщение всем записавшимся в личку от имени преподавателя (не чаще раза в минуту на занятие). */
+  studio.post('/classes/:id/message', async (req): Promise<MessageAttendeesResult> => {
+    const { id } = IdParams.parse(req.params);
+    const { text } = z.object({ text: z.string().trim().min(1).max(1000) }).parse(req.body);
+    const r = attendeeRecipients(id, req.actor);
+    const last = lastMessageAt.get(id) ?? 0;
+    if (Date.now() - last < MESSAGE_COOLDOWN_MS) throw validation('You just sent a message — wait a minute before the next one');
+    lastMessageAt.set(id, Date.now());
+    const sent = await notifyAttendeesMessage(id, r.userIds, r.sender, text);
+    return { sent, skipped: r.skipped + (r.userIds.length - sent) };
   });
 
   /** Обложка мероприятия (multipart: photo). */

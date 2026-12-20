@@ -211,6 +211,9 @@ export const bookings = sqliteTable(
     fromWaitlist: integer('from_waitlist', { mode: 'boolean' }).notNull().default(false),
     /** Абонемент, с которого списано занятие (null — оплата в студии). Возврат — вычисляемый, см. services/memberships.ts */
     membershipId: integer('membership_id').references(() => memberships.id, { onDelete: 'set null' }),
+    /** Преподаватель отметил, что ученик заплатил ему напрямую (пока нет платёжной системы). */
+    paidAt: integer('paid_at', { mode: 'timestamp_ms' }),
+    paidMarkedBy: integer('paid_marked_by').references(() => users.id, { onDelete: 'set null' }),
   },
   (t) => [
     // Одна активная запись на пользователя и занятие; после отмены можно записаться снова.

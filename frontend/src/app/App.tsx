@@ -1,4 +1,4 @@
-import type { MeDto } from '@yoga/shared';
+import type { ClassDto, MeDto } from '@yoga/shared';
 import { AnimatePresence, motion } from 'motion/react';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
@@ -19,7 +19,8 @@ import { TeacherEditSheet } from '../features/teachers/TeacherEditSheet';
 import { EventSheet } from '../features/events/EventSheet';
 import { useBackButton } from '../hooks/telegram-buttons';
 import { screenVariants } from '../lib/motion';
-import { haptic, isTelegram } from '../lib/telegram';
+import { haptic, isTelegram, startClassId } from '../lib/telegram';
+import { api } from '../api/client';
 import { useNav, type Sheet, type Tab } from './nav';
 import { TabBar } from './TabBar';
 
@@ -68,7 +69,8 @@ export function App() {
 }
 
 function Shell({ me }: { me: MeDto }) {
-  const { tab, sheets, back } = useNav();
+  const { tab, sheets, back, open } = useNav();
+  useDeepLinkClass(open);
   const my = useMyBookings();
   const activeBookings = (my.data ?? me.bookings).filter((b) => b.class.status === 'scheduled').length;
 
@@ -105,12 +107,26 @@ function Shell({ me }: { me: MeDto }) {
   );
 }
 
+/** Ссылка t.me/<bot>/<app>?startapp=class_<id> (поделились мероприятием, анонс в группе) — сразу открываем занятие. */
+function useDeepLinkClass(open: (s: Sheet) => void) {
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current) return;
+    done.current = true;
+    const id = startClassId();
+    if (!id) return;
+    api<ClassDto>('GET', `/classes/${id}`)
+      .then((cls) => open({ kind: 'event', cls }))
+      .catch(() => undefined); // удалено / нет доступа — просто расписание
+  }, [open]);
+}
+
 function sheetKey(s: Sheet, i: number): string {
   switch (s.kind) {
     case 'asana':
       return `${i}-asana-${s.asana.id}`;
     case 'class-form':
-      return `${i}-form-${s.classId ?? 'new'}`;
+      return `${i}-form-${s.classId ?? (s.initial ? `copy-${s.initial.id}` : 'new')}`;
     case 'attendees':
       return `${i}-att-${s.cls.id}`;
     case 'asana-form':
@@ -129,7 +145,7 @@ function SheetView({ sheet, me, depth, isTop }: { sheet: Sheet; me: MeDto; depth
     case 'asana':
       return <AsanaSheet asana={sheet.asana} depth={depth} />;
     case 'class-form':
-      return <ClassFormSheet me={me} classId={sheet.classId} initial={sheet.initial} day={sheet.day} depth={depth} isTop={isTop} />;
+      return <ClassFormSheet me={me} classId={sheet.classId} initial={sheet.initial} day={sheet.day} preset={sheet.preset} depth={depth} isTop={isTop} />;
     case 'attendees':
       return <AttendeesSheet cls={sheet.cls} me={me} depth={depth} />;
     case 'asana-form':

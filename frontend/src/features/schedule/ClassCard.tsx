@@ -266,6 +266,11 @@ export function KindBadge({ kind }: { kind: Exclude<ClassDto['kind'], 'class'> }
 export function PayToTeacher({ cls, booked }: { cls: ClassDto; booked: boolean }) {
   const t = useT(scheduleMsgs);
   if (cls.price === 0 || cls.myPayment === 'pass') return null;
+  if (booked && cls.paidConfirmed) {
+    return (
+      <p className="inline-flex items-center gap-1.5 rounded-full bg-sage-soft px-3 py-1 text-[12px] font-semibold text-sage">✓ {t('paidToTeacher')}</p>
+    );
+  }
   if (!booked) {
     if (cls.price === null && !cls.deposit) return null;
     return <p className="text-[12.5px] leading-snug text-muted">{t('payAfterBooking')}</p>;

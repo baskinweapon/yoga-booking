@@ -29,6 +29,12 @@ export function miniAppLink(startParam?: string): string {
   return `${base}?${param}`;
 }
 
+/** Ссылка на Mini App без параметра — фронтенд добавляет ?startapp=class_<id>. */
+export function miniAppBase(): string {
+  if (!username) return config.WEBAPP_URL;
+  return config.APP_NAME ? `https://t.me/${username}/${config.APP_NAME}` : `https://t.me/${username}`;
+}
+
 /** @username бота (из BOT_USERNAME или getMe при старте). */
 export function botUsername(): string | undefined {
   return username;
