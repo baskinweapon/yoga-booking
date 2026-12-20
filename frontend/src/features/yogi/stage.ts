@@ -26,6 +26,7 @@ import { createEnvironment, type Environment } from './environment';
 import { createPost, type Post } from './post';
 import type { YogiLook } from '@yoga/shared';
 import { colorOf, DEFAULT_LOOK } from './look';
+import { buildDecor, isDecor } from './decor';
 import { loadParts, type Parts } from './parts';
 import { heatOf, muscleLengths, type MuscleId } from './muscles';
 
@@ -62,6 +63,7 @@ export class YogiStage {
   private raf = 0;
   private visible = true;
   private disposed = false;
+  private decor: Object3D | null = null;
   private rig: Rig | null = null;
   private hipsRest = new Vector3();
   /** Высота щиколотки над полом в покое — ниже неё стопы не опускаем */
@@ -440,6 +442,10 @@ export class YogiStage {
     this.look = look;
     this.rig?.setLook?.(look, this.parts);
     this.env.setMatColor(colorOf('mat', look.mat));
+    // декор у коврика — в сцене, не в риге (миниатюры его не показывают)
+    this.decor?.removeFromParent();
+    this.decor = isDecor(look.decor) ? buildDecor(look.decor) : null;
+    if (this.decor) this.scene.add(this.decor);
     if (!this.partsRequested) {
       this.partsRequested = true;
       loadParts()

@@ -230,7 +230,7 @@ diffuseColor.rgb *= 0.8 + 0.28 * smoothstep(-0.9, 0.9, strand);`,
     if (!parts) return;
     for (const o of worn) o.removeFromParent();
     worn = [];
-    for (const name of [`hair_${look.hair}`, look.accessory !== 'none' ? `acc_${look.accessory}` : '']) {
+    for (const name of [`hair_${look.hair}`, look.accessory !== 'none' && !isJewelry(look.accessory) ? `acc_${look.accessory}` : '']) {
       const src = name && parts.get(name);
       if (!src) continue;
       const o = src.clone();
@@ -246,9 +246,10 @@ diffuseColor.rgb *= 0.8 + 0.28 * smoothstep(-0.9, 0.9, strand);`,
       B('head').add(o);
       worn.push(o);
     }
-    // браслеты, мала, цепочки — строятся в коде и крепятся к своим костям
-    if (isJewelry(look.accessory)) {
-      for (const { bone, object } of buildJewelry(look.accessory, bodyKind(look.body))) {
+    // украшения (браслеты, мала, чокер…) и венок/ободок — строятся в коде и крепятся к своим костям
+    for (const id of [look.jewelry, look.accessory]) {
+      if (!id || !isJewelry(id)) continue;
+      for (const { bone, object } of buildJewelry(id, bodyKind(look.body))) {
         B(bone).add(object);
         worn.push(object);
       }

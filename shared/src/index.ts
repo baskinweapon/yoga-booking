@@ -210,6 +210,10 @@ export interface YogiLook {
   body?: string;
   /** Растительность на лице */
   facial?: string;
+  /** Украшение (браслеты, мала, чокер…) — отдельно от аксессуара на голове */
+  jewelry?: string;
+  /** Предмет у коврика (свечи, чаша, растение…) */
+  decor?: string;
 }
 
 export interface PracticeStatsDto {

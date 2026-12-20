@@ -54,6 +54,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
   const [loading, setLoading] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [hint, setHint] = useState(true);
+  const [allRewards, setAllRewards] = useState(false);
   const lv = levelFor(practicesOf(me.stats));
   const savedLook = resolveLook(me.yogiLook, lv.level);
   const lookKey = JSON.stringify(savedLook);
@@ -523,7 +524,13 @@ export default function YogiScreen({ me }: { me: MeDto }) {
               />
             </div>
             <ul className="mt-4 grid grid-cols-5 gap-2">
-              {REWARDS.map((r) => {
+              {/* 29 наград: открытые последние 5 + 5 ближайших; остальные — по кнопке */}
+              {REWARDS.filter((_, i) => {
+                if (allRewards) return true;
+                const nextAt = REWARDS.findIndex((x) => x.level > lv.level);
+                const from = nextAt < 0 ? REWARDS.length - 10 : Math.max(0, Math.min(nextAt - 5, REWARDS.length - 10));
+                return i >= from && i < from + 10;
+              }).map((r) => {
                 const open = lv.level >= r.level;
                 const next = lv.nextReward?.key === r.key;
                 return (
@@ -556,6 +563,13 @@ export default function YogiScreen({ me }: { me: MeDto }) {
                 );
               })}
             </ul>
+            <button
+              type="button"
+              onClick={() => setAllRewards((v) => !v)}
+              className="mx-auto mt-3 block rounded-full px-4 py-1.5 text-xs font-semibold text-sage neu-sm"
+            >
+              {allRewards ? t("fewerRewards") : `${t("allRewards")} · ${REWARDS.length}`}
+            </button>
           </section>
         </>
       )}

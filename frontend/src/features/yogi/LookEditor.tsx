@@ -17,10 +17,10 @@ type YogiKey = keyof typeof yogiMsgs.en;
 export type LookTab = 'look' | 'face' | 'clothes' | 'mat';
 
 const TABS: { id: LookTab; slots: LookSlot[] }[] = [
-  { id: 'look', slots: ['body', 'skin', 'hair', 'hairColor', 'accessory'] },
+  { id: 'look', slots: ['body', 'skin', 'hair', 'hairColor', 'accessory', 'jewelry'] },
   { id: 'face', slots: ['eyes', 'eyeColor', 'brows', 'mouth', 'facial'] },
   { id: 'clothes', slots: ['top', 'topColor', 'bottom', 'bottomColor'] },
-  { id: 'mat', slots: ['mat'] },
+  { id: 'mat', slots: ['mat', 'decor'] },
 ];
 
 const isColor = (slot: LookSlot) => CATALOG[slot].every((o) => o.color);
