@@ -509,9 +509,9 @@ if (vBind.z > 0.06 && y > 1.47 && y < 1.64) {
 
   // ---- глаза ----
   vec2 e = vec2(abs(f.x) - 0.036, f.y + 0.001);
-  vec2 er = vec2(0.0098, 0.0135);                       // круглые
-  if (eyeT > 0.5 && eyeT < 1.5) er = vec2(0.0118, 0.0098); // миндаль
-  if (eyeT > 2.5 && eyeT < 3.5) er = vec2(0.0112, 0.0152); // сияющие
+  vec2 er = vec2(0.0128, 0.0132);                       // круглые
+  if (eyeT > 0.5 && eyeT < 1.5) er = vec2(0.0132, 0.0102); // миндаль
+  if (eyeT > 2.5 && eyeT < 3.5) er = vec2(0.0125, 0.0148); // сияющие
   float eo = length(e / vec2(er.x, er.y * max(open, 0.05)));
   float eyeA = (1.0 - smoothstep(1.0 - px * 90.0, 1.0 + px * 90.0, eo)) * smoothstep(0.08, 0.3, open);
   float lid = 0.0;
@@ -580,13 +580,31 @@ if (vBind.z > 0.06 && y > 1.47 && y < 1.64) {
   }
 
   // румянец
-  float blush = (1.0 - smoothstep(0.004, 0.018, length(vec2(abs(f.x) - 0.053, f.y + 0.026)))) * (0.12 + 0.1 * uHappy);
-  cloth = mix(cloth, vec3(0.93, 0.5, 0.5), blush);
+  float blush = (1.0 - smoothstep(0.002, 0.022, length(vec2((abs(f.x) - 0.052) * 0.85, f.y + 0.024)))) * (0.16 + 0.1 * uHappy);
+  cloth = mix(cloth, cloth * vec3(1.08, 0.78, 0.74), blush);
+  // нижняя губа — мягкий тон под линией рта (у открытой улыбки свой рисунок)
+  float lowLip = (1.0 - smoothstep(0.55, 1.0, length(vec2(m.x / 0.0088, (m.y - curv * m.x * m.x + 0.0029) / 0.0023)))) * step(mouthT, 2.5);
+  cloth = mix(cloth, uSkin * vec3(0.86, 0.6, 0.58), lowLip * 0.45);
   cloth = mix(cloth, uBrow, browA);
   vec3 lip = uSkin * vec3(0.62, 0.38, 0.38);
   cloth = mix(cloth, mix(vec3(0.86, 0.45, 0.45), vec3(0.42, 0.13, 0.14), smoothstep(0.0012, 0.0035, m.y - (-0.0105 + 60.0 * m.x * m.x))), mouthFill);
   cloth = mix(cloth, lip, mouthA);
-  cloth = mix(cloth, lash, max(max(eyeA, closedA), lid));
+  // глаз: белок с тенью от века, радужка с тёмным ободком и светлым низом, зрачок, линия ресниц сверху
+  vec2 ic = vec2(0.0, -0.0008);
+  float ri = min(er.y * 0.74, er.x * 0.7);
+  float id = length(e - ic);
+  float irisA = (1.0 - smoothstep(ri - px * 1.2, ri + px * 1.2, id)) * eyeA;
+  float pupilA = (1.0 - smoothstep(ri * 0.46 - px, ri * 0.46 + px, id)) * eyeA;
+  float ny = e.y / max(er.y * open, 1e-4);
+  vec3 sclera = vec3(0.96, 0.94, 0.91) * (1.0 - 0.22 * smoothstep(0.1, 0.95, ny));
+  vec3 iris = mix(vec3(0.09, 0.055, 0.035), vec3(0.3, 0.18, 0.09), smoothstep(0.15, 0.95, -(e.y - ic.y) / ri * 0.5 + 0.55));
+  iris = mix(iris, vec3(0.1, 0.06, 0.04), smoothstep(0.72, 1.0, id / ri)); // ободок
+  iris *= 1.0 - 0.3 * smoothstep(0.2, 0.9, ny);                              // тень века
+  float lashTop = smoothstep(0.78, 0.9, eo) * (1.0 - smoothstep(1.14, 1.22, eo)) * smoothstep(-0.35, 0.15, ny) * smoothstep(0.08, 0.3, open);
+  cloth = mix(cloth, sclera, eyeA);
+  cloth = mix(cloth, iris, irisA);
+  cloth = mix(cloth, vec3(0.04, 0.03, 0.03), pupilA);
+  cloth = mix(cloth, lash, max(max(lashTop, closedA), lid));
   cloth = mix(cloth, vec3(1.0), glint);
 }
 float clothM = max(topM, botM);
