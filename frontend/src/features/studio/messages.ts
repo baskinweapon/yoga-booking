@@ -22,6 +22,7 @@ export const studioMsgs = defineMessages({
     paid: 'Paid',
     markPaid: 'Mark paid',
     paidSummary: 'Paid: {paid} of {total}',
+    unpaidBadge: '₪ {n} unpaid',
     paidHint: 'Tap “Mark paid” when the money arrives — the student gets a confirmation.',
     // StudioScreen
     viewMine: 'My Classes',
@@ -248,6 +249,7 @@ export const studioMsgs = defineMessages({
     paid: 'Оплачено',
     markPaid: 'Отметить оплату',
     paidSummary: 'Оплатили: {paid} из {total}',
+    unpaidBadge: '₪ не оплатили: {n}',
     paidHint: 'Нажмите «Отметить оплату», когда деньги пришли, — ученик получит подтверждение.',
     viewMine: 'Мои',
     viewAll: 'Все',
@@ -511,6 +513,7 @@ export const studioMsgs = defineMessages({
     paid: 'שולם',
     markPaid: 'סימון תשלום',
     paidSummary: 'שילמו: {paid} מתוך {total}',
+    unpaidBadge: '₪ לא שילמו: {n}',
     paidHint: 'לחצו «סימון תשלום» כשהכסף הגיע — התלמיד יקבל אישור.',
     viewMine: 'שלי',
     viewAll: 'הכל',

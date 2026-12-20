@@ -1,7 +1,7 @@
 import type { ClassDto, TeacherProfileDto } from '@yoga/shared';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
-import { notifyBookingCancelled, notifyBookingConfirmed } from '../bot/notify.js';
+import { notifyBookingCancelled, notifyBookingConfirmed, notifyTeacherBooking } from '../bot/notify.js';
 import { config } from '../config.js';
 import { isLocalDate, todayLocal } from '../lib/time.js';
 import { bookClass, cancelBooking } from '../services/bookings.js';
@@ -70,6 +70,7 @@ export const classRoutes: FastifyPluginAsync = async (app) => {
       const { id } = IdParams.parse(req.params);
       const booking = bookClass(req.user.id, id);
       background(notifyBookingConfirmed(booking.id), req.log);
+      background(notifyTeacherBooking(id, req.user.id, 'booked'), req.log);
       reply.status(201);
       return getClassDto(id, req.user.id);
     });
@@ -78,6 +79,7 @@ export const classRoutes: FastifyPluginAsync = async (app) => {
       const { id } = IdParams.parse(req.params);
       cancelBooking(req.user.id, id, config.CANCEL_DEADLINE_MINUTES);
       background(notifyBookingCancelled(req.user.id, id), req.log);
+      background(notifyTeacherBooking(id, req.user.id, 'cancelled'), req.log);
       fillWaitlistAndNotify(id, req.log);
       return getClassDto(id, req.user.id);
     });

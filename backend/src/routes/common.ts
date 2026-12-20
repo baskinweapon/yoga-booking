@@ -1,6 +1,6 @@
 import type { FastifyBaseLogger } from 'fastify';
 import { z } from 'zod';
-import { notifySpotOpen, notifyWaitlistBooked } from '../bot/notify.js';
+import { notifySpotOpen, notifyWaitlistBooked, notifyTeacherBooking } from '../bot/notify.js';
 import { fillFromWaitlist } from '../services/waitlist.js';
 
 export const IdParams = z.object({ id: z.coerce.number().int().positive() });
@@ -24,7 +24,10 @@ export function background(task: Promise<unknown>, log: Log, what = 'notificatio
 /** Место освободилось (отмена записи, рост вместимости) — отдать его очереди и уведомить. */
 export function fillWaitlistAndNotify(classId: number, log: Log): void {
   const { booked, spotOpenUserIds } = fillFromWaitlist(classId);
-  for (const b of booked) background(notifyWaitlistBooked(b.userId, classId), log);
+  for (const b of booked) {
+    background(notifyWaitlistBooked(b.userId, classId), log);
+    background(notifyTeacherBooking(classId, b.userId, 'waitlist'), log);
+  }
   if (spotOpenUserIds.length) background(notifySpotOpen(classId, spotOpenUserIds), log);
   if (booked.length) log.info({ classId, booked: booked.length }, 'waitlist: spots filled');
 }

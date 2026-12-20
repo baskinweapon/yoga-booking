@@ -24,6 +24,7 @@ export const he: Messages = {
     findAClass: 'מציאת שיעור',
     bookNow: 'להרשמה עכשיו',
     openTeacherStudio: 'פתיחת Teacher Studio',
+    whoIsComing: 'מי נרשם',
     openMyYogi: 'לפתוח את היוגי שלי',
     openTheApp: 'פתיחת האפליקציה',
     imComing: 'אגיע 🙏',
@@ -84,6 +85,12 @@ export const he: Messages = {
       `\n\n💳 <b>התשלום ישירות למורה</b>` +
       (deposit ? ` (מקדמה של ₪${deposit} שומרת את המקום)` : ``) +
       `:\n${note}`,
+    teacherBooked: (s, block, c) => `🌿 <b>הרשמה חדשה: ${s}</b>\n\n${block}\n\n${c}`,
+    teacherCancelled: (s, block, c) => `↩️ <b>${s} ביטלו את ההרשמה</b>\n\n${block}\n\n${c}`,
+    teacherFromWaitlist: (s, block, c) => `🔁 <b>${s} קיבלו מקום מרשימת ההמתנה</b>\n\n${block}\n\n${c}`,
+    teacherCounts: (b, cap, unpaid) => `👥 נרשמו <b>${b}/${cap}</b>` + (unpaid ? ` · 💳 עוד לא שילמו: <b>${unpaid}</b>` : ``),
+    teacherDigest: (lines, n, people) =>
+      `🌙 <b>מחר יש לכם ${n === 1 ? 'שיעור אחד' : `${n} שיעורים`}</b> · ${people} נרשמו\n\n${lines.join('\n')}\n\nערב טוב — נתראה על המזרן 🌿`,
     teacherMessage: (sender, block, text) => `💬 <b>הודעה מ־${sender}</b>\n\n${text}\n\n<i>לגבי ההרשמה שלכם:</i>\n${block}`,
     paymentReceived: (teacher, block) => `✅ <b>${teacher}: התשלום התקבל</b>\n\n${block}\n\nנתראה על המזרן 🌿`,
     teacherWelcome: (studio) =>

@@ -23,6 +23,7 @@ export const en: Messages = {
     findAClass: 'Find a Class',
     bookNow: 'Book Now',
     openTeacherStudio: 'Open Teacher Studio',
+    whoIsComing: 'Who’s coming',
     openMyYogi: 'Open my yogi',
     openTheApp: 'Open the App',
     imComing: "I'm coming 🙏",
@@ -83,6 +84,12 @@ export const en: Messages = {
       `\n\n💳 <b>Payment goes directly to your teacher</b>` +
       (deposit ? ` — a ₪${deposit} deposit holds your spot` : ``) +
       `:\n${note}`,
+    teacherBooked: (s, block, c) => `🌿 <b>New booking: ${s}</b>\n\n${block}\n\n${c}`,
+    teacherCancelled: (s, block, c) => `↩️ <b>${s} cancelled</b>\n\n${block}\n\n${c}`,
+    teacherFromWaitlist: (s, block, c) => `🔁 <b>${s} got a spot from the waitlist</b>\n\n${block}\n\n${c}`,
+    teacherCounts: (b, cap, unpaid) => `👥 Booked <b>${b}/${cap}</b>` + (unpaid ? ` · 💳 not paid yet: <b>${unpaid}</b>` : ``),
+    teacherDigest: (lines, n, people) =>
+      `🌙 <b>Tomorrow you teach ${n === 1 ? 'one class' : `${n} classes`}</b> · ${people} booked\n\n${lines.join('\n')}\n\nSleep well — see you on the mat 🌿`,
     teacherMessage: (sender, block, text) => `💬 <b>Message from ${sender}</b>\n\n${text}\n\n<i>About your booking:</i>\n${block}`,
     paymentReceived: (teacher, block) => `✅ <b>${teacher} got your payment</b>\n\n${block}\n\nSee you on the mat 🌿`,
     teacherWelcome: (studio) =>

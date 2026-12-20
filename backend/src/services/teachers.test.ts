@@ -201,3 +201,54 @@ test('message recipients: only students the bot can write to; signed by the teac
   assert.equal(r.sender, 'Noa Levi');
   assert.throws(() => classesSvc.attendeeRecipients(cls.id, actor(300)), AppError);
 });
+
+test('teacher alerts: events only by default, never about own booking, can be switched', async () => {
+  const alerts = await import('./teacherAlerts.js');
+  const plain = classesSvc.createClass(input({ startsAtLocal: `${day(9)}T18:00` }), actor(200));
+  const ev = classesSvc.createClass(
+    input({ startsAtLocal: `${day(9)}T09:00`, kind: 'workshop', title: 'Arm balance workshop', durationMin: 180 }),
+    actor(200),
+  );
+  assert.equal(alerts.teacherToAlert(plain.id, 500), null);
+  assert.equal(alerts.teacherToAlert(ev.id, 500), 200);
+  assert.equal(alerts.teacherToAlert(ev.id, 200), null); // сам записался
+
+  teachersSvc.updateTeacherProfile(noaTeacher, { ...teachersSvc.getTeacherEdit(noaTeacher, actor(200)), notifyBookings: 'all' }, actor(200));
+  assert.equal(alerts.teacherToAlert(plain.id, 500), 200);
+  teachersSvc.updateTeacherProfile(noaTeacher, { ...teachersSvc.getTeacherEdit(noaTeacher, actor(200)), notifyBookings: 'off' }, actor(200));
+  assert.equal(alerts.teacherToAlert(ev.id, 500), null);
+  // без настроек в запросе (старый клиент) — остаются прежними
+  const kept = teachersSvc.updateTeacherProfile(noaTeacher, { ...teachersSvc.getTeacherEdit(noaTeacher, actor(200)), notifyBookings: undefined }, actor(200));
+  assert.equal(kept.notifyBookings, 'off');
+  teachersSvc.updateTeacherProfile(noaTeacher, { ...kept, notifyBookings: 'events' }, actor(200));
+
+  bookClass(400, ev.id);
+  bookClass(500, ev.id);
+  const c = alerts.classCounts(ev.id);
+  assert.deepEqual([c.booked, c.payable, c.unpaid], [2, 2, 2]);
+  const b = classesSvc.listAttendees(ev.id, actor(200)).find((a) => a.userId === 500)!;
+  classesSvc.markPaid(ev.id, b.bookingId, true, actor(200));
+  assert.equal(alerts.classCounts(ev.id).unpaid, 1);
+  assert.equal(classesSvc.listStudioClasses(actor(200), 'mine').find((x) => x.id === ev.id)?.unpaidCount, 1);
+});
+
+test('evening digest: after 20:00 once per evening, only teachers with classes tomorrow', async () => {
+  const alerts = await import('./teacherAlerts.js');
+  const { zonedToUtc } = await import('../lib/time.js');
+  setCanMessage(200, true);
+  setCanMessage(300, true);
+  const today = day(0);
+  // у Noa завтра есть занятия (созданы выше на day(1)), у Dan — нет
+  assert.deepEqual(alerts.dueDigests(zonedToUtc(`${today}T18:00`, 'Asia/Jerusalem')).due, []);
+  const evening = zonedToUtc(`${today}T20:30`, 'Asia/Jerusalem');
+  const { due } = alerts.dueDigests(evening);
+  assert.deepEqual(due.map((d) => d.userId), [200]);
+  assert.ok(due[0]!.items.length >= 1);
+  assert.ok(due[0]!.items.every((i) => i.startsAt.getTime() >= zonedToUtc(`${day(1)}T00:00`, 'Asia/Jerusalem').getTime()));
+  alerts.markDigestSent(noaTeacher, today);
+  assert.deepEqual(alerts.dueDigests(evening).due, []);
+  // выключил сводку — не приходит и завтра
+  teachersSvc.updateTeacherProfile(noaTeacher, { ...teachersSvc.getTeacherEdit(noaTeacher, actor(200)), dailyDigest: false }, actor(200));
+  db.update(schema.teachers).set({ digestSentOn: null }).run();
+  assert.deepEqual(alerts.dueDigests(evening).due, []);
+});

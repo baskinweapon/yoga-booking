@@ -231,9 +231,16 @@ function StudioClassRow({ cls, tz, showTeacher, onOpen }: { cls: ClassDto; tz: s
           </div>
         )}
       </div>
-      <span className="flex shrink-0 items-center gap-1 rounded-full bg-bg px-2.5 py-1.5 text-xs font-bold text-ink/80 ring-1 ring-line tabular-nums">
-        <UsersIcon width={14} height={14} />
-        {cls.bookedCount}/{cls.capacity}
+      <span className="flex shrink-0 flex-col items-end gap-1">
+        <span className="flex items-center gap-1 rounded-full bg-bg px-2.5 py-1.5 text-xs font-bold text-ink/80 ring-1 ring-line tabular-nums">
+          <UsersIcon width={14} height={14} />
+          {cls.bookedCount}/{cls.capacity}
+        </span>
+        {!cancelled && (cls.unpaidCount ?? 0) > 0 && (
+          <span className="rounded-full bg-gold/20 px-2 py-0.5 text-[10.5px] font-bold text-ink ring-1 ring-gold/50 tabular-nums">
+            {t('unpaidBadge', { n: cls.unpaidCount! })}
+          </span>
+        )}
       </span>
     </motion.button>
   );

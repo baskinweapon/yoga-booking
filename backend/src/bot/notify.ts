@@ -9,7 +9,8 @@ import { config } from '../config.js';
 import { db } from '../db/client.js';
 import { bookings, classes, locations, styles, teachers, type Lang } from '../db/schema.js';
 import { DATE_LOCALES, langLine, langTag, t, type Messages } from '../i18n/index.js';
-import { formatHuman } from '../lib/time.js';
+import { formatHuman, formatTime } from '../lib/time.js';
+import { classCounts, teacherToAlert, type Digest } from '../services/teacherAlerts.js';
 import { mapsHref } from '../services/locations.js';
 import { reminderCallback } from '../services/reminderActions.js';
 import { getUser, setCanMessage, userLang } from '../services/users.js';
@@ -307,5 +308,44 @@ export async function notifyPaymentReceived(classId: number, userId: number): Pr
   await sendToUser(userId, (m, lang) => ({
     html: m.dm.paymentReceived(escapeHtml(info.teacher), classBlock(info, lang)),
     button: m.buttons.manageBooking,
+  }));
+}
+
+/** Mini App с параметром: ?startapp=class_<id> открывает занятие, ?tab=studio — Студию. */
+const appUrl = (param: string) => `${config.WEBAPP_URL}${config.WEBAPP_URL.includes('?') ? '&' : '?'}${param}`;
+
+const studentName = (u: { firstName: string; lastName: string | null; username: string | null }) =>
+  escapeHtml([u.firstName, u.lastName].filter(Boolean).join(' ')) + (u.username ? ` (@${escapeHtml(u.username)})` : '');
+
+/** Преподавателю: запись / отмена / место из очереди на его занятие (если включено в его настройках). */
+export async function notifyTeacherBooking(classId: number, studentId: number, what: 'booked' | 'cancelled' | 'waitlist'): Promise<void> {
+  const teacherUserId = teacherToAlert(classId, studentId);
+  if (!teacherUserId) return;
+  const info = loadClassInfo(classId);
+  const student = getUser(studentId);
+  if (!info || !student) return;
+  const c = classCounts(classId);
+  const name = studentName(student);
+  await sendToUser(teacherUserId, (m, lang) => {
+    const counts = m.dm.teacherCounts(c.booked, c.capacity, c.unpaid);
+    const block = classBlock(info, lang, { compactLangs: true });
+    const html =
+      what === 'booked' ? m.dm.teacherBooked(name, block, counts)
+      : what === 'cancelled' ? m.dm.teacherCancelled(name, block, counts)
+      : m.dm.teacherFromWaitlist(name, block, counts);
+    return { html, keyboard: new InlineKeyboard().webApp(m.buttons.whoIsComing, appUrl(`startapp=class_${classId}`)) };
+  });
+}
+
+/** Вечерняя сводка на завтра. */
+export async function notifyTeacherDigest(d: Digest): Promise<SendResult> {
+  const people = d.items.reduce((s, i) => s + i.counts.booked, 0);
+  return sendToUser(d.userId, (m) => ({
+    html: m.dm.teacherDigest(
+      d.items.map((i) => `<b>${escapeHtml(formatTime(i.startsAt, config.STUDIO_TZ))}</b> ${escapeHtml(i.name)} — ${m.dm.teacherCounts(i.counts.booked, i.counts.capacity, i.counts.unpaid).replace(/^👥 /, '')}`),
+      d.items.length,
+      people,
+    ),
+    keyboard: new InlineKeyboard().webApp(m.buttons.openTeacherStudio, appUrl('tab=studio')),
   }));
 }

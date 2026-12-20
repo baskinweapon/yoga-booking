@@ -11,6 +11,7 @@ import { addDays, weekday, zonedToUtc } from '../lib/time.js';
 import type { Actor } from '../middleware/auth.js';
 import { selectClassRows, toClassDto, toStyleDto, toTeacherDto } from './mappers.js';
 import { expireWaitlist } from './waitlist.js';
+import { classCounts } from './teacherAlerts.js';
 
 export interface ClassFields {
   styleId: number;
@@ -113,7 +114,9 @@ export function listStudioClasses(actor: Actor, scope: 'mine' | 'all', days = 60
     .map(toClassDto)
     // занятие ещё идёт — оставляем; закончилось — убираем
     .filter((c) => new Date(c.startsAt).getTime() + c.durationMin * 60_000 > now);
-  return scope === 'all' && actor.role === 'admin' ? rows : rows.filter((c) => c.isOwn);
+  const list = scope === 'all' && actor.role === 'admin' ? rows : rows.filter((c) => c.isOwn);
+  // Сколько записавшихся ещё не заплатили напрямую преподавателю — бейдж в списке Студии
+  return list.map((c) => ({ ...c, unpaidCount: c.price === 0 ? 0 : classCounts(c.id).unpaid }));
 }
 
 /** Учитель управляет только своими занятиями (создал или ведёт), admin — любыми. */

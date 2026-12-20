@@ -4,7 +4,7 @@
  */
 import type { AsanaLevel, AttendeeDto, MessageAttendeesResult, ClassDto, CreateAsanaResult, LocationDto, SaveClassResult, TeacherProfileEditDto } from '@yoga/shared';
 import type { FastifyRequest } from 'fastify';
-import { CLASS_KINDS, LANGS } from '../db/schema.js';
+import { CLASS_KINDS, LANGS, TEACHER_NOTIFY } from '../db/schema.js';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { GroupNotConfiguredError } from '../bot/group.js';
@@ -157,6 +157,8 @@ const TeacherProfileBody = z.object({
     'Instagram: just the username',
   ),
   paymentNote: optionalText(300),
+  notifyBookings: z.enum(TEACHER_NOTIFY).optional(),
+  dailyDigest: z.boolean().optional(),
 });
 
 /** multipart с одним файлом «photo» → имя файла в uploads. */

@@ -32,6 +32,7 @@ export const ru: Messages = {
     findAClass: 'Выбрать занятие',
     bookNow: 'Записаться',
     openTeacherStudio: 'Открыть Teacher Studio',
+    whoIsComing: 'Кто записан',
     openMyYogi: 'Открыть моего йога',
     openTheApp: 'Открыть приложение',
     imComing: 'Я приду 🙏',
@@ -92,6 +93,12 @@ export const ru: Messages = {
       `\n\n💳 <b>Оплата — напрямую преподавателю</b>` +
       (deposit ? ` (предоплата ₪${deposit} закрепляет место)` : ``) +
       `:\n${note}`,
+    teacherBooked: (s, block, c) => `🌿 <b>Новая запись: ${s}</b>\n\n${block}\n\n${c}`,
+    teacherCancelled: (s, block, c) => `↩️ <b>${s} отменил(а) запись</b>\n\n${block}\n\n${c}`,
+    teacherFromWaitlist: (s, block, c) => `🔁 <b>${s} получил(а) место из очереди</b>\n\n${block}\n\n${c}`,
+    teacherCounts: (b, cap, unpaid) => `👥 Записано <b>${b}/${cap}</b>` + (unpaid ? ` · 💳 ещё не оплатили: <b>${unpaid}</b>` : ``),
+    teacherDigest: (lines, n, people) =>
+      `🌙 <b>Завтра у вас ${n === 1 ? 'одно занятие' : `занятий: ${n}`}</b> · записано ${people}\n\n${lines.join('\n')}\n\nХорошего вечера — до встречи на коврике 🌿`,
     teacherMessage: (sender, block, text) => `💬 <b>Сообщение от ${sender}</b>\n\n${text}\n\n<i>По вашей записи:</i>\n${block}`,
     paymentReceived: (teacher, block) => `✅ <b>${teacher}: оплата получена</b>\n\n${block}\n\nДо встречи на коврике 🌿`,
     teacherWelcome: (studio) =>

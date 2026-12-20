@@ -28,6 +28,8 @@ export interface Messages {
     findAClass: string;
     bookNow: string;
     openTeacherStudio: string;
+    /** Преподавателю: открыть занятие и список записавшихся */
+    whoIsComing: string;
     openMyYogi: string;
     openTheApp: string;
     imComing: string;
@@ -60,6 +62,14 @@ export interface Messages {
     followSubstitute: (teacherHtml: string, block: string) => string;
     /** Строка к подтверждению записи: как оплатить напрямую преподавателю */
     payTo: (noteHtml: string, deposit: number | null) => string;
+    /** Преподавателю: новая запись / отмена / запись из очереди. counts — строка teacherCounts */
+    teacherBooked: (studentHtml: string, block: string, counts: string) => string;
+    teacherCancelled: (studentHtml: string, block: string, counts: string) => string;
+    teacherFromWaitlist: (studentHtml: string, block: string, counts: string) => string;
+    /** «Записано 5/12 · не оплатили 2» */
+    teacherCounts: (booked: number, capacity: number, unpaid: number) => string;
+    /** Вечерняя сводка: lines — «09:00 Hatha — 5/12 · …» */
+    teacherDigest: (lines: string[], classes: number, people: number) => string;
     /** Сообщение преподавателя всем записавшимся */
     teacherMessage: (senderHtml: string, block: string, textHtml: string) => string;
     /** Преподаватель отметил, что оплата получена */

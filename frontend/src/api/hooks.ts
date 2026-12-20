@@ -302,7 +302,11 @@ export function useMarkPaid(classId: number) {
       return prev;
     },
     onError: (_e, _b, prev) => prev && qc.setQueryData(qk.attendees(classId), prev),
-    onSuccess: (list) => qc.setQueryData(qk.attendees(classId), list),
+    onSuccess: (list) => {
+      qc.setQueryData(qk.attendees(classId), list);
+      // бейдж «не оплатили» в списке Студии
+      void qc.invalidateQueries({ queryKey: ['classes', 'studio'] });
+    },
   });
 }
 

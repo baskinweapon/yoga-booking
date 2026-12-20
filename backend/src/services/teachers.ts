@@ -91,13 +91,20 @@ export const toTeacherEditDto = (t: Teacher): TeacherProfileEditDto => ({
   certifications: t.certifications,
   instagram: t.instagram,
   paymentNote: t.paymentNote,
+  notifyBookings: t.notifyBookings,
+  dailyDigest: t.dailyDigest,
+  hasAccount: t.telegramId !== null,
 });
 
 export function getTeacherEdit(id: number, actor: Actor): TeacherProfileEditDto {
   return toTeacherEditDto(assertCanEditTeacher(id, actor));
 }
 
-export function updateTeacherProfile(id: number, input: Required<TeacherProfileInput>, actor: Actor): TeacherProfileEditDto {
+export function updateTeacherProfile(
+  id: number,
+  input: Required<Omit<TeacherProfileInput, 'notifyBookings' | 'dailyDigest'>> & Pick<TeacherProfileInput, 'notifyBookings' | 'dailyDigest'>,
+  actor: Actor,
+): TeacherProfileEditDto {
   assertCanEditTeacher(id, actor);
   const row = db
     .update(teachers)
@@ -110,6 +117,9 @@ export function updateTeacherProfile(id: number, input: Required<TeacherProfileI
       certifications: input.certifications,
       instagram: input.instagram,
       paymentNote: input.paymentNote,
+      // старые клиенты не присылают настройки уведомлений — не трогаем
+      ...(input.notifyBookings ? { notifyBookings: input.notifyBookings } : {}),
+      ...(input.dailyDigest !== undefined ? { dailyDigest: input.dailyDigest } : {}),
     })
     .where(eq(teachers.id, id))
     .returning()

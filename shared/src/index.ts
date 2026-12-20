@@ -44,7 +44,15 @@ export interface TeacherProfileDto extends TeacherDto {
 /** Профиль для редактирования в Teacher Studio (+ платёжная заметка, её видят только записавшиеся). */
 export interface TeacherProfileEditDto extends Omit<TeacherProfileDto, 'styles' | 'classesTaught' | 'followers' | 'isFollowing' | 'upcoming'> {
   paymentNote: string | null;
+  /** Сообщения бота о записях и отменах: только мероприятия / все занятия / никогда */
+  notifyBookings: TeacherNotify;
+  /** Вечерняя сводка на завтра */
+  dailyDigest: boolean;
+  /** Аккаунт Telegram привязан — иначе бот не может писать преподавателю */
+  hasAccount: boolean;
 }
+
+export type TeacherNotify = 'events' | 'all' | 'off';
 
 export interface TeacherProfileInput {
   name: string;
@@ -55,6 +63,8 @@ export interface TeacherProfileInput {
   certifications?: string[];
   instagram?: string | null;
   paymentNote?: string | null;
+  notifyBookings?: TeacherNotify;
+  dailyDigest?: boolean;
 }
 
 export type UserRole = 'student' | 'teacher' | 'admin';
@@ -132,6 +142,8 @@ export interface ClassDto {
   payTo: string | null;
   /** Преподаватель отметил, что моя оплата получена */
   paidConfirmed: boolean;
+  /** Только в списке Студии: сколько записавшихся ещё не оплатили преподавателю */
+  unpaidCount?: number;
 }
 
 export type Payment = 'pass' | 'studio' | 'free';

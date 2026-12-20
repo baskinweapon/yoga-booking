@@ -1,11 +1,11 @@
-import type { Lang, MeDto, TeacherProfileEditDto } from '@yoga/shared';
+import type { Lang, MeDto, TeacherNotify, TeacherProfileEditDto } from '@yoga/shared';
 import { useRef, useState } from 'react';
 import { useSaveTeacherProfile, useTeacherEdit, useUploadTeacherPhoto } from '../../api/hooks';
 import { useNav } from '../../app/nav';
 import { Avatar } from '../../components/Avatar';
 import { CardSkeleton, EmptyState } from '../../components/EmptyState';
 import { CameraIcon } from '../../components/ui/Icons';
-import { Field, inputCls } from '../../components/ui/Form';
+import { Field, inputCls, Segmented, Toggle } from '../../components/ui/Form';
 import { PrimaryAction } from '../../components/ui/PrimaryAction';
 import { Sheet } from '../../components/ui/Sheet';
 import { useToast } from '../../components/ui/Toast';
@@ -55,6 +55,8 @@ function Form({ initial, depth, isTop, header }: { initial: TeacherProfileEditDt
   const [instagram, setInstagram] = useState(initial.instagram ?? '');
   const [payment, setPayment] = useState(initial.paymentNote ?? '');
   const [photoUrl, setPhotoUrl] = useState(initial.photoUrl);
+  const [notify, setNotify] = useState<TeacherNotify>(initial.notifyBookings);
+  const [digest, setDigest] = useState(initial.dailyDigest);
 
   const year = since.trim() ? Number(since.trim()) : null;
   const yearOk = year === null || (Number.isInteger(year) && year >= 1960 && year <= new Date().getFullYear());
@@ -103,6 +105,8 @@ function Form({ initial, depth, isTop, header }: { initial: TeacherProfileEditDt
           .filter(Boolean),
         instagram: instagram.trim() || null,
         paymentNote: payment.trim() || null,
+        notifyBookings: notify,
+        dailyDigest: digest,
       },
       {
         onSuccess: () => {
@@ -243,6 +247,25 @@ function Form({ initial, depth, isTop, header }: { initial: TeacherProfileEditDt
           </Field>
           <p className="mt-2 text-[12px] leading-snug text-muted">{t('paymentNote')}</p>
         </div>
+
+        {/* уведомления от бота: записи и вечерняя сводка */}
+        <section className="space-y-3 rounded-2xl bg-sage-soft/50 p-3.5 ring-1 ring-sage/20">
+          <p className="text-[11px] font-bold tracking-widest text-muted uppercase">{t('alerts')}</p>
+          <Field label={t('alertsBookings')}>
+            <Segmented
+              group="teacher-notify"
+              options={[
+                { value: 'events' as const, label: t('notifyEvents') },
+                { value: 'all' as const, label: t('notifyAll') },
+                { value: 'off' as const, label: t('notifyOff') },
+              ]}
+              value={notify}
+              onChange={setNotify}
+            />
+          </Field>
+          <Toggle checked={digest} onChange={setDigest} label={t('digest')} />
+          <p className="text-[12px] leading-snug text-muted">{initial.hasAccount ? t('alertsHint') : t('alertsNoAccount')}</p>
+        </section>
       </div>
     </Sheet>
   );

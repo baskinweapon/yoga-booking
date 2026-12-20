@@ -1,6 +1,7 @@
 import { and, eq, gt, isNull, lte, sql } from 'drizzle-orm';
 import { schedule } from 'node-cron';
-import { notifyReminder } from '../bot/notify.js';
+import { notifyReminder, notifyTeacherDigest } from '../bot/notify.js';
+import { dueDigests, markDigestSent } from './teacherAlerts.js';
 import { config } from '../config.js';
 import { db } from '../db/client.js';
 import { bookings, classes } from '../db/schema.js';
@@ -46,6 +47,20 @@ export async function runReminderPass(now = Date.now()): Promise<number> {
   return sent;
 }
 
+/** Вечерняя сводка преподавателям на завтра (после DIGEST_HOUR, один раз за вечер). */
+export async function runTeacherDigestPass(now = new Date()): Promise<number> {
+  const { due, today } = dueDigests(now);
+  let sent = 0;
+  for (const d of due) {
+    const r = await notifyTeacherDigest(d);
+    // failed — повторим в следующий проход
+    if (r !== 'failed') markDigestSent(d.teacher.id, today);
+    if (r === 'sent') sent++;
+    await new Promise((res) => setTimeout(res, 40));
+  }
+  return sent;
+}
+
 export function startReminderCron(log: { info: (m: string) => void; error: (o: object, m: string) => void }) {
   let running = false;
   const tick = async () => {
@@ -54,6 +69,8 @@ export function startReminderCron(log: { info: (m: string) => void; error: (o: o
     try {
       const sent = await runReminderPass();
       if (sent) log.info(`Reminders sent: ${sent}`);
+      const digests = await runTeacherDigestPass();
+      if (digests) log.info(`Teacher digests sent: ${digests}`);
       const levels = await runYogiLevelPass();
       if (levels) log.info(`Yogi level-ups sent: ${levels}`);
     } catch (err) {

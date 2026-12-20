@@ -95,6 +95,8 @@ export const styles = sqliteTable('styles', {
   isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
 });
 
+export const TEACHER_NOTIFY = ['events', 'all', 'off'] as const;
+
 export const teachers = sqliteTable('teachers', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull(),
@@ -115,6 +117,12 @@ export const teachers = sqliteTable('teachers', {
   paymentNote: text('payment_note'),
   /** Необязательная связь с аккаунтом Telegram преподавателя. */
   telegramId: integer('telegram_id').references(() => users.id, { onDelete: 'set null' }),
+  /** Писать преподавателю о каждой записи / отмене: только мероприятия, все занятия или никогда */
+  notifyBookings: text('notify_bookings', { enum: TEACHER_NOTIFY }).notNull().default('events'),
+  /** Вечерняя сводка на завтра (DIGEST_HOUR по времени студии) */
+  dailyDigest: integer('daily_digest', { mode: 'boolean' }).notNull().default(true),
+  /** Локальная дата последней сводки — чтобы не слать дважды */
+  digestSentOn: text('digest_sent_on'),
   isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
 }, (t) => [uniqueIndex('teachers_telegram_id_unique').on(t.telegramId)]);
 
