@@ -9,11 +9,14 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { CalendarIcon, ChatIcon, LeafIcon, LotusIcon, SlidersIcon, SparkleIcon } from '../components/ui/Icons';
-import { defineMessages, useT } from '../i18n/core';
+import { useSetLanguage } from '../api/hooks';
+import { defineMessages, useI18n, useT, type Lang } from '../i18n/core';
 import { haptic, isTelegram, startClassId, WebApp } from '../lib/telegram';
 import { useNav, type Tab } from './nav';
 
 const KEY = 'yoga.tour.v1';
+/** Язык выбран на первом экране (до тура). Смена языка пересоздаёт дерево, поэтому флаг — в localStorage. */
+const LANG_PICKED = 'yoga.lang.picked';
 const TOUR_EVENT = 'yoga:tour';
 
 export const startTour = () => window.dispatchEvent(new Event(TOUR_EVENT));
@@ -205,10 +208,18 @@ function seenInCloud(): Promise<boolean> {
 
 /* ---------------- тур ---------------- */
 
-export function Tour({ me }: { me: MeDto }) {
-  const [active, setActive] = useState(false);
+function langPicked(): boolean {
+  try {
+    return localStorage.getItem(LANG_PICKED) === '1';
+  } catch {
+    return true;
+  }
+}
 
-  // первый запуск: не мешаем ссылке на занятие/вкладку — тогда покажем в следующий раз
+export function Tour({ me }: { me: MeDto }) {
+  const [stage, setStage] = useState<'lang' | 'tour' | null>(null);
+
+  // первый запуск: сначала язык, потом тур. Не мешаем ссылке на занятие/вкладку — тогда покажем в следующий раз
   useEffect(() => {
     if (seenLocally()) return;
     const deepLink = startClassId() !== null || new URLSearchParams(location.search).has('tab');
@@ -220,7 +231,8 @@ export function Tour({ me }: { me: MeDto }) {
         markSeen();
         return;
       }
-      setTimeout(() => alive && setActive(true), 700);
+      if (langPicked()) setTimeout(() => alive && setStage('tour'), 500);
+      else setStage('lang');
     });
     return () => {
       alive = false;
@@ -228,17 +240,95 @@ export function Tour({ me }: { me: MeDto }) {
   }, []);
 
   useEffect(() => {
-    const on = () => setActive(true);
+    const on = () => setStage('tour');
     window.addEventListener(TOUR_EVENT, on);
     return () => window.removeEventListener(TOUR_EVENT, on);
   }, []);
 
   const close = useCallback(() => {
     markSeen();
-    setActive(false);
+    setStage(null);
   }, []);
 
-  return createPortal(<AnimatePresence>{active && <TourOverlay me={me} onClose={close} />}</AnimatePresence>, document.body);
+  return createPortal(
+    <AnimatePresence>
+      {stage === 'lang' && <LangPicker key="lang" onDone={() => setStage('tour')} />}
+      {stage === 'tour' && <TourOverlay key="tour" me={me} onClose={close} />}
+    </AnimatePresence>,
+    document.body,
+  );
+}
+
+/* ---------------- выбор языка при первом запуске ---------------- */
+
+const LANG_OPTIONS: { lang: Lang; name: string; hint: string }[] = [
+  { lang: 'en', name: 'English', hint: 'Continue in English' },
+  { lang: 'ru', name: 'Русский', hint: 'Продолжить на русском' },
+  { lang: 'he', name: 'עברית', hint: 'המשך בעברית' },
+];
+
+function LangPicker({ onDone }: { onDone: () => void }) {
+  const { lang, setLang } = useI18n();
+  const save = useSetLanguage();
+
+  const choose = (l: Lang) => {
+    haptic.select();
+    try {
+      localStorage.setItem(LANG_PICKED, '1');
+    } catch {
+      /* приватный режим */
+    }
+    save.mutate(l);
+    if (l === lang) onDone();
+    else setLang(l); // дерево пересоздастся, а Tour по флагу сразу перейдёт к туру
+  };
+
+  return (
+    <motion.div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-[rgba(10,14,12,0.72)] px-4"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.3 }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Choose your language"
+    >
+      <motion.div
+        className="w-full max-w-[400px] rounded-[28px] bg-bg p-5 text-center shadow-float"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1], delay: 0.05 }}
+      >
+        <span className="neu-sm mx-auto flex size-16 items-center justify-center rounded-full bg-bg text-gold">
+          <LotusIcon width={30} height={30} />
+        </span>
+        <h2 className="mt-3 font-display text-[26px] leading-tight font-medium">Choose your language</h2>
+        <p className="mt-1 text-[14px] leading-snug text-muted">
+          <span>Выберите язык</span> · <span dir="rtl">בחרו שפה</span>
+        </p>
+        <div className="mt-5 flex flex-col gap-3">
+          {LANG_OPTIONS.map((o) => (
+            <button
+              key={o.lang}
+              type="button"
+              onClick={() => choose(o.lang)}
+              dir={o.lang === 'he' ? 'rtl' : 'ltr'}
+              className={`neu-sm flex min-h-14 items-center justify-between rounded-2xl bg-bg px-5 py-3 text-start transition active:scale-[0.98] ${
+                o.lang === lang ? 'ring-2 ring-sage/70' : ''
+              }`}
+            >
+              <span>
+                <span className="block text-[17px] font-semibold">{o.name}</span>
+                <span className="block text-[12.5px] text-muted">{o.hint}</span>
+              </span>
+              {o.lang === lang && <span className="size-2.5 shrink-0 rounded-full bg-sage" aria-hidden />}
+            </button>
+          ))}
+        </div>
+      </motion.div>
+    </motion.div>
+  );
 }
 
 interface Rect {
