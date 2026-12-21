@@ -20,15 +20,33 @@ import { passMsgs } from '../passes/messages';
 import { PASSES_ENABLED } from '../passes/flags';
 import { Avatar } from '../../components/Avatar';
 import { ChevronIcon } from '../../components/ui/Icons';
-import { useTeacherEdit } from '../../api/hooks';
+import { useApplications, useTeacherEdit } from '../../api/hooks';
 
 type View = StudioScope | 'team' | 'passes';
 
 /**
  * Teacher Studio: «Create Class», «Publish to Asana Lab» и мои предстоящие занятия.
- * Admin дополнительно видит все занятия студии и вкладку Team.
+ * Admin дополнительно видит все занятия студии и абонементы; вкладку Team (заявки, учителя,
+ * приглашения) — admin и админы Telegram-группы студии. Админ группы, который сам не учитель,
+ * видит только Team.
  */
 export function StudioScreen({ me }: { me: MeDto }) {
+  if (!me.isStaff) return <TeamOnlyStudio />;
+  return <TeacherStudio me={me} />;
+}
+
+/** Админ группы без роли учителя: только команда и заявки. */
+function TeamOnlyStudio() {
+  const t = useT(studioMsgs);
+  return (
+    <div className="space-y-4">
+      <p className="px-1 text-[13px] leading-snug text-muted">{t('teamOnlyHint')}</p>
+      <TeamPanel />
+    </div>
+  );
+}
+
+function TeacherStudio({ me }: { me: MeDto }) {
   const { open } = useNav();
   // admin без собственной карточки преподавателя сразу видит все занятия студии
   const [view, setView] = useState<View>(me.isAdmin && !me.teacherId ? 'all' : 'mine');
@@ -36,11 +54,12 @@ export function StudioScreen({ me }: { me: MeDto }) {
   const t = useT(studioMsgs);
   const tp = useT(passMsgs);
 
+  const pending = useApplications(me.canManageTeam).data?.length ?? 0;
   const views: { value: View; label: string }[] = [
     { value: 'mine', label: t('viewMine') },
-    { value: 'all', label: t('viewAll') },
-    ...(PASSES_ENABLED ? [{ value: 'passes' as View, label: tp('viewPasses') }] : []),
-    { value: 'team', label: t('viewTeam') },
+    ...(me.isAdmin ? [{ value: 'all' as View, label: t('viewAll') }] : []),
+    ...(me.isAdmin && PASSES_ENABLED ? [{ value: 'passes' as View, label: tp('viewPasses') }] : []),
+    ...(me.canManageTeam ? [{ value: 'team' as View, label: pending ? `${t('viewTeam')} · ${pending}` : t('viewTeam') }] : []),
   ];
 
   return (
@@ -65,7 +84,7 @@ export function StudioScreen({ me }: { me: MeDto }) {
 
       {me.teacherId !== null && <MyProfileRow teacherId={me.teacherId} />}
 
-      {me.isAdmin && <Segmented group="studio-view" options={views} value={view} onChange={setView} />}
+      {views.length > 1 && <Segmented group="studio-view" options={views} value={view} onChange={setView} />}
 
       <AnimatePresence mode="wait" initial={false}>
         <motion.div

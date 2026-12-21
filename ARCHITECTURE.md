@@ -31,7 +31,7 @@ yoga-booking/
 │     │  ├─ schedule/           # WeekStrip, DayList, ClassCard, Filters (стиль, преподаватель)
 │     │  ├─ class-details/      # нижняя шторка с деталями + запись/отмена через MainButton
 │     │  ├─ my-bookings/        # предстоящие записи
-│     │  └─ studio/             # Teacher Studio: форма занятия + локации, записавшиеся, Asana Lab, Team (admin)
+│     │  └─ studio/             # Teacher Studio: форма занятия + локации, записавшиеся, Asana Lab, Team (admin и админы группы: заявки, учителя, инвайты)
 │     ├─ components/ui/         # Button, Sheet, Chip, Skeleton, EmptyState
 │     ├─ hooks/                 # useTelegram, useMainButton, useBackButton, useHaptic
 │     ├─ lib/                   # даты/часовой пояс, пресеты анимаций (motion variants)
@@ -68,7 +68,7 @@ yoga-booking/
 | SQLite | `better-sqlite3`, `PRAGMA journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout=5000` | Быстро, синхронные транзакции |
 | Гонка за последнее место | Запись = синхронная транзакция better-sqlite3: проверить `count(active) < capacity` → insert. Плюс частичный уникальный индекс «одна активная запись на (user, class)» | В одном процессе транзакции better-sqlite3 сериализуются, двойная запись невозможна |
 | Авторизация | Заголовок `Authorization: tma <initData>`; HMAC-SHA256 с ключом `HMAC("WebAppData", BOT_TOKEN)`; проверка `auth_date` (не старше 24 ч) | Стандартная схема Telegram; сессии и JWT не нужны |
-| Роли | `users.role`: `student` / `teacher` / `admin`. `admin` — только id из `ADMIN_IDS` (синхронизируется при старте и входе). `teacher` выдаёт admin по @username или одноразовой ссылкой `t.me/<bot>?start=invite_<token>` (7 дней) | Права проверяются на сервере: учитель управляет только своими занятиями (создал или ведёт) и своими асанами, admin — всеми; фронт только прячет UI |
+| Роли | `users.role`: `student` / `teacher` / `admin`. `admin` — только id из `ADMIN_IDS` (синхронизируется при старте и входе). `teacher` выдаёт команда студии (admin + админы Telegram-группы `GROUP_CHAT_ID`, список из `getChatAdministrators`, кэш 10 мин) по @username, одноразовой ссылкой `t.me/<bot>?start=invite_<token>` (7 дней) или принимая заявку ученика «стать учителем» (Моя практика → форма; админам приходит DM с кнопками `ta:ok|no:<id>`, при принятии карточка учителя заполняется из заявки) | Права проверяются на сервере: учитель управляет только своими занятиями (создал или ведёт) и своими асанами, admin — всеми; фронт только прячет UI |
 | Преподаватель ↔ аккаунт | `teachers.telegram_id` (уникальный) — карточка создаётся при выдаче роли | Ученики видят имя карточки; по ней определяется «своё» занятие |
 | Кнопки в напоминании | Напоминание за `REMINDER_MINUTES_BEFORE` (120) мин: «I'm coming 🙏» (→ `bookings.confirmed_at`, учитель видит «✓ confirmed») и «Can't make it» → «Yes, release my spot» / «Keep my spot». Освобождённое место сразу уходит листу ожидания. Логика — `services/reminderActions.ts`, callback `rm:<action>:<bookingId>`, нажать может только владелец записи | Бот слушает `message` и `callback_query` |
 | Повторяющиеся занятия | `classes.series_id`: форма «Repeat weekly» (дни недели + до какой даты, до 4 месяцев и 60 занятий) создаёт отдельные занятия одной транзакцией; время одно по часам студии (переход на летнее время не сдвигает). Каждое занятие правится и отменяется отдельно; «This & following» отменяет это и все следующие в серии | Нет бесконечных правил повторения — проще редактировать и анонсировать |
@@ -123,9 +123,12 @@ yoga-booking/
 | PATCH | `/api/studio/locations/:id`, POST `…/:id/active` | автор локации, admin | изменить / архивировать |
 | POST | `/api/studio/asanas` | teacher, admin | multipart: `nameEn`, `nameSanskrit`, `description`, `alignmentTips`, `level?`, `publish?`, `photo?` → каталог + пост в `TOPIC_ASANAS_ID` с подписью «Shared by …» |
 | POST/DELETE | `/api/studio/asanas/:id/publish`, `/api/studio/asanas/:id` | автор, admin | опубликовать повторно / удалить |
-| GET/POST | `/api/admin/team` | admin | команда / выдать роль teacher по @username |
-| DELETE | `/api/admin/team/:userId` | admin | снять роль teacher (занятия остаются) |
-| GET/POST/DELETE | `/api/admin/invites` | admin | одноразовые инвайт-ссылки |
+| GET/POST | `/api/me/teacher-application` | любой | моя заявка «стать учителем» / подать (одна на рассмотрении) |
+| GET | `/api/admin/applications` | команда | заявки на рассмотрении |
+| POST | `/api/admin/applications/:id/decision` | команда | `{approve}` — принять (роль + карточка) / отклонить; ответ ученику в бот |
+| GET/POST | `/api/admin/team` | команда | команда / выдать роль teacher по @username |
+| DELETE | `/api/admin/team/:userId` | команда | снять роль teacher (занятия остаются) |
+| GET/POST/DELETE | `/api/admin/invites` | команда | одноразовые инвайт-ссылки |
 | PATCH | `/api/me/settings` | все | `{lang: en/he/ru}` — язык интерфейса и сообщений бота |
 | GET | `/api/me/memberships` | все | мои абонементы: остаток, срок, статус |
 | GET | `/api/admin/students?q=` | admin | поиск ученика по имени / @username |

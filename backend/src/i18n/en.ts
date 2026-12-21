@@ -24,6 +24,9 @@ export const en: Messages = {
     findAClass: 'Find a Class',
     bookNow: 'Book Now',
     openTeacherStudio: 'Open Teacher Studio',
+    approve: '✅ Approve',
+    reject: '✖️ Decline',
+    openApplications: 'Open applications',
     whoIsComing: 'Who’s coming',
     openMyYogi: 'Open my yogi',
     openTheApp: 'Open the App',
@@ -100,6 +103,12 @@ export const en: Messages = {
       `🪷 <b>Welcome to the ${studio} teaching team!</b>\n\n` +
       `Your <b>Teacher Studio</b> is now open in the app: add classes at your favourite beaches, parks and studios, ` +
       `see who's coming, and share pose breakdowns with the Asana Lab.\n\nWe're so glad you're here 🤍`,
+    teacherApplication: (a) =>
+      `🧘 <b>New teacher application</b>\n\n<b>${a.name}</b> · ${a.profile}\n🎨 ${a.styles}\n🗣 ${a.languages}` + (a.experience ? `\n📜 ${a.experience}` : '') + `\n\n${a.about}`,
+    applicationReceived: (studio) =>
+      `🌿 <b>Your application is in!</b>\n\nThank you for wanting to teach at ${studio}. The studio team will look at it soon and reply here in Telegram.`,
+    applicationRejected: (studio) =>
+      `🍃 <b>About your teacher application</b>\n\nThank you for reaching out to ${studio}. Right now we can’t add new teachers — but we’d love to see you on the mat, and you’re welcome to apply again later.`,
     yogiLevelUp: (level, unlocked, practices) =>
       `✨ <b>Your yogi reached level ${level}!</b>\n\n` +
       `${practices} ${practices === 1 ? 'practice' : 'practices'} at the studio and in meditation — every one of them counts.` +
@@ -181,6 +190,12 @@ export const en: Messages = {
     start: 'Welcome & open the app',
     schedule: 'Class schedule',
     my: 'My bookings',
+  },
+  application: {
+    approvedBy: (n) => `✅ Approved by ${n}`,
+    rejectedBy: (n) => `✖️ Declined by ${n}`,
+    already: (ok) => (ok ? 'Already approved' : 'Already declined'),
+    notAllowed: 'Only studio admins and admins of the studio group can do this',
   },
   weather: {
     line: (w) => `${weatherEmoji(w.code)} ${w.tempC}° · wind ${w.windKmh} km/h · rain ${w.rainPct}%` + (w.sunset ? ` · sunset ${w.sunset}` : ''),

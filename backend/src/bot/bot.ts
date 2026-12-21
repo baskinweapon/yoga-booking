@@ -1,4 +1,4 @@
-import { Bot, type Context } from 'grammy';
+import { Bot, InlineKeyboard, type Context } from 'grammy';
 import { config } from '../config.js';
 import { isAdminId } from '../middleware/auth.js';
 import { listMyBookings } from '../services/bookings.js';
@@ -7,7 +7,19 @@ import { nextSlot, publishWeeklyAnnouncement, upcomingWeekStart } from '../servi
 import { getUser, setCanMessage, upsertTelegramUser, userLang } from '../services/users.js';
 import { GroupNotConfiguredError, isGroupConfigured } from './group.js';
 import { redeemInvite, INVITE_PREFIX, type RedeemResult } from '../services/team.js';
-import { classBlock, escapeHtml, loadClassInfo, notifyTeacherWelcome, openAppKeyboard, reminderKeyboard } from './notify.js';
+import {
+  appTabUrl,
+  applicationHtml,
+  classBlock,
+  escapeHtml,
+  loadClassInfo,
+  notifyApplicationDecision,
+  notifyTeacherWelcome,
+  openAppKeyboard,
+  reminderKeyboard,
+} from './notify.js';
+import { APPLICATION_CALLBACK_RE, decideApplication, type DecideResult } from '../services/teacherApplications.js';
+import { canManageTeam } from '../services/groupAdmins.js';
 import { fillWaitlistAndNotify, type Log } from '../routes/common.js';
 import { handleReminderAction, REMINDER_CALLBACK_RE, type ReminderAction } from '../services/reminderActions.js';
 import { LANGS, type Lang } from '../db/schema.js';
@@ -123,6 +135,41 @@ export function createBot(): Bot {
         return;
       }
     }
+  });
+
+  /* ---------------- заявка «стать учителем»: кнопки в личке админа ---------------- */
+
+  bot.callbackQuery(APPLICATION_CALLBACK_RE, async (ctx) => {
+    const [, action, idStr] = ctx.match as RegExpMatchArray;
+    const lang = ctxLang(ctx);
+    const m = t(lang);
+    const quiet = (p: Promise<unknown>) => p.catch(() => undefined);
+    if (!(await canManageTeam(ctx.from.id))) {
+      await ctx.answerCallbackQuery({ text: m.application.notAllowed, show_alert: true });
+      return;
+    }
+    upsertTelegramUser(ctx.from);
+    const approve = action === 'ok';
+    let r: DecideResult;
+    try {
+      r = decideApplication(Number(idStr), approve, ctx.from.id);
+    } catch {
+      await quiet(ctx.editMessageReplyMarkup({ reply_markup: openAppKeyboard(lang) }));
+      await ctx.answerCallbackQuery();
+      return;
+    }
+    const approved = r.application.status === 'approved';
+    const who = escapeHtml([ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(' '));
+    const footer = r.kind === 'decided' ? (approved ? m.application.approvedBy(who) : m.application.rejectedBy(who)) : m.application.already(approved);
+    await quiet(
+      ctx.editMessageText(`${applicationHtml(r.application, m)}\n\n<b>${footer}</b>`, {
+        parse_mode: 'HTML',
+        link_preview_options: { is_disabled: true },
+        reply_markup: new InlineKeyboard().webApp(m.buttons.openApplications, appTabUrl('studio')),
+      }),
+    );
+    await ctx.answerCallbackQuery(r.kind === 'already' ? { text: m.application.already(approved) } : {});
+    if (r.kind === 'decided') void notifyApplicationDecision(r.application.userId, approved).catch((err) => console.error('application reply failed', err));
   });
 
   /** /whereami — chat id и id топика: нужны для GROUP_CHAT_ID и TOPIC_*_ID в .env. */

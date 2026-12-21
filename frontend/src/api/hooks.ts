@@ -28,7 +28,7 @@ import type {
   TeamMemberDto,
   WaitlistEntryDto,
   YogiLook,
-} from '@yoga/shared';
+  TeacherApplicationDto, TeacherApplicationInput } from '@yoga/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api } from './client';
 
@@ -53,6 +53,8 @@ export const qk = {
   locations: ['locations'] as const,
   team: ['team'] as const,
   invites: ['invites'] as const,
+  applications: ['applications'] as const,
+  myApplication: ['my-application'] as const,
   /** Под ключом my-bookings: любое обновление записей обновляет и остаток абонемента */
   myPasses: ['my-bookings', 'passes'] as const,
   passes: (all: boolean) => ['passes', all] as const,
@@ -484,6 +486,37 @@ export function useCreateAsana() {
 
 export const useTeam = (enabled: boolean) =>
   useQuery({ queryKey: qk.team, queryFn: () => api<TeamMemberDto[]>('GET', '/admin/team'), enabled });
+
+/** Заявки «стать учителем» на рассмотрении (админы студии и админы группы) */
+export const useApplications = (enabled: boolean) =>
+  useQuery({ queryKey: qk.applications, queryFn: () => api<TeacherApplicationDto[]>('GET', '/admin/applications'), enabled });
+
+export function useDecideApplication() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, approve }: { id: number; approve: boolean }) =>
+      api<TeacherApplicationDto>('POST', `/admin/applications/${id}/decision`, { approve }),
+    onSuccess: (a) => {
+      qc.setQueryData<TeacherApplicationDto[]>(qk.applications, (list) => list?.filter((x) => x.id !== a.id));
+      if (a.status === 'approved') {
+        void qc.invalidateQueries({ queryKey: qk.team });
+        void qc.invalidateQueries({ queryKey: qk.teachers });
+      }
+    },
+  });
+}
+
+/** Моя заявка «стать учителем» (null — не подавал) */
+export const useMyApplication = (enabled: boolean) =>
+  useQuery({ queryKey: qk.myApplication, queryFn: () => api<TeacherApplicationDto | null>('GET', '/me/teacher-application'), enabled });
+
+export function useSubmitApplication() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: TeacherApplicationInput) => api<TeacherApplicationDto>('POST', '/me/teacher-application', input),
+    onSuccess: (a) => qc.setQueryData(qk.myApplication, a),
+  });
+}
 
 export const useInvites = (enabled: boolean) =>
   useQuery({ queryKey: qk.invites, queryFn: () => api<InviteDto[]>('GET', '/admin/invites'), enabled });

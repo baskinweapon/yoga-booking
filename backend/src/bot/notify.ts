@@ -3,7 +3,7 @@
  * Тексты — в i18n/ (en — исходник, ru, he), в тоне премиальной студии.
  * Каждое сообщение уходит на языке получателя (userLang).
  */
-import type { ClassWeatherDto } from '@yoga/shared';
+import type { ClassWeatherDto, TeacherApplicationDto } from '@yoga/shared';
 import { eq } from 'drizzle-orm';
 import { GrammyError, InlineKeyboard } from 'grammy';
 import { config } from '../config.js';
@@ -13,6 +13,8 @@ import { DATE_LOCALES, langLine, langTag, t, type Messages } from '../i18n/index
 import { formatHuman, formatTime } from '../lib/time.js';
 import { classCounts, teacherToAlert, type Digest } from '../services/teacherAlerts.js';
 import { classWeather } from '../services/weather.js';
+import { teamManagerIds } from '../services/groupAdmins.js';
+import { applicationCallback } from '../services/teacherApplications.js';
 import { mapsHref } from '../services/locations.js';
 import { reminderCallback } from '../services/reminderActions.js';
 import { getUser, setCanMessage, userLang } from '../services/users.js';
@@ -303,6 +305,54 @@ export async function notifyTeacherWelcome(userId: number): Promise<void> {
   await sendToUser(userId, (m) => ({
     html: m.dm.teacherWelcome(escapeHtml(config.STUDIO_NAME)),
     button: m.buttons.openTeacherStudio,
+  }));
+}
+
+/** Ссылка в приложение сразу на вкладку (например, «studio»). */
+export function appTabUrl(tab: string): string {
+  const u = new URL(config.WEBAPP_URL);
+  u.searchParams.set('tab', tab);
+  return u.toString();
+}
+
+/** Текст заявки для админов (все поля экранированы). */
+export function applicationHtml(a: TeacherApplicationDto, m: Messages): string {
+  const profile = a.username ? `@${escapeHtml(a.username)}` : `<a href="tg://user?id=${a.userId}">Telegram</a>`;
+  return m.dm.teacherApplication({
+    name: escapeHtml(a.name),
+    profile,
+    styles: escapeHtml(a.styles),
+    languages: langLine(a.languages)?.replace(/^🗣\s*/, '') ?? '—',
+    about: escapeHtml(a.about),
+    experience: a.experience ? escapeHtml(a.experience) : null,
+  });
+}
+
+export function applicationKeyboard(id: number, lang: Lang): InlineKeyboard {
+  const b = t(lang).buttons;
+  return new InlineKeyboard()
+    .text(b.approve, applicationCallback(true, id))
+    .text(b.reject, applicationCallback(false, id))
+    .row()
+    .webApp(b.openApplications, appTabUrl('studio'));
+}
+
+/** Новая заявка «стать учителем»: всем админам студии и админам группы — с кнопками. Ученику — «заявка получена». */
+export async function notifyTeacherApplication(a: TeacherApplicationDto): Promise<void> {
+  await sendToUser(a.userId, (m) => ({ html: m.dm.applicationReceived(escapeHtml(config.STUDIO_NAME)) }));
+  for (const id of await teamManagerIds()) {
+    if (id === a.userId) continue;
+    await sendToUser(id, (m, lang) => ({ html: applicationHtml(a, m), keyboard: applicationKeyboard(a.id, lang) }));
+    await sleep(40);
+  }
+}
+
+/** Ответ ученику: принят — приветствие учителя, отклонён — вежливое письмо. */
+export async function notifyApplicationDecision(userId: number, approved: boolean): Promise<void> {
+  if (approved) return notifyTeacherWelcome(userId);
+  await sendToUser(userId, (m) => ({
+    html: m.dm.applicationRejected(escapeHtml(config.STUDIO_NAME)),
+    button: m.buttons.openSchedule,
   }));
 }
 

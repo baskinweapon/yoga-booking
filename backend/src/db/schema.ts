@@ -67,6 +67,34 @@ export const invites = sqliteTable('invites', {
 });
 
 /* ------------------------------------------------------------------ */
+/* teacher_applications — заявки «стать учителем» от учеников          */
+/* ------------------------------------------------------------------ */
+export const teacherApplications = sqliteTable(
+  'teacher_applications',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Имя для карточки учителя */
+    name: text('name').notNull(),
+    /** Какие стили ведёт: «Хатха, инь» */
+    styles: text('styles').notNull(),
+    languages: text('languages', { mode: 'json' }).$type<Lang[]>().notNull().default(sql`'[]'`),
+    /** О себе — станет био в карточке */
+    about: text('about').notNull(),
+    /** Опыт и сертификаты: «RYT-200, преподаю 5 лет» */
+    experience: text('experience'),
+    status: text('status', { enum: ['pending', 'approved', 'rejected'] }).notNull().default('pending'),
+    createdAt: createdAt(),
+    decidedAt: integer('decided_at', { mode: 'timestamp_ms' }),
+    decidedBy: integer('decided_by').references(() => users.id, { onDelete: 'set null' }),
+  },
+  (t) => [index('teacher_applications_status_idx').on(t.status), index('teacher_applications_user_idx').on(t.userId)],
+);
+export type TeacherApplication = typeof teacherApplications.$inferSelect;
+
+/* ------------------------------------------------------------------ */
 /* locations — где проходит занятие: студия, пляж, парк                */
 /* ------------------------------------------------------------------ */
 export const locations = sqliteTable('locations', {

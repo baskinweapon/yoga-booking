@@ -4,12 +4,14 @@
  *     (ключ = HMAC_SHA256("WebAppData", BOT_TOKEN)), плюс свежесть auth_date.
  *  2. Пользователь создаётся/обновляется в users (id, username, first_name, photo_url, role …).
  *  3. Роль: student / teacher / admin (admin — только id из ADMIN_IDS).
+ *  4. Управлять командой (заявки, учителя, приглашения) могут admin и админы Telegram-группы студии.
  */
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { config } from '../config.js';
 import type { User, UserRole } from '../db/schema.js';
 import { AppError } from '../lib/errors.js';
 import { InitDataError, validateInitData } from '../lib/init-data.js';
+import { canManageTeam } from '../services/groupAdmins.js';
 import { teacherIdFor } from '../services/team.js';
 import { upsertTelegramUser } from '../services/users.js';
 
@@ -27,6 +29,8 @@ declare module 'fastify' {
     isAdmin: boolean;
     /** teacher или admin */
     isStaff: boolean;
+    /** admin или админ группы студии: заявки «стать учителем», учителя, приглашения */
+    canManageTeam: boolean;
     actor: Actor;
   }
 }
@@ -65,10 +69,15 @@ export async function authenticate(req: FastifyRequest): Promise<void> {
   req.isAdmin = role === 'admin';
   req.isStaff = role === 'admin' || role === 'teacher';
   req.actor = { id: req.user.id, role, teacherId: req.isStaff ? teacherIdFor(req.user.id) : null };
+  req.canManageTeam = req.isAdmin || (await canManageTeam(req.user.id));
 }
 
 export async function requireAdmin(req: FastifyRequest, _reply: FastifyReply): Promise<void> {
   if (!req.isAdmin) throw new AppError(403, 'FORBIDDEN', 'This area is for studio admins only.');
+}
+
+export async function requireTeamManager(req: FastifyRequest, _reply: FastifyReply): Promise<void> {
+  if (!req.canManageTeam) throw new AppError(403, 'FORBIDDEN', 'Only studio admins and admins of the studio group can manage the team.');
 }
 
 export async function requireStaff(req: FastifyRequest, _reply: FastifyReply): Promise<void> {

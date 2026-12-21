@@ -25,6 +25,9 @@ export const he: Messages = {
     findAClass: 'מציאת שיעור',
     bookNow: 'להרשמה עכשיו',
     openTeacherStudio: 'פתיחת Teacher Studio',
+    approve: '✅ לאשר',
+    reject: '✖️ לדחות',
+    openApplications: 'לפתוח בקשות',
     whoIsComing: 'מי נרשם',
     openMyYogi: 'לפתוח את היוגי שלי',
     openTheApp: 'פתיחת האפליקציה',
@@ -101,6 +104,12 @@ export const he: Messages = {
       `🪷 <b>ברוכים הבאים לצוות המורים של ${studio}!</b>\n\n` +
       `ה־<b>Teacher Studio</b> שלכם פתוח עכשיו באפליקציה: הוסיפו שיעורים בחופים, בפארקים ובסטודיו האהובים עליכם, ` +
       `ראו מי מגיע, ושתפו פירוקי תנוחות ב־Asana Lab.\n\nאנחנו כל כך שמחים שאתם כאן 🤍`,
+    teacherApplication: (a) =>
+      `🧘 <b>בקשה חדשה להצטרף כמורה</b>\n\n<b>${a.name}</b> · ${a.profile}\n🎨 ${a.styles}\n🗣 ${a.languages}` + (a.experience ? `\n📜 ${a.experience}` : '') + `\n\n${a.about}`,
+    applicationReceived: (studio) =>
+      `🌿 <b>הבקשה נשלחה!</b>\n\nתודה שאתם רוצים ללמד ב־${studio}. צוות הסטודיו יעבור עליה בקרוב ויענה כאן בטלגרם.`,
+    applicationRejected: (studio) =>
+      `🍃 <b>לגבי הבקשה שלכם</b>\n\nתודה שפניתם ל־${studio}. כרגע אנחנו לא מצרפים מורים חדשים — נשמח לראות אתכם על המזרן, ואפשר להגיש שוב בהמשך.`,
     yogiLevelUp: (level, unlocked, practices) =>
       `✨ <b>היוגי שלך הגיע לרמה ${level}!</b>\n\n` +
       `תרגולים בסטודיו ובמדיטציה: ${practices}. כל אחד מהם נחשב.` +
@@ -182,6 +191,12 @@ export const he: Messages = {
     start: 'ברוכים הבאים ופתיחת האפליקציה',
     schedule: 'מערכת השיעורים',
     my: 'ההרשמות שלי',
+  },
+  application: {
+    approvedBy: (n) => `✅ אושר — ${n}`,
+    rejectedBy: (n) => `✖️ נדחה — ${n}`,
+    already: (ok) => (ok ? 'הבקשה כבר אושרה' : 'הבקשה כבר נדחתה'),
+    notAllowed: 'רק מנהלי הסטודיו ומנהלי הקבוצה יכולים לעשות זאת',
   },
   weather: {
     line: (w) => `${weatherEmoji(w.code)} ${w.tempC}° · רוח ${w.windKmh} קמ״ש · גשם ${w.rainPct}%` + (w.sunset ? ` · שקיעה ${w.sunset}` : ''),

@@ -1,4 +1,7 @@
-import type { ClassDto, MeDto, MeditationFinishDto, MembershipDto, MyBookingDto, YogiLook } from '@yoga/shared';
+import type { ClassDto, MeDto, MeditationFinishDto, MembershipDto, MyBookingDto, TeacherApplicationDto, YogiLook } from '@yoga/shared';
+import { background } from './common.js';
+import { notifyTeacherApplication } from '../bot/notify.js';
+import { myApplication, submitApplication } from '../services/teacherApplications.js';
 import { myMemberships } from '../services/memberships.js';
 import type { FastifyPluginAsync } from 'fastify';
 import { config } from '../config.js';
@@ -12,6 +15,14 @@ import { z } from 'zod';
 import { setUiLang, setYogiLook, userLang } from '../services/users.js';
 import { finishMeditation, meditationStats, startMeditation } from '../services/meditations.js';
 import { checkYogiLevel } from '../services/yogiLevel.js';
+
+const ApplicationBody = z.object({
+  name: z.string().trim().min(2, 'Please enter your name').max(80),
+  styles: z.string().trim().min(2, 'Which styles do you teach?').max(160),
+  languages: z.array(z.enum(LANGS)).min(1, 'Pick at least one language').max(LANGS.length),
+  about: z.string().trim().min(20, 'Tell us a little more about yourself (at least 20 characters)').max(1500),
+  experience: z.string().trim().max(300).nullish().transform((v) => v || null),
+});
 
 const MeditationBody = z.object({
   track: z.string().regex(/^[a-z0-9-]{1,24}$/),
@@ -55,6 +66,7 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
       role: u.role,
       isAdmin: req.isAdmin,
       isStaff: req.isStaff,
+      canManageTeam: req.canManageTeam,
       teacherId: req.actor.teacherId,
       canMessage: u.canMessage,
       lang: userLang(u),
@@ -86,6 +98,17 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
   });
 
   /** Медитация с йогом: старт (время отсчитывает сервер) */
+  /** Моя заявка «стать учителем» (последняя) — null, если не подавал. */
+  app.get('/me/teacher-application', async (req): Promise<TeacherApplicationDto | null> => myApplication(req.user.id));
+
+  app.post('/me/teacher-application', async (req, reply): Promise<TeacherApplicationDto> => {
+    const body = ApplicationBody.parse(req.body);
+    const a = submitApplication(req.user.id, body);
+    background(notifyTeacherApplication(a), req.log);
+    reply.status(201);
+    return a;
+  });
+
   app.post('/me/meditations', async (req) => {
     const { track, plannedSec } = MeditationBody.parse(req.body);
     return startMeditation(req.user.id, track, plannedSec);

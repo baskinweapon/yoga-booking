@@ -29,6 +29,9 @@ export interface Messages {
     findAClass: string;
     bookNow: string;
     openTeacherStudio: string;
+    approve: string;
+    reject: string;
+    openApplications: string;
     /** Преподавателю: открыть занятие и список записавшихся */
     whoIsComing: string;
     openMyYogi: string;
@@ -78,6 +81,12 @@ export interface Messages {
     /** Преподаватель отметил, что оплата получена */
     paymentReceived: (teacherHtml: string, block: string) => string;
     teacherWelcome: (studioHtml: string) => string;
+    /** Админам: новая заявка «стать учителем» (поля уже экранированы) */
+    teacherApplication: (a: { name: string; profile: string; styles: string; languages: string; about: string; experience: string | null }) => string;
+    /** Ученику: заявка получена */
+    applicationReceived: (studioHtml: string) => string;
+    /** Ученику: заявку отклонили */
+    applicationRejected: (studioHtml: string) => string;
     /** Новый уровень йога; unlocked — что открылось (уже на языке получателя) */
     yogiLevelUp: (level: number, unlocked: string[], practices: number) => string;
     /** Награды по уровням (2–6) */
@@ -113,6 +122,14 @@ export interface Messages {
     start: string;
     schedule: string;
     my: string;
+  };
+
+  /** Заявки «стать учителем»: кнопки в личке админов */
+  application: {
+    approvedBy: (name: string) => string;
+    rejectedBy: (name: string) => string;
+    already: (approved: boolean) => string;
+    notAllowed: string;
   };
 
   /** Погода для занятий под открытым небом (напоминание) */

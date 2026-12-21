@@ -13,6 +13,7 @@ import { common } from '../../i18n/common';
 import { useT } from '../../i18n/core';
 import { haptic } from '../../lib/telegram';
 import { ClassCard } from '../schedule/ClassCard';
+import { BecomeTeacherCard } from './BecomeTeacher';
 import { MeditationStats } from './MeditationStats';
 import { practiceMsgs } from './messages';
 
@@ -142,6 +143,8 @@ export function MyPracticeScreen({ me }: { me: MeDto }) {
           </LayoutGroup>
         </section>
       )}
+
+      <BecomeTeacherCard me={me} />
     </div>
   );
 }

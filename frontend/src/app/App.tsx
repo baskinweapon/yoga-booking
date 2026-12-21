@@ -92,11 +92,11 @@ function Shell({ me }: { me: MeDto }) {
               <YogiScreen me={me} />
             </Suspense>
           )}
-          {tab === 'studio' && me.isStaff && <StudioScreen me={me} />}
+          {tab === 'studio' && (me.isStaff || me.canManageTeam) && <StudioScreen me={me} />}
         </motion.main>
       </AnimatePresence>
 
-      <TabBar isStaff={me.isStaff} bookedCount={activeBookings} />
+      <TabBar isStaff={me.isStaff || me.canManageTeam} bookedCount={activeBookings} />
 
       <AnimatePresence>
         {sheets.map((s, i) => (

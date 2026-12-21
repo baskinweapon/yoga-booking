@@ -33,6 +33,9 @@ export const ru: Messages = {
     findAClass: 'Выбрать занятие',
     bookNow: 'Записаться',
     openTeacherStudio: 'Открыть Teacher Studio',
+    approve: '✅ Принять',
+    reject: '✖️ Отклонить',
+    openApplications: 'Открыть заявки',
     whoIsComing: 'Кто записан',
     openMyYogi: 'Открыть моего йога',
     openTheApp: 'Открыть приложение',
@@ -109,6 +112,12 @@ export const ru: Messages = {
       `🪷 <b>Добро пожаловать в команду преподавателей ${studio}!</b>\n\n` +
       `В приложении для вас открыта <b>Teacher Studio</b>: добавляйте занятия на любимых пляжах, в парках и студиях, ` +
       `смотрите, кто придёт, и делитесь разборами асан в Asana Lab.\n\nМы очень рады, что вы с нами 🤍`,
+    teacherApplication: (a) =>
+      `🧘 <b>Новая заявка: хочет стать учителем</b>\n\n<b>${a.name}</b> · ${a.profile}\n🎨 ${a.styles}\n🗣 ${a.languages}` + (a.experience ? `\n📜 ${a.experience}` : '') + `\n\n${a.about}`,
+    applicationReceived: (studio) =>
+      `🌿 <b>Заявка отправлена!</b>\n\nСпасибо, что хотите вести занятия в ${studio}. Команда студии скоро посмотрит заявку и ответит здесь, в Телеграме.`,
+    applicationRejected: (studio) =>
+      `🍃 <b>О вашей заявке</b>\n\nСпасибо, что написали в ${studio}. Сейчас мы не можем взять новых учителей — но будем рады видеть вас на коврике, а заявку можно подать снова позже.`,
     yogiLevelUp: (level, unlocked, practices) =>
       `✨ <b>Ваш йог достиг уровня ${level}!</b>\n\n` +
       `Практик в студии и в медитации: ${practices}. Каждая из них на счету.` +
@@ -190,6 +199,12 @@ export const ru: Messages = {
     start: 'Приветствие и приложение',
     schedule: 'Расписание занятий',
     my: 'Мои записи',
+  },
+  application: {
+    approvedBy: (n) => `✅ Принято — ${n}`,
+    rejectedBy: (n) => `✖️ Отклонено — ${n}`,
+    already: (ok) => (ok ? 'Заявку уже приняли' : 'Заявку уже отклонили'),
+    notAllowed: 'Это могут только админы студии и админы группы',
   },
   weather: {
     line: (w) => `${weatherEmoji(w.code)} ${w.tempC}° · ветер ${w.windKmh} км/ч · дождь ${w.rainPct}%` + (w.sunset ? ` · закат ${w.sunset}` : ''),

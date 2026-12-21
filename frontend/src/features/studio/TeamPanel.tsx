@@ -11,6 +11,7 @@ import { currentLocale, useT } from '../../i18n/core';
 import { common } from '../../i18n/common';
 import { itemVariants } from '../../lib/motion';
 import { confirmDialog, haptic, openTelegramProfile, shareLink } from '../../lib/telegram';
+import { ApplicationsSection } from './ApplicationsSection';
 import { studioMsgs } from './messages';
 
 const STUDIO = import.meta.env.VITE_STUDIO_NAME ?? 'The Holy Yoga';
@@ -76,6 +77,8 @@ export function TeamPanel() {
 
   return (
     <div className="space-y-6">
+      <ApplicationsSection />
+
       {/* выдать роль по @username */}
       <section className="space-y-3 rounded-[24px] bg-card p-4 shadow-soft">
         <div>

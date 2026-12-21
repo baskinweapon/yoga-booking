@@ -197,6 +197,8 @@ export interface MeDto {
   isAdmin: boolean;
   /** teacher или admin — видит Teacher Studio */
   isStaff: boolean;
+  /** admin или админ группы студии: заявки «стать учителем», учителя, приглашения */
+  canManageTeam: boolean;
   /** Карточка преподавателя, связанная с этим аккаунтом */
   teacherId: number | null;
   canMessage: boolean;
@@ -354,6 +356,34 @@ export interface SaveClassResult {
 }
 
 /* ---------- Team & invites (admin) ---------- */
+
+/** Заявка «стать учителем» */
+export type TeacherApplicationStatus = 'pending' | 'approved' | 'rejected';
+
+export interface TeacherApplicationInput {
+  name: string;
+  styles: string;
+  languages: Lang[];
+  about: string;
+  experience?: string | null;
+}
+
+export interface TeacherApplicationDto {
+  id: number;
+  userId: number;
+  name: string;
+  /** Telegram-профиль заявителя */
+  username: string | null;
+  photoUrl: string | null;
+  styles: string;
+  languages: Lang[];
+  about: string;
+  experience: string | null;
+  status: TeacherApplicationStatus;
+  /** ISO */
+  createdAt: string;
+  decidedAt: string | null;
+}
 
 export interface TeamMemberDto {
   userId: number;
