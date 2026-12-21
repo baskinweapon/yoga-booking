@@ -11,6 +11,7 @@ import { buildServer } from './server.js';
 import { startReminderCron } from './services/reminderCron.js';
 import { initYogiLevels } from './services/yogiLevel.js';
 import { startShabbatScheduler } from './services/shabbatScheduler.js';
+import { startGroupSync } from './services/groupSync.js';
 import { installCrashHandlers, markCleanExit, noteCrash, reportStartup } from './lib/alerts.js';
 import { markPoll, setBotRunning } from './lib/health.js';
 
@@ -63,6 +64,7 @@ if (bot) {
 
 const reminderTask = startReminderCron(app.log);
 const announcementTask = startShabbatScheduler(app.log);
+const groupSyncTask = startGroupSync(app.log);
 
 await app.listen({ host: config.HOST, port: config.PORT });
 
@@ -73,6 +75,7 @@ async function shutdown(signal: string) {
   try {
     await reminderTask.stop();
     await announcementTask?.stop();
+    await groupSyncTask?.stop();
     await bot?.stop();
     await app.close();
   } finally {

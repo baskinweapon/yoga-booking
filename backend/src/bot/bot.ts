@@ -5,7 +5,7 @@ import { listMyBookings } from '../services/bookings.js';
 import { mapsHref } from '../services/locations.js';
 import { nextSlot, publishWeeklyAnnouncement, upcomingWeekStart } from '../services/shabbatScheduler.js';
 import { getUser, setCanMessage, upsertTelegramUser, userLang } from '../services/users.js';
-import { GroupNotConfiguredError, isGroupConfigured } from './group.js';
+import { bookButton, GroupNotConfiguredError, isGroupConfigured } from './group.js';
 import { redeemInvite, INVITE_PREFIX, type RedeemResult } from '../services/team.js';
 import {
   appTabUrl,
@@ -266,6 +266,26 @@ export function createBot(): Bot {
     await ctx.reply(t(lang).bot.fallback, { reply_markup: openAppKeyboard(lang) });
   });
 
+  /* ---------------- приветствие новых участников группы ---------------- */
+
+  // Короткое приветствие с кнопкой приложения; через WELCOME_TTL_MS бот его удаляет, чтобы не засорять чат.
+  // Имена — обычным текстом, без упоминаний: никого не пингуем.
+  bot.on('message:new_chat_members', async (ctx) => {
+    if (config.GROUP_CHAT_ID === undefined || ctx.chat.id !== config.GROUP_CHAT_ID) return;
+    const people = ctx.msg.new_chat_members.filter((u) => !u.is_bot);
+    if (!people.length) return;
+    const names = people.map((u) => `<b>${escapeHtml(u.first_name)}</b>`).join(', ');
+    const sent = await ctx.reply(welcomeHtml(names, config.STUDIO_NAME), {
+      parse_mode: 'HTML',
+      reply_markup: bookButton('Open the app 🌿', 'schedule'),
+      reply_parameters: { message_id: ctx.msg.message_id, allow_sending_without_reply: true },
+      link_preview_options: { is_disabled: true },
+    });
+    setTimeout(() => {
+      void ctx.api.deleteMessage(ctx.chat.id, sent.message_id).catch(() => undefined);
+    }, WELCOME_TTL_MS).unref();
+  });
+
   // В группах бот молчит на обычные сообщения.
 
   bot.catch((err) => {
@@ -281,6 +301,55 @@ export function createBot(): Bot {
  * Описания команд — на en (по умолчанию) и отдельно для language_code ru / he.
  * Админ-команды и подпись кнопки меню (у неё нет языковых вариантов в Bot API) — на английском.
  */
+const WELCOME_TTL_MS = 10 * 60_000;
+
+/**
+ * Профиль бота: description — текст на пустом экране бота до /start («What can this bot do?»),
+ * short — строка в профиле и в превью ссылки на бота. Лимиты Telegram: 512 и 120 символов.
+ */
+export const BOT_PROFILE: Record<Lang, { description: string; short: string }> = {
+  en: {
+    description:
+      '🌿 The Holy Yoga — yoga in Tel Aviv on the beach, in the park and in the studio.\n\n' +
+      '• Book a class in two taps and get a reminder before it starts\n' +
+      '• Check the sea and the weather before outdoor practice\n' +
+      '• Join the waitlist when a class is full\n' +
+      '• Meditate and grow your yogi\n' +
+      '• Teach with us: apply right in the app\n\n' +
+      'Tap Start to open the schedule.',
+    short: 'Yoga in Tel Aviv on the beach, in the park and in the studio. Book a class in two taps 🌿',
+  },
+  ru: {
+    description:
+      '🌿 The Holy Yoga — йога в Тель-Авиве: на пляже, в парке и в студии.\n\n' +
+      '• Запись на занятие в два касания и напоминание перед началом\n' +
+      '• Погода и море перед практикой на улице\n' +
+      '• Лист ожидания, если мест нет\n' +
+      '• Медитации и ваш йог, который растёт вместе с практикой\n' +
+      '• Хотите вести занятия — подайте заявку прямо в приложении\n\n' +
+      'Нажмите «Старт», чтобы открыть расписание.',
+    short: 'Йога в Тель-Авиве на пляже, в парке и в студии. Запись в два касания 🌿',
+  },
+  he: {
+    description:
+      '🌿 The Holy Yoga — יוגה בתל אביב: על החוף, בפארק ובסטודיו.\n\n' +
+      '• הרשמה לשיעור בשתי לחיצות ותזכורת לפני שמתחילים\n' +
+      '• מזג אוויר וים לפני תרגול בחוץ\n' +
+      '• רשימת המתנה כשהשיעור מלא\n' +
+      '• מדיטציה והיוגי שלך שגדל איתך\n' +
+      '• רוצים ללמד? הגישו בקשה ישירות באפליקציה\n\n' +
+      'לחצו על התחל כדי לפתוח את מערכת השיעורים.',
+    short: 'יוגה בתל אביב על החוף, בפארק ובסטודיו. הרשמה בשתי לחיצות 🌿',
+  },
+};
+
+export function welcomeHtml(names: string, studio: string): string {
+  return (
+    `🌿 Welcome to ${escapeHtml(studio)}, ${names}!\n\n` +
+    `Classes on the beach, in the park and in the studio — see this week's schedule and book your mat in two taps.`
+  );
+}
+
 export async function configureBot(bot: Bot): Promise<void> {
   const userCommands = (lang: Lang) => {
     const c = messages[lang].commands;
@@ -299,6 +368,14 @@ export async function configureBot(bot: Bot): Promise<void> {
 
   for (const { lang, extra } of variants) {
     await bot.api.setMyCommands(userCommands(lang), { scope: { type: 'all_private_chats' }, ...extra });
+  }
+  // Профиль бота — только если текст поменялся (у этих методов строгий лимит частоты)
+  for (const { lang, extra } of variants) {
+    const p = BOT_PROFILE[lang];
+    const cur = await bot.api.getMyDescription(extra).catch(() => null);
+    if (cur?.description !== p.description) await bot.api.setMyDescription(p.description, extra).catch(() => undefined);
+    const curShort = await bot.api.getMyShortDescription(extra).catch(() => null);
+    if (curShort?.short_description !== p.short) await bot.api.setMyShortDescription(p.short, extra).catch(() => undefined);
   }
   await bot.api.setChatMenuButton({
     menu_button: { type: 'web_app', text: 'Book a Class', web_app: { url: config.WEBAPP_URL } },

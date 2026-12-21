@@ -10,7 +10,7 @@
  *  - Неделя анонса — воскресенье…пятница, которые идут сразу после этого Шаббата.
  */
 import { HebrewCalendar, Location } from '@hebcal/core';
-import { and, asc, eq, gte, lt } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lt } from 'drizzle-orm';
 import { schedule, type ScheduledTask } from 'node-cron';
 import { bookButton, GroupNotConfiguredError, isGroupConfigured, MESSAGE_LIMIT, plainLength, postText } from '../bot/group.js';
 import { escapeHtml, placeLine } from '../bot/notify.js';
@@ -155,7 +155,12 @@ export interface WeeklyAnnouncement {
  *   💳 ₪60 · 🗣 RU · 6 spots · Book → (открывает занятие в Mini App)
  * Таблиц в Telegram нет, моноширинная «таблица» на телефоне ломается — поэтому карточки.
  */
-export function buildWeeklyAnnouncement(weekStart: string, now = Date.now()): WeeklyAnnouncement {
+export function buildWeeklyAnnouncement(
+  weekStart: string,
+  now = Date.now(),
+  /** При обновлении уже опубликованного поста отменённые занятия остаются, но зачёркнутыми */
+  opts: { showCancelled?: boolean } = {},
+): WeeklyAnnouncement {
   const from = zonedToUtc(`${weekStart}T00:00`, config.STUDIO_TZ);
   const to = zonedToUtc(`${addDays(weekStart, 6)}T00:00`, config.STUDIO_TZ); // до субботы
 
@@ -165,15 +170,28 @@ export function buildWeeklyAnnouncement(weekStart: string, now = Date.now()): We
     .innerJoin(styles, eq(classes.styleId, styles.id))
     .innerJoin(teachers, eq(classes.teacherId, teachers.id))
     .leftJoin(locations, eq(classes.locationId, locations.id))
-    .where(and(eq(classes.status, 'scheduled'), gte(classes.startsAt, from), lt(classes.startsAt, to)))
+    .where(
+      and(
+        opts.showCancelled ? inArray(classes.status, ['scheduled', 'cancelled']) : eq(classes.status, 'scheduled'),
+        gte(classes.startsAt, from),
+        lt(classes.startsAt, to),
+      ),
+    )
     .orderBy(asc(classes.startsAt))
     .all();
 
   const byDay = new Map<string, string[]>();
   let outdoor = 0;
   const prices: number[] = [];
+  let scheduled = 0;
   for (const r of rows) {
     const day = utcToLocalDate(r.c.startsAt, config.STUDIO_TZ);
+    if (r.c.status === 'cancelled') {
+      const label = r.c.title ? escapeHtml(r.c.title) : escapeHtml(r.s.name);
+      byDay.set(day, [...(byDay.get(day) ?? []), `<s>${formatTime(r.c.startsAt, config.STUDIO_TZ)} · ${label} — ${escapeHtml(r.t.name)}</s>\n❌ <i>Cancelled</i>`]);
+      continue;
+    }
+    scheduled++;
     const kind = KIND_LABEL[r.c.kind];
     const name = r.c.title ? `${escapeHtml(r.c.title)} <i>(${escapeHtml(r.s.name)})</i>` : escapeHtml(r.s.name);
     const head =
@@ -195,7 +213,7 @@ export function buildWeeklyAnnouncement(weekStart: string, now = Date.now()): We
     `🌿 <b>Shavua tov from ${escapeHtml(config.STUDIO_NAME)}</b>\n` +
     `<i>Your week on the mat · ${range}</i>`;
 
-  if (rows.length === 0) {
+  if (scheduled === 0 && rows.length === 0) {
     return {
       html: `${intro}\n\nThe new schedule is being prepared with love — check back very soon 🤍`,
       classCount: 0,
@@ -204,7 +222,7 @@ export function buildWeeklyAnnouncement(weekStart: string, now = Date.now()): We
 
   // Неделя одной строкой: сколько занятий, сколько на улице, цена «от»
   const summary = [
-    `<b>${rows.length} ${rows.length === 1 ? 'class' : 'classes'}</b>`,
+    `<b>${scheduled} ${scheduled === 1 ? 'class' : 'classes'}</b>`,
     outdoor ? `🌊 ${outdoor} outdoors` : null,
     prices.length ? `from ₪${Math.min(...prices)}` : null,
   ]
@@ -223,7 +241,7 @@ export function buildWeeklyAnnouncement(weekStart: string, now = Date.now()): We
     body += block;
   }
 
-  return { html: `${intro}\n${summary}${body}\n\n${outro}`, classCount: rows.length };
+  return { html: `${intro}\n${summary}${body}\n\n${outro}`, classCount: scheduled };
 }
 
 /* ------------------------------------------------------------------ */
