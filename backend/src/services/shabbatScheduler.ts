@@ -20,6 +20,10 @@ import { db } from '../db/client.js';
 import { classes, locations, scheduledPosts, styles, teachers } from '../db/schema.js';
 import { addDays, formatDayHeading, formatTime, todayLocal, utcToLocalDate, weekday, zonedToUtc } from '../lib/time.js';
 import { mapsHref } from './locations.js';
+import { classWeather } from './weather.js';
+import { weatherEmoji } from '../i18n/weatherEmoji.js';
+import { miniAppLink } from '../bot/instance.js';
+import type { ClassWeatherDto } from '@yoga/shared';
 import { bookedCountSql } from './mappers.js';
 
 /** Сколько можно опоздать с анонсом (например, сервер перезагружался), прежде чем пропустить неделю. */
@@ -108,9 +112,9 @@ export function upcomingWeekStart(now = new Date()): string {
 /* ------------------------------------------------------------------ */
 
 function spotsLabel(free: number): string {
-  if (free <= 0) return '<i>fully booked</i>';
-  if (free === 1) return '<b>last spot!</b>';
-  if (free <= 3) return `<b>${free} spots left</b>`;
+  if (free <= 0) return '<i>fully booked · waitlist open</i>';
+  if (free === 1) return '<b>🔥 last spot!</b>';
+  if (free <= 3) return `<b>🔥 ${free} spots left</b>`;
   return `${free} spots`;
 }
 
@@ -121,13 +125,37 @@ function shortDate(localDate: string): string {
   );
 }
 
+const KIND_LABEL: Record<string, string> = { workshop: '✨ Workshop', retreat: '🏕 Retreat', special: '🌙 Special' };
+
+/** «☀️ 22° · 🌅 16:45», при плохом прогнозе — «⚠️ 🌧️ 17° · rain 70% · wind 38 km/h» */
+function weatherShort(w: ClassWeatherDto | null): string | null {
+  if (!w) return null;
+  const parts = [`${weatherEmoji(w.code)} ${w.tempC}°`];
+  if (w.rainPct >= 30) parts.push(`rain ${w.rainPct}%`);
+  if (w.windKmh >= 25) parts.push(`wind ${w.windKmh} km/h`);
+  if (w.sunset) parts.push(`🌅 ${w.sunset}`);
+  return (w.bad ? '⚠️ ' : '') + parts.join(' · ');
+}
+
+function priceLabel(price: number | null): string | null {
+  if (price === 0) return '🎁 <b>Free</b>';
+  return price != null ? `💳 ₪${price}` : null;
+}
+
 export interface WeeklyAnnouncement {
   html: string;
   classCount: number;
 }
 
-/** Анонс на воскресенье…пятницу, начиная с `weekStart`. */
-export function buildWeeklyAnnouncement(weekStart: string): WeeklyAnnouncement {
+/**
+ * Анонс на воскресенье…пятницу, начиная с `weekStart`.
+ * Каждый день — заголовок и цитата-блок с занятиями (Telegram рисует её с полосой слева):
+ *   <b>08:00 · Hatha</b> — Noa Levi · 60 min
+ *   📍 Gordon Beach (ссылка на карту) · ☀️ 22° · 🌅 16:45
+ *   💳 ₪60 · 🗣 RU · 6 spots · Book → (открывает занятие в Mini App)
+ * Таблиц в Telegram нет, моноширинная «таблица» на телефоне ломается — поэтому карточки.
+ */
+export function buildWeeklyAnnouncement(weekStart: string, now = Date.now()): WeeklyAnnouncement {
   const from = zonedToUtc(`${weekStart}T00:00`, config.STUDIO_TZ);
   const to = zonedToUtc(`${addDays(weekStart, 6)}T00:00`, config.STUDIO_TZ); // до субботы
 
@@ -142,19 +170,24 @@ export function buildWeeklyAnnouncement(weekStart: string): WeeklyAnnouncement {
     .all();
 
   const byDay = new Map<string, string[]>();
+  let outdoor = 0;
+  const prices: number[] = [];
   for (const r of rows) {
     const day = utcToLocalDate(r.c.startsAt, config.STUDIO_TZ);
-    // Время · стиль (и заголовок, если есть) · преподаватель
-    const style = r.c.title ? `${escapeHtml(r.c.title)} <i>(${escapeHtml(r.s.name)})</i>` : escapeHtml(r.s.name);
-    const head = `<code>${formatTime(r.c.startsAt, config.STUDIO_TZ)}</code>  <b>${style}</b> with ${escapeHtml(r.t.name)}`;
-    // Локация (ссылка на карту) · языки (если не только английский) · места
-    const place = placeLine({
-      location: r.l?.name ?? r.c.location,
-      mapsUrl: r.l ? mapsHref(r.l) : null,
-    });
-    const price = r.c.price === 0 ? '🎁 Free' : r.c.price != null ? `₪${r.c.price}` : null;
-    const tail = [place, price, langTag(r.c.languages), spotsLabel(r.c.capacity - r.booked)].filter(Boolean).join(' · ');
-    byDay.set(day, [...(byDay.get(day) ?? []), `${head}\n        ${tail}`]);
+    const kind = KIND_LABEL[r.c.kind];
+    const name = r.c.title ? `${escapeHtml(r.c.title)} <i>(${escapeHtml(r.s.name)})</i>` : escapeHtml(r.s.name);
+    const head =
+      (kind ? `<i>${kind}</i>\n` : '') +
+      `<b>${formatTime(r.c.startsAt, config.STUDIO_TZ)} · ${name}</b> — ${escapeHtml(r.t.name)} · ${r.c.durationMin} min`;
+    const weather = classWeather(r.l, r.c.startsAt, r.c.durationMin, now);
+    if (r.l?.outdoor) outdoor++;
+    const place = [placeLine({ location: r.l?.name ?? r.c.location, mapsUrl: r.l ? mapsHref(r.l) : null }), weatherShort(weather)]
+      .filter(Boolean)
+      .join(' · ');
+    if (r.c.price != null && r.c.price > 0) prices.push(r.c.price);
+    const book = `<a href="${escapeHtml(miniAppLink(`class_${r.c.id}`))}">Book →</a>`;
+    const tail = [priceLabel(r.c.price), langTag(r.c.languages), spotsLabel(r.c.capacity - r.booked), book].filter(Boolean).join(' · ');
+    byDay.set(day, [...(byDay.get(day) ?? []), [head, place, tail].filter(Boolean).join('\n')]);
   }
 
   const range = `${shortDate(weekStart)} – ${shortDate(addDays(weekStart, 5))}`;
@@ -169,19 +202,28 @@ export function buildWeeklyAnnouncement(weekStart: string): WeeklyAnnouncement {
     };
   }
 
-  const outro = `Spots fill up quickly — save yours in two taps 👇`;
+  // Неделя одной строкой: сколько занятий, сколько на улице, цена «от»
+  const summary = [
+    `<b>${rows.length} ${rows.length === 1 ? 'class' : 'classes'}</b>`,
+    outdoor ? `🌊 ${outdoor} outdoors` : null,
+    prices.length ? `from ₪${Math.min(...prices)}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const outro = `Tap <b>Book →</b> next to a class, or open the full schedule 👇`;
   let body = '';
-  for (const [day, lines] of byDay) {
-    const block = `\n\n<b>${formatDayHeading(day)}</b>\n${lines.join('\n')}`;
+  for (const [day, items] of byDay) {
+    const block = `\n\n🗓 <b>${formatDayHeading(day)}</b>\n<blockquote>${items.join('\n\n')}</blockquote>`;
     // Сообщение Telegram — максимум 4096 символов; длинную неделю аккуратно обрезаем.
-    if (plainLength(intro + body + block + outro) + 60 > MESSAGE_LIMIT) {
+    if (plainLength(intro + summary + body + block + outro) + 60 > MESSAGE_LIMIT) {
       body += '\n\n<i>…and more classes in the app.</i>';
       break;
     }
     body += block;
   }
 
-  return { html: `${intro}${body}\n\n${outro}`, classCount: rows.length };
+  return { html: `${intro}\n${summary}${body}\n\n${outro}`, classCount: rows.length };
 }
 
 /* ------------------------------------------------------------------ */

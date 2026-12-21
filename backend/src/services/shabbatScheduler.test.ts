@@ -117,3 +117,25 @@ test('group posts stay in English and tag non-English classes compactly', async 
   assert.match(post, /Tue 5 Jan · 07:00 · 60 min · 🗣 EN\/HE/);
   assert.doesNotMatch(post, /English · עברית/);
 });
+
+test('weekly post: day blocks, price, map link, weather and a booking link per class', async () => {
+  const { primeWeather } = await import('./weather.js');
+  const [beach] = db.insert(schema.locations).values({
+    name: 'Gordon Beach', address: 'Gordon Beach, Tel Aviv', mapsUrl: 'https://maps.google.com/?q=32.0833,34.7681', outdoor: true,
+  }).returning().all();
+  const start = zonedToUtc('2027-01-10T16:00', 'Asia/Jerusalem');
+  const h = Math.floor(start.getTime() / 1000);
+  primeWeather({ lat: 32.0833, lng: 34.7681 }, {
+    time: [h - 3600, h, h + 3600], temp: [20, 21, 19], wind: [10, 12, 14], rain: [0, 10, 5], code: [1, 1, 2],
+    sunsets: [h + 2700],
+  }, start.getTime() - 86_400_000);
+  db.insert(schema.classes).values({
+    styleId: style!.id, teacherId: teacher!.id, startsAt: start, durationMin: 75, capacity: 12, price: 60, locationId: beach!.id,
+  }).run();
+  const a = sched.buildWeeklyAnnouncement('2027-01-10', start.getTime() - 86_400_000);
+  assert.match(a.html, /<blockquote><b>16:00 · Vinyasa Flow<\/b> — Noa Levi · 75 min/);
+  assert.match(a.html, /📍 <a href="https:\/\/maps\.google\.com[^"]*">Gordon Beach<\/a> · ⛅ 21° · 🌅 16:45/);
+  assert.match(a.html, /💳 ₪60 · 12 spots · <a href="[^"]*">Book →<\/a>/);
+  assert.match(a.html, /<b>1 class<\/b> · 🌊 1 outdoors · from ₪60/);
+  assert.match(a.html, /🗓 <b>Sunday · 10 Jan<\/b>/);
+});

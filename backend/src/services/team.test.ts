@@ -150,10 +150,10 @@ test('locations: created from the class form, shown on the class and in the week
     .run();
   const { html } = sched.buildWeeklyAnnouncement('2030-01-06');
   assert.match(html, /<b>Sunday · 6 Jan<\/b>/);
-  assert.match(html, /<code>07:00<\/code> {2}<b>Vinyasa Flow<\/b> with Noa Levi/);
+  assert.match(html, /<b>07:00 · Vinyasa Flow<\/b> — Noa Levi · 60 min/);
   assert.match(
     html,
-    /📍 <a href="https:\/\/www\.google\.com\/maps\/search\/\?api=1&amp;query=Gordon%20Beach%2C%20Tel%20Aviv">Gordon Beach<\/a> · 10 spots/,
+    /📍 <a href="https:\/\/www\.google\.com\/maps\/search\/\?api=1&amp;query=Gordon%20Beach%2C%20Tel%20Aviv">Gordon Beach<\/a>\n10 spots · /,
   );
 });
 
