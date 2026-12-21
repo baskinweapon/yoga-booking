@@ -36,6 +36,12 @@ export const he: Messages = {
     cantMakeIt: 'לא אוכל להגיע',
     yesRelease: 'כן, לשחרר את המקום',
     keepSpot: 'להשאיר את המקום',
+    addToCalendar: '📅 הוספה ליומן',
+    faqWhere: '📍 איפה מתרגלים',
+    faqPrices: '💳 מחירים',
+    faqContact: '💬 לפנות לסטודיו',
+    groupChat: '💬 לצ׳אט הקבוצה',
+    bookThisClass: 'להירשם לשיעור ✨',
   },
 
   block: {
@@ -161,6 +167,22 @@ export const he: Messages = {
     myTitle: 'השיעורים הקרובים שלכם',
     cancelledByStudio: 'בוטל על ידי הסטודיו',
     fallback: 'אפשר לעיין במערכת השיעורים ולהירשם לשיעור ממש כאן 👇',
+    myMore: (n) => `…ועוד ${n} באפליקציה.`,
+    faqWhereTitle: '📍 <b>איפה מתרגלים</b>',
+    faqWhereEmpty: 'המקום מופיע בכל שיעור באפליקציה — פתחו שיעור כדי לראות מפה.',
+    faqPrices: ({ classMin, classMax, eventMin, free }) =>
+      '💳 <b>מחירים</b>\n\n' +
+      (classMin != null ? `• שיעורים: ${classMin === classMax ? `₪${classMin}` : `₪${classMin}–₪${classMax}`}\n` : '') +
+      (eventMin != null ? `• סדנאות ואירועים: החל מ־₪${eventMin}\n` : '') +
+      (free ? '• יש שיעורים בחינם — מסומנים ב־🎁 במערכת\n' : '') +
+      '\nהמחיר המדויק מופיע בכל שיעור באפליקציה. התשלום ישירות למורה או בכרטיסייה, אם יש לכם.',
+    faqContact: (hasGroup) =>
+      '💬 <b>לפנות לסטודיו</b>\n\n' +
+      (hasGroup ? 'כתבו לנו בצ׳אט הקבוצה — הצוות והמורים עונים שם.' : 'שאלו את המורה בשיעור הקרוב.'),
+    inlineSwitch: 'לשתף שיעור',
+    inlineEmpty: 'אין שיעורים מתאימים',
+    inlineInvite: 'באים איתי ליוגה?',
+    inlineSpots: (free) => (free <= 0 ? 'מלא — אפשר להצטרף לרשימת ההמתנה' : free === 1 ? 'נשאר מקום אחד' : `נשארו ${free} מקומות`),
   },
 
   reminder: {

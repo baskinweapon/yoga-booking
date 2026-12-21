@@ -44,6 +44,12 @@ export const ru: Messages = {
     cantMakeIt: 'Не смогу',
     yesRelease: 'Да, освободить место',
     keepSpot: 'Оставить место',
+    addToCalendar: '📅 В календарь',
+    faqWhere: '📍 Где проходят занятия',
+    faqPrices: '💳 Цены',
+    faqContact: '💬 Написать студии',
+    groupChat: '💬 Открыть чат группы',
+    bookThisClass: 'Записаться ✨',
   },
 
   block: {
@@ -169,6 +175,24 @@ export const ru: Messages = {
     myTitle: 'Ваши предстоящие занятия',
     cancelledByStudio: 'Отменено студией',
     fallback: 'Смотрите расписание и записывайтесь на занятия прямо здесь 👇',
+    myMore: (n) => `…и ещё ${n} — в приложении.`,
+    faqWhereTitle: '📍 <b>Где проходят занятия</b>',
+    faqWhereEmpty: 'Место указано у каждого занятия в приложении — откройте занятие, чтобы увидеть карту.',
+    faqPrices: ({ classMin, classMax, eventMin, free }) =>
+      '💳 <b>Цены</b>\n\n' +
+      (classMin != null ? `• Занятия: ${classMin === classMax ? `₪${classMin}` : `₪${classMin}–₪${classMax}`}\n` : '') +
+      (eventMin != null ? `• Воркшопы и мероприятия: от ₪${eventMin}\n` : '') +
+      (free ? '• Есть бесплатные занятия — они отмечены 🎁 в расписании\n' : '') +
+      '\nТочная цена указана у каждого занятия в приложении. Оплата — напрямую учителю или абонементом, если он у вас есть.',
+    faqContact: (hasGroup) =>
+      '💬 <b>Написать студии</b>\n\n' +
+      (hasGroup
+        ? 'Напишите нам в чате группы — там отвечают команда и учителя.'
+        : 'Спросите учителя на ближайшем занятии.'),
+    inlineSwitch: 'Поделиться занятием',
+    inlineEmpty: 'Подходящих занятий нет',
+    inlineInvite: 'Пойдём на йогу?',
+    inlineSpots: (free) => (free <= 0 ? 'Мест нет — открыт лист ожидания' : `Свободно мест: ${free}`),
   },
 
   reminder: {

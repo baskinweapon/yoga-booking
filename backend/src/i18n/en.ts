@@ -35,6 +35,12 @@ export const en: Messages = {
     cantMakeIt: "Can't make it",
     yesRelease: 'Yes, release my spot',
     keepSpot: 'Keep my spot',
+    addToCalendar: '📅 Add to calendar',
+    faqWhere: '📍 Where we practise',
+    faqPrices: '💳 Prices',
+    faqContact: '💬 Ask the studio',
+    groupChat: '💬 Open the group chat',
+    bookThisClass: 'Book this class ✨',
   },
 
   block: {
@@ -160,6 +166,24 @@ export const en: Messages = {
     myTitle: 'Your upcoming classes',
     cancelledByStudio: 'Cancelled by the studio',
     fallback: 'You can browse the schedule and book your class right here 👇',
+    myMore: (n) => `…and ${n} more in the app.`,
+    faqWhereTitle: '📍 <b>Where we practise</b>',
+    faqWhereEmpty: 'Each class shows its place in the app — open a class to see the map.',
+    faqPrices: ({ classMin, classMax, eventMin, free }) =>
+      '💳 <b>Prices</b>\n\n' +
+      (classMin != null ? `• Classes: ${classMin === classMax ? `₪${classMin}` : `₪${classMin}–₪${classMax}`}\n` : '') +
+      (eventMin != null ? `• Workshops and events: from ₪${eventMin}\n` : '') +
+      (free ? '• Some classes are free — look for 🎁 in the schedule\n' : '') +
+      '\nThe exact price is on every class in the app. You pay your teacher directly, or use a class pass if you have one.',
+    faqContact: (hasGroup) =>
+      '💬 <b>Ask the studio</b>\n\n' +
+      (hasGroup
+        ? 'Write to us in the group chat — the team and teachers answer there.'
+        : 'Reply to any class message or ask your teacher at the next class.'),
+    inlineSwitch: 'Share a class',
+    inlineEmpty: 'No upcoming classes match',
+    inlineInvite: 'Join me for yoga?',
+    inlineSpots: (free) => (free <= 0 ? 'Fully booked — waitlist open' : `${free} ${free === 1 ? 'spot' : 'spots'} left`),
   },
 
   reminder: {

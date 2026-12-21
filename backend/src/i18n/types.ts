@@ -41,6 +41,12 @@ export interface Messages {
     cantMakeIt: string;
     yesRelease: string;
     keepSpot: string;
+    addToCalendar: string;
+    faqWhere: string;
+    faqPrices: string;
+    faqContact: string;
+    groupChat: string;
+    bookThisClass: string;
   };
 
   /** Блок занятия. */
@@ -105,6 +111,18 @@ export interface Messages {
     myTitle: string;
     cancelledByStudio: string;
     fallback: string;
+    /** «…и ещё N — в приложении», когда записей больше, чем показываем в /my */
+    myMore: (n: number) => string;
+    /** Быстрые ответы на частые вопросы (кнопки под fallback) */
+    faqWhereTitle: string;
+    faqWhereEmpty: string;
+    faqPrices: (p: { classMin: number | null; classMax: number | null; eventMin: number | null; free: boolean }) => string;
+    faqContact: (hasGroup: boolean) => string;
+    /** Inline-режим: подсказка над списком и пустой результат */
+    inlineSwitch: string;
+    inlineEmpty: string;
+    inlineInvite: string;
+    inlineSpots: (free: number) => string;
   };
 
   /** Кнопки напоминания: всплывающие подсказки и итоговое сообщение. */

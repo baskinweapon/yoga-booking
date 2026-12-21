@@ -25,6 +25,7 @@ import { handleReminderAction, REMINDER_CALLBACK_RE, type ReminderAction } from 
 import { LANGS, type Lang } from '../db/schema.js';
 import { messages, t } from '../i18n/index.js';
 import { reportError } from '../lib/alerts.js';
+import { faqKeyboard, myBookingsView, registerExtras, setInlineEnabled, shareRow } from './extras.js';
 
 /** Логгер для фоновых задач из обработчиков бота. */
 const botLog = {
@@ -225,46 +226,26 @@ export function createBot(): Bot {
 
   dm.command('schedule', async (ctx) => {
     const lang = ctxLang(ctx);
-    await ctx.reply(t(lang).bot.schedule, { reply_markup: openAppKeyboard(lang) });
+    await ctx.reply(t(lang).bot.schedule, { reply_markup: shareRow(openAppKeyboard(lang), lang) });
   });
 
   dm.command('my', async (ctx) => {
     const lang = ctxLang(ctx);
     const m = t(lang);
-    const items = listMyBookings(ctx.from.id);
-    if (items.length === 0) {
-      await ctx.reply(m.bot.myEmpty, { reply_markup: openAppKeyboard(lang, m.buttons.findAClass) });
+    const view = myBookingsView(ctx.from.id, lang);
+    if (!view) {
+      await ctx.reply(m.bot.myEmpty, { reply_markup: shareRow(openAppKeyboard(lang, m.buttons.findAClass), lang) });
       return;
     }
-    const text = items
-      .slice(0, 10)
-      .map(
-        (b) =>
-          classBlock(
-            {
-              name: b.class.title ?? b.class.style.name,
-              teacher: b.class.teacher.name,
-              startsAt: new Date(b.class.startsAt),
-              durationMin: b.class.durationMin,
-              location: b.class.location,
-              address: b.class.place?.address ?? null,
-              mapsUrl: b.class.place ? (b.class.place.mapsUrl ?? mapsHref(b.class.place)) : null,
-              languages: b.class.languages,
-            },
-            lang,
-          ) + (b.class.status === 'cancelled' ? `\n🍂 <i>${m.bot.cancelledByStudio}</i>` : ''),
-      )
-      .join('\n\n');
-    await ctx.reply(`<b>${m.bot.myTitle}</b>\n\n${text}`, {
-      parse_mode: 'HTML',
-      reply_markup: openAppKeyboard(lang, m.buttons.manageBookings),
-    });
+    await ctx.reply(view.html, { parse_mode: 'HTML', link_preview_options: { is_disabled: true }, reply_markup: view.keyboard });
   });
 
   dm.on('message', async (ctx) => {
     const lang = ctxLang(ctx);
-    await ctx.reply(t(lang).bot.fallback, { reply_markup: openAppKeyboard(lang) });
+    await ctx.reply(t(lang).bot.fallback, { reply_markup: faqKeyboard(lang) });
   });
+
+  registerExtras(bot, ctxLang, botLog);
 
   /* ---------------- приветствие новых участников группы ---------------- */
 
@@ -369,6 +350,9 @@ export async function configureBot(bot: Bot): Promise<void> {
   for (const { lang, extra } of variants) {
     await bot.api.setMyCommands(userCommands(lang), { scope: { type: 'all_private_chats' }, ...extra });
   }
+  // Inline-режим включается только в BotFather (/setinline) — до этого кнопку «Поделиться» не показываем
+  setInlineEnabled(!!(await bot.api.getMe().catch(() => null))?.supports_inline_queries);
+
   // Профиль бота — только если текст поменялся (у этих методов строгий лимит частоты)
   for (const { lang, extra } of variants) {
     const p = BOT_PROFILE[lang];
