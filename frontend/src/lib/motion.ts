@@ -7,10 +7,12 @@ export const softSpring: Transition = { type: 'spring', stiffness: 220, damping:
 export const layoutSpring: Transition = { type: 'spring', stiffness: 300, damping: 32, mass: 0.85 };
 export const ease = [0.22, 1, 0.36, 1] as const;
 
+/** Смена вкладки: короткий уход и мягкое появление. Без filter: blur — во WebView Telegram он перерисовывает
+ * весь экран и даёт вспышку; и без полного затухания в 0, чтобы между экранами не мелькал пустой фон. */
 export const screenVariants: Variants = {
-  initial: { opacity: 0, y: 10, filter: 'blur(4px)' },
-  animate: { opacity: 1, y: 0, filter: 'blur(0px)', transition: { duration: 0.38, ease } },
-  exit: { opacity: 0, y: -6, filter: 'blur(4px)', transition: { duration: 0.2, ease } },
+  initial: { opacity: 0.35, y: 8 },
+  animate: { opacity: 1, y: 0, transition: { duration: 0.24, ease } },
+  exit: { opacity: 0.35, y: -4, transition: { duration: 0.1, ease } },
 };
 
 /** Контейнер списка: дети появляются по очереди (staggerChildren). custom = направление (1 / -1). */

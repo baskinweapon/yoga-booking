@@ -29,17 +29,17 @@ export function Sheet({ onClose, children, header, footer, depth = 0 }: SheetPro
   return (
     <div className="fixed inset-0" style={{ zIndex: 40 + depth * 2 }}>
       <motion.div
-        className="absolute inset-0 bg-[rgb(20_24_18/0.38)] backdrop-blur-[2px]"
+        className="absolute inset-0 bg-[rgb(20_24_18/0.45)]"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        transition={{ duration: 0.25 }}
+        transition={{ duration: 0.2 }}
         onClick={onClose}
       />
       <motion.div
         role="dialog"
         aria-modal="true"
-        className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[92dvh] max-w-md flex-col rounded-t-[28px] bg-card shadow-soft"
+        className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[92dvh] max-w-md flex-col rounded-t-[28px] bg-card shadow-soft will-change-transform"
         initial={{ y: '100%' }}
         animate={{ y: 0 }}
         exit={{ y: '100%' }}
