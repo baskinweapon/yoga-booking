@@ -39,7 +39,7 @@ export function StudioScreen({ me }: { me: MeDto }) {
 function TeamOnlyStudio() {
   const t = useT(studioMsgs);
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-5">
       <p className="px-1 text-[13px] leading-snug text-muted">{t('teamOnlyHint')}</p>
       <TeamPanel />
     </div>
@@ -63,7 +63,7 @@ function TeacherStudio({ me }: { me: MeDto }) {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-5">
       <div className="grid grid-cols-2 gap-3">
         <ActionTile icon={<PlusIcon />} title={t('createClass')} sub={t('createClassSub')} onClick={() => open({ kind: 'class-form' })} />
         <ActionTile
@@ -155,7 +155,7 @@ function ClassesView({ me, scope }: { me: MeDto; scope: StudioScope }) {
   }, [q.data, tz, today]);
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-5">
       <div className="grid grid-cols-3 gap-2">
         <Stat label={t('statClasses')} value={stats.classes} />
         <Stat label={t('statBooked')} value={stats.booked} />

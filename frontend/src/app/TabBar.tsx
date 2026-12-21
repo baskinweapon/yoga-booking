@@ -32,8 +32,11 @@ export function TabBar({ isStaff, bookedCount }: { isStaff: boolean; bookedCount
   return (
     <nav
       aria-label={t('mainNav')}
-      className="fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(env(safe-area-inset-bottom),10px)]"
+      // Сплошной фон под панелью и вокруг неё: прокручиваемое содержимое не просвечивает снизу и по бокам
+      className="fixed inset-x-0 bottom-0 z-30 bg-bg px-3 pt-2 pb-[max(env(safe-area-inset-bottom),10px)]"
     >
+      {/* мягкий край над фоном — без резкой линии, но и без содержимого под панелью */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-3 h-3 bg-gradient-to-t from-bg to-transparent" />
       {/* Soft UI: плавающая выпуклая панель, активная вкладка — вдавленная капсула */}
       <div className="mx-auto flex max-w-md gap-0.5 rounded-[26px] bg-bg p-1.5 shadow-float">
         {items.map((it) => {

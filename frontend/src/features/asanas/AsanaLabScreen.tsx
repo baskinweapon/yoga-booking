@@ -44,7 +44,7 @@ export function AsanaLabScreen() {
   }, [q.data, deferred, level]);
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-5">
       <div className="relative">
         <SearchIcon className="pointer-events-none absolute top-1/2 start-4 -translate-y-1/2 text-muted" width={18} height={18} />
         <input
@@ -72,7 +72,7 @@ export function AsanaLabScreen() {
         </AnimatePresence>
       </div>
 
-      <div className="fade-x -mx-4 -my-2 flex gap-2.5 overflow-x-auto px-4 py-2.5">
+      <div className="fade-x -mx-4 -my-2.5 flex gap-2.5 overflow-x-auto px-4 py-2.5">
         <Chip group="asana-level" active={level === null} onClick={() => { haptic.select(); setLevel(null); }}>
           {t('allPoses')}
         </Chip>

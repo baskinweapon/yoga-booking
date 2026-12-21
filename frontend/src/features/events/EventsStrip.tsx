@@ -22,7 +22,7 @@ export function EventsStrip({ me }: { me: MeDto }) {
   return (
     <section>
       <h2 className="mb-3 px-1 font-display text-[22px] leading-tight font-normal">{t('title')}</h2>
-      <div className="fade-x -mx-4 -my-3 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 py-4">
+      <div className="fade-x -mx-4 -my-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 py-4">
         {list.map((e) => {
           const left = Math.max(0, e.capacity - e.bookedCount);
           return (

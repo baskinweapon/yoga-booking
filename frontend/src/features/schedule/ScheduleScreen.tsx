@@ -101,7 +101,7 @@ export function ScheduleScreen({ me }: { me: MeDto }) {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-5">
       <YogiPreviewCard me={me} />
 
       <EventsStrip me={me} />
@@ -109,7 +109,7 @@ export function ScheduleScreen({ me }: { me: MeDto }) {
       <WeekStrip days={days} selected={day} onSelect={selectDay} busy={busy} booked={booked} today={today} />
 
       {styles.data && styles.data.length > 0 && (
-        <div className="fade-x -mx-4 -my-2 flex gap-2.5 overflow-x-auto px-4 py-2.5">
+        <div className="fade-x -mx-4 -my-2.5 flex gap-2.5 overflow-x-auto px-4 py-2.5">
           <Chip group="style" active={styleId === null} onClick={() => pickStyle(null)}>
             {t('allStyles')}
           </Chip>
@@ -122,7 +122,7 @@ export function ScheduleScreen({ me }: { me: MeDto }) {
       )}
 
       {(langsInSchedule.length > 1 || langFilter) && (
-        <div className="fade-x -mx-4 -mt-3 flex gap-2.5 overflow-x-auto px-4 py-2.5" aria-label={tc('classLanguage')}>
+        <div className="fade-x -mx-4 -mt-5 -mb-2.5 flex gap-2.5 overflow-x-auto px-4 py-2.5" aria-label={tc('classLanguage')}>
           <Chip group="lang" active={langFilter === null} onClick={() => pickLang(null)}>
             {tc('allLanguages')}
           </Chip>

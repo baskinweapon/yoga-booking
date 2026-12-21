@@ -33,7 +33,7 @@ export function WeekStrip({ days, selected, onSelect, busy, booked, today }: Pro
   }, [selected]);
 
   return (
-    <div ref={scroller} role="tablist" aria-label={t('chooseDay')} className="fade-x -mx-4 flex gap-2.5 overflow-x-auto px-4 py-3">
+    <div ref={scroller} role="tablist" aria-label={t('chooseDay')} className="fade-x -mx-4 -my-3 flex gap-2.5 overflow-x-auto px-4 py-3">
       {days.map((day) => {
         const active = day === selected;
         // Израиль: выходные — пятница и суббота (Шаббат)

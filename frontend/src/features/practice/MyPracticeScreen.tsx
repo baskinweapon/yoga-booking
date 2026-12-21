@@ -34,7 +34,7 @@ export function MyPracticeScreen({ me }: { me: MeDto }) {
   const upcoming = bookings.filter((b) => b.class.status === 'scheduled').length;
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-5">
       {/* счётчики практики */}
       <div className="grid grid-cols-3 gap-2.5">
         <Stat value={me.stats.attended} label={t('statPractices', { n: me.stats.attended })} accent />

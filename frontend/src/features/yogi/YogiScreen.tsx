@@ -248,7 +248,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
   const pose = POSES.find((p) => p.id === poseId)!;
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-5">
       {/* сцена */}
       <div
         className={`yogi-sky overflow-hidden rounded-[24px] shadow-soft transition-[height] duration-300 ${
@@ -435,7 +435,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
       {/* позы */}
       {!editing && (
         <>
-          <div className="fade-x -mx-4 -my-1 flex gap-2.5 overflow-x-auto px-4 py-2.5">
+          <div className="fade-x -mx-4 -my-2.5 flex gap-2.5 overflow-x-auto px-4 py-2.5">
             {POSES.map((p) => {
               const on = p.id === poseId;
               return (

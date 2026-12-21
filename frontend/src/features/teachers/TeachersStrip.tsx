@@ -16,7 +16,7 @@ export function TeachersStrip() {
   return (
     <section>
       <h2 className="mb-3 px-1 font-display text-[22px] leading-tight font-normal">{t('ourTeachers')}</h2>
-      <div className="fade-x -mx-4 -my-3 flex gap-4 overflow-x-auto px-4 py-4">
+      <div className="fade-x -mx-4 -my-4 flex gap-4 overflow-x-auto px-4 py-4">
         {teachers.data.map((tc) => (
           <motion.button
             key={tc.id}
