@@ -25,6 +25,7 @@ export const appMsgs = defineMessages({
     onlyInTelegram: 'This page only works inside Telegram. Open it from the menu button in our bot.',
     openBot: 'Open @{bot}',
     chooseLanguage: 'Choose language',
+    appTour: 'App tour',
   },
   ru: {
     goodNight: 'Доброй ночи',
@@ -50,6 +51,7 @@ export const appMsgs = defineMessages({
     onlyInTelegram: 'Эта страница работает только внутри Telegram. Откройте её через кнопку меню в нашем боте.',
     openBot: 'Открыть @{bot}',
     chooseLanguage: 'Выберите язык',
+    appTour: 'Тур по приложению',
   },
   he: {
     goodNight: 'לילה טוב',
@@ -74,5 +76,6 @@ export const appMsgs = defineMessages({
     onlyInTelegram: 'הדף הזה עובד רק בתוך טלגרם. פתחו אותו מכפתור התפריט בבוט שלנו.',
     openBot: 'פתיחת @{bot}',
     chooseLanguage: 'בחירת שפה',
+    appTour: 'סיור באפליקציה',
   },
 });

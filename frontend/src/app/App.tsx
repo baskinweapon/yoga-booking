@@ -23,6 +23,7 @@ import { haptic, isTelegram, startClassId } from '../lib/telegram';
 import { api } from '../api/client';
 import { useNav, type Sheet, type Tab } from './nav';
 import { TabBar } from './TabBar';
+import { startTour, Tour } from './Tour';
 
 /** three.js — отдельный чанк, грузится только при открытии вкладки */
 const YogiScreen = lazy(() => import('../features/yogi/YogiScreen'));
@@ -97,6 +98,8 @@ function Shell({ me }: { me: MeDto }) {
       </AnimatePresence>
 
       <TabBar isStaff={me.isStaff || me.canManageTeam} bookedCount={activeBookings} />
+
+      <Tour me={me} />
 
       <AnimatePresence>
         {sheets.map((s, i) => (
@@ -185,6 +188,7 @@ function Header({ me }: { me: MeDto }) {
       <div className="flex items-center gap-2 text-muted">
         <LotusIcon width={16} height={16} className="text-gold" />
         <span className="text-[11px] font-semibold tracking-[0.18em] text-ink/85 uppercase">{STUDIO}</span>
+        <TourButton />
         <LanguageMenu />
       </div>
       <AnimatePresence mode="wait" initial={false}>
@@ -210,6 +214,24 @@ function Header({ me }: { me: MeDto }) {
         </motion.div>
       </AnimatePresence>
     </header>
+  );
+}
+
+/** «?» в шапке — повторить тур по приложению */
+function TourButton() {
+  const t = useT(appMsgs);
+  return (
+    <button
+      type="button"
+      aria-label={t('appTour')}
+      onClick={() => {
+        haptic.tap();
+        startTour();
+      }}
+      className="neu-sm ms-auto flex size-11 items-center justify-center rounded-full bg-bg text-[15px] font-semibold text-ink"
+    >
+      ?
+    </button>
   );
 }
 
@@ -239,7 +261,7 @@ function LanguageMenu() {
   };
 
   return (
-    <div ref={ref} className="relative ms-auto">
+    <div ref={ref} className="relative">
       <button
         type="button"
         aria-label={t('chooseLanguage')}

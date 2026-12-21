@@ -98,7 +98,7 @@ export function BecomeTeacherCard({ me }: { me: MeDto }) {
   const pending = a?.status === 'pending';
 
   return (
-    <section className="rounded-[24px] bg-card p-4 shadow-soft">
+    <section data-tour="become-teacher" className="rounded-[24px] bg-card p-4 shadow-soft">
       <div className="flex items-start gap-3">
         <span className="neu-in-sm flex size-11 shrink-0 items-center justify-center rounded-full bg-bg text-sage">
           {pending ? <CheckIcon width={20} height={20} /> : <SparkleIcon width={20} height={20} />}

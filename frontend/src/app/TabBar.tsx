@@ -42,6 +42,7 @@ export function TabBar({ isStaff, bookedCount }: { isStaff: boolean; bookedCount
             <motion.button
               key={it.id}
               type="button"
+              data-tour={`tab-${it.id}`}
               whileTap={{ scale: 0.92 }}
               onClick={() => {
                 if (!active) haptic.select();
