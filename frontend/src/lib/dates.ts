@@ -84,6 +84,12 @@ export function toLocalInput(iso: string, tz: string): { date: string; time: str
   return { date: `${get('year')}-${get('month')}-${get('day')}`, time: `${get('hour')}:${get('minute')}` };
 }
 
+/**
+ * «07:30–09:30» в изоляции слева-направо: в иврите (RTL) без неё время переворачивается в «09:30–07:30».
+ */
+export const timeRange = (iso: string, durationMin: number, tz: string) =>
+  `\u2066${timeOf(iso, tz)}–${endTimeOf(iso, durationMin, tz)}\u2069`;
+
 /** «Свободно мест» на языке интерфейса */
 export const seatsLeftLabel = (left: number) =>
   left <= 0 ? translate(common, 'fullyBooked') : left === 1 ? translate(common, 'lastSpot') : translate(common, 'spotsLeft', { n: left });
@@ -97,7 +103,7 @@ export function eventWhen(iso: string, durationMin: number, tz: string): string 
   const start = new Date(iso);
   const end = new Date(start.getTime() + durationMin * 60_000 - 1);
   if (dayKey(start, tz) === dayKey(end, tz)) {
-    return `${relativeDay(iso, tz)} · ${timeOf(iso, tz)}–${endTimeOf(iso, durationMin, tz)}`;
+    return `${relativeDay(iso, tz)} · ${timeRange(iso, durationMin, tz)}`;
   }
   const f = fmt(currentLocale(), { timeZone: tz, day: 'numeric', month: 'short' });
   return `${f.formatRange(start, end)} · ${timeOf(iso, tz)}`;

@@ -197,10 +197,8 @@ export function TeamPanel() {
                         <button type="button" onClick={() => openTelegramProfile(m.username!)} className="text-sage">
                           @{m.username}
                         </button>
-                      ) : (
-                        t('noUsername')
-                      )}
-                      {' · '}
+                      ) : null}
+                      {m.username && ' · '}
                       {t('upcomingClasses', { n: m.upcomingClasses })}
                     </p>
                   </div>

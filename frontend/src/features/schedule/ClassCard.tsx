@@ -5,7 +5,7 @@ import { BookButton } from '../../components/BookButton';
 import { SeatsBar } from '../../components/SeatsBar';
 import { LangTags, langNames } from '../../components/LangTags';
 import { ChevronIcon, ClockIcon, MatIcon, PinIcon, SparkleIcon } from '../../components/ui/Icons';
-import { durationShort, endTimeOf, eventWhen, relativeDay, seatsLeftLabel, timeOf } from '../../lib/dates';
+import { durationShort, eventWhen, relativeDay, seatsLeftLabel, timeOf, timeRange } from '../../lib/dates';
 import { ease, itemVariants, layoutSpring } from '../../lib/motion';
 import { haptic, mapsHref, openExternal } from '../../lib/telegram';
 import { common } from '../../i18n/common';
@@ -150,7 +150,7 @@ export function ClassCard({
                 <Pill>
                   <ClockIcon width={14} height={14} />
                   <span dir="ltr" className="tabular-nums">
-                    {cls.durationMin >= 1440 ? eventWhen(cls.startsAt, cls.durationMin, tz) : `${timeOf(cls.startsAt, tz)}–${endTimeOf(cls.startsAt, cls.durationMin, tz)}`}
+                    {cls.durationMin >= 1440 ? eventWhen(cls.startsAt, cls.durationMin, tz) : timeRange(cls.startsAt, cls.durationMin, tz)}
                   </span>
                 </Pill>
                 {cls.location && !cls.place && (

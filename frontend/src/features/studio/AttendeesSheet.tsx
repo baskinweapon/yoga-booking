@@ -10,7 +10,7 @@ import { ChatIcon, CheckIcon, CloseIcon, CopyIcon, PencilIcon, ShareIcon } from 
 import { inputCls } from '../../components/ui/Form';
 import { Sheet } from '../../components/ui/Sheet';
 import { useToast } from '../../components/ui/Toast';
-import { dayTitle, dayKey, endTimeOf, eventWhen, relativeDay, timeOf } from '../../lib/dates';
+import { dayTitle, dayKey, eventWhen, relativeDay, timeOf, timeRange } from '../../lib/dates';
 import { useT } from '../../i18n/core';
 import { common } from '../../i18n/common';
 import { studioMsgs } from './messages';
@@ -117,7 +117,7 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
               <>
                 {dayTitle(dayKey(cls.startsAt, tz))} ·{' '}
                 <span dir="ltr">
-                  {timeOf(cls.startsAt, tz)}–{endTimeOf(cls.startsAt, cls.durationMin, tz)}
+                  {timeRange(cls.startsAt, cls.durationMin, tz)}
                 </span>
               </>
             )}
@@ -326,10 +326,8 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
                         >
                           @{a.username}
                         </button>
-                      ) : (
-                        t('noUsername')
-                      )}
-                      {' · '}
+                      ) : null}
+                      {a.username && ' · '}
                       {t('bookedWhen', { when: relativeDay(a.bookedAt, tz) })} · {timeOf(a.bookedAt, tz)}
                     </p>
                     <HistoryBadges a={a} paidToggle={canManage && cls.price !== 0 && a.payment.kind === 'studio' ? () => togglePaid(a) : null} />
@@ -414,16 +412,16 @@ function HistoryBadges({ a, paidToggle }: { a: AttendeeDto; paidToggle: (() => v
   if (a.lateCancels90 > 0) items.push({ text: t('lateCancels90', { n: a.lateCancels90 }), warn: true });
   if (!items.length && !paidToggle) return null;
   return (
-    <div className="mt-1 flex flex-wrap gap-1">
+    <div className="mt-1.5 flex flex-wrap items-center gap-1">
       {paidToggle && (
         <motion.button
           type="button"
           whileTap={{ scale: 0.9 }}
           aria-pressed={!!a.paidAt}
           onClick={paidToggle}
-          className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-bold ring-1 transition-colors ${a.paidAt ? 'bg-sage text-on-sage ring-sage' : 'bg-gold/20 text-ink ring-gold/50'}`}
+          className={`flex min-h-8 items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-bold ring-1 transition-colors ${a.paidAt ? 'bg-sage text-on-sage ring-sage' : 'bg-gold/20 text-ink ring-gold/50'}`}
         >
-          {a.paidAt ? <CheckIcon width={11} height={11} strokeWidth={3} /> : '₪'} {a.paidAt ? t('paid') : t('markPaid')}
+          {a.paidAt ? <CheckIcon width={13} height={13} strokeWidth={3} /> : '₪'} {a.paidAt ? t('paid') : t('markPaid')}
         </motion.button>
       )}
       {items.map((it) => (
