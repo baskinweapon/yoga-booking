@@ -1,8 +1,9 @@
 /** Выбор медитации: музыка (с прослушиванием), время, ритм дыхания. */
 import { motion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Chip } from "../../components/ui/Chip";
+import { Segmented, Toggle } from "../../components/ui/Form";
+import { LotusIcon } from "../../components/ui/Icons";
 import { Sheet } from "../../components/ui/Sheet";
 import { useT } from "../../i18n/core";
 import { haptic } from "../../lib/telegram";
@@ -12,6 +13,10 @@ import { medMsgs } from "./messages";
 import { DURATIONS, saveSettings, type MedSettings } from "./settings";
 
 type Key = keyof typeof medMsgs.en;
+
+/** Выбранная карточка — «вдавлена» и с мягкой рамкой, как активный чип */
+const cardOn = "neu-in bg-sage-soft text-sage ring-1 ring-sage/45 ring-inset";
+const cardOff = "neu-sm bg-bg text-ink";
 
 export function MeditationSheet({
   initial,
@@ -64,7 +69,7 @@ export function MeditationSheet({
       header={
         <div className="pb-3">
           <h2 className="font-display text-[26px] leading-tight font-medium text-ink">
-            🪷 {t("title")}
+            {t("title")}
           </h2>
           <p className="mt-1 text-[13px] leading-snug text-muted">
             {t("subtitle")}
@@ -72,12 +77,10 @@ export function MeditationSheet({
         </div>
       }
     >
-      <div className="space-y-5 pt-1">
+      <div className="space-y-6 pt-1 pb-1">
         <section>
-          <h3 className="mb-2 text-xs font-extrabold tracking-wide text-muted uppercase">
-            {t("music")}
-          </h3>
-          <div className="grid grid-cols-2 gap-2">
+          <SectionTitle>{t("music")}</SectionTitle>
+          <div className="grid grid-cols-2 gap-3">
             {TRACKS.map((tr) => {
               const on = s.track === tr.id;
               return (
@@ -87,14 +90,15 @@ export function MeditationSheet({
                   whileTap={{ scale: 0.97 }}
                   onClick={() => set({ track: tr.id })}
                   aria-pressed={on}
-                  className={`flex items-center gap-2.5 rounded-2xl px-3 py-3 text-start ring-1 transition-colors ${
-                    on ? "bg-sage text-on-sage ring-sage" : "bg-bg text-ink ring-transparent neu-sm"
-                  }`}
+                  className={`flex min-h-[60px] items-center gap-2.5 rounded-2xl px-3 py-2.5 text-start transition-colors ${on ? cardOn : cardOff}`}
                 >
-                  <span className="text-xl" aria-hidden>
+                  <span
+                    className={`flex size-9 shrink-0 items-center justify-center rounded-full text-lg ${on ? "bg-bg/50" : "neu-in-sm bg-bg"}`}
+                    aria-hidden
+                  >
                     {tr.icon}
                   </span>
-                  <span className="text-[13px] leading-tight font-bold">
+                  <span className="min-w-0 flex-1 text-[13px] leading-tight font-bold">
                     {t(`track_${tr.id}` as Key)}
                   </span>
                   {on && tr.id !== "silence" && <Equalizer />}
@@ -105,50 +109,52 @@ export function MeditationSheet({
         </section>
 
         <section>
-          <h3 className="mb-2 text-xs font-extrabold tracking-wide text-muted uppercase">
-            {t("duration")}
-          </h3>
-          <div className="flex flex-wrap gap-2">
-            {DURATIONS.map((m) => (
-              <Chip
-                key={m}
-                group="med-min"
-                active={s.minutes === m}
-                onClick={() => set({ minutes: m })}
-              >
-                {t("min", { n: m })}
-              </Chip>
-            ))}
-          </div>
+          <SectionTitle>{t("duration")}</SectionTitle>
+          <Segmented
+            group="med-min"
+            value={String(s.minutes)}
+            onChange={(v) => set({ minutes: Number(v) })}
+            options={DURATIONS.map((m) => ({
+              value: String(m),
+              label: t("min", { n: m }),
+            }))}
+          />
         </section>
 
         <section>
-          <h3 className="mb-2 text-xs font-extrabold tracking-wide text-muted uppercase">
-            {t("breath")}
-          </h3>
-          <div className="flex flex-wrap gap-2">
-            {BREATH_IDS.map((b) => (
-              <Chip
-                key={b}
-                group="med-breath"
-                active={s.breath === b}
-                onClick={() => set({ breath: b })}
-              >
-                {t(`breath_${b}` as Key)}
-              </Chip>
-            ))}
+          <SectionTitle>{t("breath")}</SectionTitle>
+          <div className="grid grid-cols-3 gap-3">
+            {BREATH_IDS.map((b) => {
+              const on = s.breath === b;
+              const [name, pattern] = splitBreath(t(`breath_${b}` as Key));
+              return (
+                <motion.button
+                  key={b}
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => set({ breath: b })}
+                  aria-pressed={on}
+                  className={`flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl px-1.5 py-3 text-center transition-colors ${on ? cardOn : cardOff}`}
+                >
+                  <span className="font-display text-[18px] leading-none font-medium whitespace-nowrap tabular-nums">
+                    {pattern}
+                  </span>
+                  <span
+                    className={`max-w-full text-[11px] leading-tight font-semibold break-words ${on ? "" : "text-muted"}`}
+                  >
+                    {name}
+                  </span>
+                </motion.button>
+              );
+            })}
           </div>
-          <label className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-bg px-3.5 py-3 neu-sm">
-            <span className="text-[13px] font-bold text-ink">
-              🌬️ {t("breathSound")}
-            </span>
-            <input
-              type="checkbox"
+          <div className="mt-3">
+            <Toggle
               checked={s.breathSound}
-              onChange={(e) => set({ breathSound: e.target.checked })}
-              className="size-5 accent-[var(--color-sage)]"
+              onChange={(v) => set({ breathSound: v })}
+              label={t("breathSound")}
             />
-          </label>
+          </div>
         </section>
 
         <motion.button
@@ -157,8 +163,9 @@ export function MeditationSheet({
           whileTap={{ scale: 0.97 }}
           onClick={start}
           disabled={busy}
-          className="relative w-full overflow-hidden rounded-2xl bg-gradient-to-r from-[#3d5a4c] via-[#567a66] to-[#a58a5c] px-5 py-4 text-[16px] font-extrabold text-white shadow-soft"
+          className="neu-sm flex w-full items-center justify-center gap-2.5 rounded-2xl bg-sage px-5 py-4 text-[16px] font-bold text-on-sage disabled:opacity-70"
         >
+          <LotusIcon className="size-5" aria-hidden />
           {t("start")}
         </motion.button>
       </div>
@@ -167,10 +174,24 @@ export function MeditationSheet({
   );
 }
 
+function SectionTitle({ children }: { children: ReactNode }) {
+  return (
+    <h3 className="mb-2.5 text-xs font-extrabold tracking-wide text-muted uppercase">
+      {children}
+    </h3>
+  );
+}
+
+/** «Успокаивающее 4–6» → ["Успокаивающее", "4–6"]: ритм крупно, название под ним */
+function splitBreath(label: string): [string, string] {
+  const i = label.lastIndexOf(" ");
+  return i > 0 ? [label.slice(0, i), label.slice(i + 1)] : [label, ""];
+}
+
 /** Три полоски, «играет» */
 function Equalizer() {
   return (
-    <span className="ms-auto flex h-3.5 items-end gap-[2px]" aria-hidden>
+    <span className="flex h-3.5 shrink-0 items-end gap-[2px]" aria-hidden>
       {[0, 0.2, 0.4].map((d) => (
         <motion.span
           key={d}

@@ -29,7 +29,10 @@ import { createMannequin } from "./mannequin";
 import { yogiMsgs } from "./messages";
 import { POSES } from "./poses";
 import { readThumb, THUMB_KEY } from "./thumb";
-import { LotusIcon } from "../../components/ui/Icons";
+import { CheckIcon, LotusIcon } from "../../components/ui/Icons";
+
+/** Сколько наград видно в свёрнутом блоке (3 ряда по 3) */
+const SHOWN = 9;
 import { YogiStage } from "./stage";
 import { loadVrmRig } from "./vrmRig";
 
@@ -319,7 +322,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="pointer-events-none absolute top-[54px] start-3 flex max-w-[70%] items-center gap-1.5 rounded-full bg-black/45 px-3 py-1.5 text-[12px] leading-snug font-medium text-white/90 backdrop-blur"
+              className="pointer-events-none absolute top-[54px] start-3 flex max-w-[calc(100%-24px)] items-center gap-1.5 truncate whitespace-nowrap rounded-full bg-black/45 px-3 py-1.5 text-[12px] leading-snug font-medium text-white/90 backdrop-blur"
             >
               <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden className="shrink-0">
                 <path d="M7 12h10M7 12l3-3M7 12l3 3M17 12l-3-3M17 12l-3 3" />
@@ -432,7 +435,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
       {/* позы */}
       {!editing && (
         <>
-          <div className="fade-x -mx-4 -my-2 flex gap-2.5 overflow-x-auto px-4 py-2.5">
+          <div className="fade-x -mx-4 -my-1 flex gap-2.5 overflow-x-auto px-4 py-2.5">
             {POSES.map((p) => {
               const on = p.id === poseId;
               return (
@@ -466,7 +469,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
 
           {/* главное действие + вторичное */}
           {!error && (
-            <div className="space-y-2">
+            <div className="space-y-3">
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.97 }}
@@ -475,7 +478,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
                   sound.unlock();
                   setMedOpen(true);
                 }}
-                className="flex h-[52px] w-full items-center justify-center gap-2.5 rounded-2xl bg-sage text-[16px] font-semibold text-on-sage"
+                className="neu-sm flex h-[52px] w-full items-center justify-center gap-2.5 rounded-2xl bg-sage text-[16px] font-semibold text-on-sage"
               >
                 <LotusIcon width={22} height={22} />
                 {tm("open")}
@@ -492,7 +495,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
                     stage.current?.setPose("tadasana", true);
                     stage.current?.setFocus(FOCUS.look);
                   }}
-                  className="flex h-11 w-full items-center justify-center gap-2 rounded-[14px] text-[14px] font-medium text-ink bg-bg neu-sm"
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl text-[15px] font-medium text-ink bg-bg neu-sm"
                 >
                   <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} aria-hidden>
                     <path d="M4 20l4-1 10-10-3-3L5 16z" />
@@ -523,41 +526,46 @@ export default function YogiScreen({ me }: { me: MeDto }) {
                 transition={{ duration: 1, ease: [0.22, 1, 0.36, 1] }}
               />
             </div>
-            <ul className="mt-4 grid grid-cols-5 gap-2">
-              {/* 29 наград: открытые последние 5 + 5 ближайших; остальные — по кнопке */}
+            <ul className="mt-5 grid grid-cols-3 gap-x-3 gap-y-4">
+              {/* 29 наград: 3 последние открытые + 6 ближайших; остальные — по кнопке */}
               {REWARDS.filter((_, i) => {
                 if (allRewards) return true;
                 const nextAt = REWARDS.findIndex((x) => x.level > lv.level);
-                const from = nextAt < 0 ? REWARDS.length - 10 : Math.max(0, Math.min(nextAt - 5, REWARDS.length - 10));
-                return i >= from && i < from + 10;
+                const from = nextAt < 0 ? REWARDS.length - SHOWN : Math.max(0, Math.min(nextAt - 3, REWARDS.length - SHOWN));
+                return i >= from && i < from + SHOWN;
               }).map((r) => {
                 const open = lv.level >= r.level;
                 const next = lv.nextReward?.key === r.key;
                 return (
                   <li
                     key={r.key}
-                    className="flex flex-col items-center gap-1 text-center"
+                    className="flex h-full min-w-0 flex-col items-center text-center"
                   >
                     <span
-                      className={`relative flex size-12 items-center justify-center rounded-2xl text-xl ring-1 ${
+                      className={`relative flex size-14 items-center justify-center rounded-[18px] text-[26px] ring-1 ${
                         open
                           ? "free-shine ring-sage/30"
                           : next
-                            ? "bg-bg ring-clay/40"
-                            : "bg-bg ring-transparent neu-in-sm grayscale opacity-55"
+                            ? "bg-bg ring-clay/50 neu-sm"
+                            : "bg-bg ring-transparent neu-in-sm"
                       }`}
                     >
-                      {r.icon}
-                      {!open && (
-                        <span className="absolute -end-1 -bottom-1 rounded-full bg-card px-1 text-[10px] font-bold text-muted ring-1 ring-line">
-                          {r.level}
+                      <span className={open || next ? "" : "opacity-45 grayscale"}>{r.icon}</span>
+                      {open && (
+                        <span className="absolute -end-1 -top-1 flex size-5 items-center justify-center rounded-full bg-sage text-on-sage ring-2 ring-card">
+                          <CheckIcon width={12} height={12} strokeWidth={3} aria-hidden />
                         </span>
                       )}
                     </span>
                     <span
-                      className={`text-[10px] leading-tight font-semibold ${open ? "text-sage" : "text-muted"}`}
+                      className={`mt-2 line-clamp-3 min-h-[2lh] max-w-full text-[11.5px] leading-tight font-semibold break-words ${open ? "text-ink" : next ? "text-ink/85" : "text-muted"}`}
                     >
                       {t(r.key)}
+                    </span>
+                    <span
+                      className={`mt-auto pt-0.5 text-[10.5px] font-bold tabular-nums ${open ? "text-sage" : next ? "text-clay" : "text-muted/70"}`}
+                    >
+                      {t("rewardAt", { n: r.level })}
                     </span>
                   </li>
                 );
@@ -566,7 +574,7 @@ export default function YogiScreen({ me }: { me: MeDto }) {
             <button
               type="button"
               onClick={() => setAllRewards((v) => !v)}
-              className="mx-auto mt-3 block rounded-full px-4 py-1.5 text-xs font-semibold text-sage neu-sm"
+              className="mx-auto mt-5 block rounded-full bg-bg px-5 py-2 text-[13px] font-semibold text-sage neu-sm"
             >
               {allRewards ? t("fewerRewards") : `${t("allRewards")} · ${REWARDS.length}`}
             </button>

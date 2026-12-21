@@ -29,7 +29,7 @@ export function MeditationStats({ stats, tz }: { stats: PracticeStatsDto; tz: st
         {empty ? (
           <p className="text-sm leading-relaxed text-muted">{t('medEmpty')}</p>
         ) : (
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-3 divide-x divide-line/60 rtl:divide-x-reverse">
             <MiniStat value={stats.meditationMinutes} label={t('medMinutes', { n: stats.meditationMinutes })} />
             <MiniStat value={stats.meditationStreak} label={t('medStreak', { n: stats.meditationStreak })} accent={stats.meditationStreak > 0} />
             <MiniStat value={stats.meditationBestStreak} label={t('medBest')} />
@@ -37,27 +37,36 @@ export function MeditationStats({ stats, tz }: { stats: PracticeStatsDto; tz: st
         )}
 
         {!empty && (
-          <div className="flex items-end justify-between gap-1.5 px-1" role="img" aria-label={t('medWeekLabel')}>
-            {week.map((min, i) => {
-              const day = addDays(today, i - 6);
-              const isToday = i === 6;
-              return (
-                <div key={day} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
-                  <span className={`text-[10px] font-semibold tabular-nums ${min ? 'text-ink/70' : 'text-transparent'}`}>{min || 0}</span>
-                  <div className="neu-in-sm relative flex h-16 w-full max-w-7 items-end overflow-hidden rounded-full bg-bg">
-                    <motion.div
-                      className="w-full rounded-full bg-sage"
-                      initial={{ height: 0 }}
-                      animate={{ height: min ? `${Math.max(12, (min / max) * 100)}%` : 0 }}
-                      transition={{ ...softSpring, delay: i * 0.04 }}
-                    />
+          <div className="neu-in-sm rounded-[20px] bg-bg px-3 pt-3 pb-2.5">
+            <div className="flex items-end justify-between gap-2" role="img" aria-label={t('medWeekLabel')}>
+              {week.map((min, i) => {
+                const day = addDays(today, i - 6);
+                const isToday = i === 6;
+                return (
+                  <div key={day} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
+                    <span className={`text-[11px] leading-none font-bold tabular-nums ${min ? (isToday ? 'text-sage' : 'text-ink/75') : 'text-transparent'}`}>
+                      {min || 0}
+                    </span>
+                    {/* столбик растёт снизу; пустой день — точка на линии */}
+                    <div className="relative flex h-20 w-full items-end justify-center">
+                      {min ? (
+                        <motion.div
+                          className={`w-full max-w-[18px] rounded-[7px] ${isToday ? 'bg-sage' : 'bg-sage/55'}`}
+                          initial={{ height: 0 }}
+                          animate={{ height: `${Math.max(10, (min / max) * 100)}%` }}
+                          transition={{ ...softSpring, delay: i * 0.04 }}
+                        />
+                      ) : (
+                        <span className="mb-0.5 size-1.5 rounded-full bg-muted/35" />
+                      )}
+                    </div>
+                    <span className={`max-w-full truncate text-[10px] uppercase ${isToday ? 'font-bold text-sage' : 'font-semibold text-muted'}`}>
+                      {weekdayShort(day)}
+                    </span>
                   </div>
-                  <span className={`max-w-full truncate text-[10px] uppercase ${isToday ? 'font-bold text-sage' : 'font-semibold text-muted'}`}>
-                    {weekdayShort(day)}
-                  </span>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -83,8 +92,8 @@ export function MeditationStats({ stats, tz }: { stats: PracticeStatsDto; tz: st
 
 function MiniStat({ value, label, accent }: { value: number; label: string; accent?: boolean }) {
   return (
-    <div className="neu-in min-w-0 rounded-2xl bg-bg px-3 py-3">
-      <span className={`block font-display text-[24px] leading-none font-medium tabular-nums ${accent ? 'text-sage' : ''}`}>{value}</span>
+    <div className="flex min-w-0 flex-col items-center px-1 py-1 text-center">
+      <span className={`block font-display text-[28px] leading-none font-medium tabular-nums ${accent ? 'text-sage' : ''}`}>{value}</span>
       <span className="mt-1.5 block text-[11px] leading-tight font-semibold text-muted">{label}</span>
     </div>
   );

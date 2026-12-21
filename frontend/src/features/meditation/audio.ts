@@ -10,7 +10,7 @@ export const TRACKS: { id: TrackId; icon: string }[] = [
   { id: "ocean", icon: "🌊" },
   { id: "bowls", icon: "🔔" },
   { id: "tanpura", icon: "🪕" },
-  { id: "silence", icon: "🤫" },
+  { id: "silence", icon: "🌬️" },
 ];
 
 interface Voice {
