@@ -209,6 +209,22 @@ export const he: Messages = {
     },
   },
 
+  feedback: {
+    ask: (block, teacher) =>
+      `🌿 <b>איך היה התרגול אתמול?</b>\n\n${block}\n\nמספיקה לחיצה אחת — רק ${teacher} יראו את התשובה.`,
+    optOut: '🔕 לא לשאול אחרי שיעורים',
+    thanks: (teacher) =>
+      `🙏 <b>תודה!</b>\n\nאם תרצו, כתבו כמה מילים ל${teacher} — פשוט שלחו אותן כאן בשעתיים הקרובות.`,
+    thanksBad: (teacher) =>
+      `🙏 <b>תודה על הכנות.</b>\n\nמה אפשר לשפר? כתבו כאן בשעתיים הקרובות — רק ${teacher} יקראו.`,
+    toast: 'תודה 🌿',
+    commentSaved: (teacher) => `🌿 העברנו ל${teacher}. תודה!`,
+    optedOut: '🌿 בסדר, לא אשאל יותר אחרי שיעורים.',
+    gone: 'השאלה הזו כבר לא פעילה',
+    teacherNote: (student, mood, className, comment) =>
+      `💬 <b>${student}</b> על ${className}: ${mood}\n\n<i>${comment}</i>`,
+  },
+
   commands: {
     start: 'ברוכים הבאים ופתיחת האפליקציה',
     schedule: 'מערכת השיעורים',

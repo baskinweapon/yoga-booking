@@ -25,7 +25,7 @@ import { handleReminderAction, REMINDER_CALLBACK_RE, type ReminderAction } from 
 import { LANGS, type Lang } from '../db/schema.js';
 import { messages, t } from '../i18n/index.js';
 import { reportError } from '../lib/alerts.js';
-import { faqKeyboard, myBookingsView, registerExtras, setInlineEnabled, shareRow } from './extras.js';
+import { faqKeyboard, myBookingsView, registerExtras, setInlineEnabled, shareRow, tryFeedbackComment } from './extras.js';
 
 /** Логгер для фоновых задач из обработчиков бота. */
 const botLog = {
@@ -242,6 +242,7 @@ export function createBot(): Bot {
 
   dm.on('message', async (ctx) => {
     const lang = ctxLang(ctx);
+    if (await tryFeedbackComment(ctx, lang, botLog)) return;
     await ctx.reply(t(lang).bot.fallback, { reply_markup: faqKeyboard(lang) });
   });
 

@@ -3,6 +3,7 @@
  * Тексты — в i18n/ (en — исходник, ru, he), в тоне премиальной студии.
  * Каждое сообщение уходит на языке получателя (userLang).
  */
+import { feedbackCallback, feedbackTeacher } from '../services/feedback.js';
 import type { ClassWeatherDto, TeacherApplicationDto } from '@yoga/shared';
 import { eq } from 'drizzle-orm';
 import { GrammyError, InlineKeyboard } from 'grammy';
@@ -420,5 +421,39 @@ export async function notifyTeacherDigest(d: Digest): Promise<SendResult> {
       people,
     ),
     keyboard: new InlineKeyboard().webApp(m.buttons.openTeacherStudio, appUrl('tab=studio')),
+  }));
+}
+
+/* ---------------- отзыв после занятия ---------------- */
+
+const MOOD_EMOJI = { good: '🙂', ok: '😐', bad: '🙁' } as const;
+export const moodEmoji = (mood: keyof typeof MOOD_EMOJI | null) => (mood ? MOOD_EMOJI[mood] : '');
+
+/** Вопрос «как прошло?» на следующий день: 🙂 😐 🙁 и «Не спрашивать». */
+export async function notifyFeedbackAsk(userId: number, classId: number, bookingId: number): Promise<SendResult> {
+  const info = loadClassInfo(classId);
+  if (!info) return 'skipped';
+  return sendToUser(userId, (m, lang) => ({
+    html: m.feedback.ask(classBlock(info, lang, { compactLangs: true }), escapeHtml(info.teacher)),
+    keyboard: new InlineKeyboard()
+      .text('🙂', feedbackCallback('good', bookingId))
+      .text('😐', feedbackCallback('ok', bookingId))
+      .text('🙁', feedbackCallback('bad', bookingId))
+      .row()
+      .text(m.feedback.optOut, feedbackCallback('off', bookingId)),
+  }));
+}
+
+/** Комментарий ученика — преподавателю в личку. */
+export async function notifyTeacherFeedback(classId: number, studentId: number, mood: keyof typeof MOOD_EMOJI | null, comment: string): Promise<void> {
+  const teacherUserId = feedbackTeacher(classId, studentId);
+  if (!teacherUserId) return;
+  const info = loadClassInfo(classId);
+  const student = getUser(studentId);
+  if (!info || !student) return;
+  const when = formatTime(info.startsAt, config.STUDIO_TZ);
+  await sendToUser(teacherUserId, (m) => ({
+    html: m.feedback.teacherNote(studentName(student), moodEmoji(mood), `<b>${escapeHtml(info.name)}</b> ${when}`, escapeHtml(comment)),
+    keyboard: new InlineKeyboard().webApp(m.buttons.whoIsComing, appUrl(`startapp=class_${classId}`)),
   }));
 }

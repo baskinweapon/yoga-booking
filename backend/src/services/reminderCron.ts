@@ -1,7 +1,8 @@
 import { refreshWeather } from './weather.js';
 import { and, eq, gt, isNull, lte, sql } from 'drizzle-orm';
 import { schedule } from 'node-cron';
-import { notifyReminder, notifyTeacherDigest } from '../bot/notify.js';
+import { notifyFeedbackAsk, notifyReminder, notifyTeacherDigest } from '../bot/notify.js';
+import { dueFeedback, markAsked } from './feedback.js';
 import { dueDigests, markDigestSent } from './teacherAlerts.js';
 import { config } from '../config.js';
 import { db } from '../db/client.js';
@@ -62,6 +63,18 @@ export async function runTeacherDigestPass(now = new Date()): Promise<number> {
   return sent;
 }
 
+/** Вопрос «как прошло занятие?» — на следующий день после FEEDBACK_HOUR. */
+export async function runFeedbackPass(now = new Date()): Promise<number> {
+  let sent = 0;
+  for (const item of dueFeedback(now)) {
+    // отмечаем до отправки: лучше не спросить, чем спросить дважды
+    markAsked(item, now);
+    if ((await notifyFeedbackAsk(item.userId, item.classId, item.bookingId)) === 'sent') sent++;
+    await new Promise((r) => setTimeout(r, 40));
+  }
+  return sent;
+}
+
 export function startReminderCron(log: { info: (m: string) => void; error: (o: object, m: string) => void }) {
   let running = false;
   const tick = async () => {
@@ -74,6 +87,8 @@ export function startReminderCron(log: { info: (m: string) => void; error: (o: o
       if (sent) log.info(`Reminders sent: ${sent}`);
       const digests = await runTeacherDigestPass();
       if (digests) log.info(`Teacher digests sent: ${digests}`);
+      const asked = await runFeedbackPass();
+      if (asked) log.info(`Feedback questions sent: ${asked}`);
       const levels = await runYogiLevelPass();
       if (levels) log.info(`Yogi level-ups sent: ${levels}`);
     } catch (err) {

@@ -288,6 +288,8 @@ export interface AttendeeDto {
   lateCancels90: number;
   /** ISO: преподаватель отметил оплату напрямую ему (null — не отмечено) */
   paidAt: string | null;
+  /** Отзыв ученика на следующий день (видит только преподаватель и админ) */
+  feedback: { mood: 'good' | 'ok' | 'bad' | null; comment: string | null } | null;
 }
 
 export type Attendance = 'attended' | 'no_show';

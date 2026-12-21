@@ -17,7 +17,9 @@ import { bookedCountSql } from '../services/mappers.js';
 import { handleReminderAction } from '../services/reminderActions.js';
 import { fillWaitlistAndNotify, type Log } from '../routes/common.js';
 import { miniAppLink } from './instance.js';
-import { classBlock, escapeHtml, loadClassInfo, notifyTeacherBooking } from './notify.js';
+import { classBlock, escapeHtml, loadClassInfo, notifyTeacherBooking, notifyTeacherFeedback } from './notify.js';
+import { FEEDBACK_CALLBACK_RE, handleFeedbackTap, takeComment } from '../services/feedback.js';
+import type { FeedbackMood } from '../db/schema.js';
 
 /* ------------------------------------------------------------------ */
 /* /my                                                                 */
@@ -231,6 +233,41 @@ export function registerExtras(bot: Bot, ctxLang: (ctx: Context) => Lang, log: L
     }
   });
 
+  /* ---------------- отзыв после занятия ---------------- */
+
+  bot.callbackQuery(FEEDBACK_CALLBACK_RE, async (ctx) => {
+    const [, action, idStr] = ctx.match as RegExpMatchArray;
+    const lang = ctxLang(ctx);
+    const m = t(lang);
+    const r = handleFeedbackTap(action as FeedbackMood | 'off', Number(idStr), ctx.from.id, ctx.callbackQuery.message?.message_id);
+    switch (r.kind) {
+      case 'not-yours':
+        await ctx.answerCallbackQuery({ text: m.reminder.notYours });
+        return;
+      case 'gone':
+        await quiet(ctx.editMessageReplyMarkup({ reply_markup: new InlineKeyboard() }));
+        await ctx.answerCallbackQuery({ text: m.feedback.gone });
+        return;
+      case 'opted-out':
+        await quiet(ctx.editMessageText(m.feedback.optedOut, { reply_markup: new InlineKeyboard() }));
+        await ctx.answerCallbackQuery();
+        return;
+      case 'saved': {
+        const teacher = escapeHtml(loadClassInfo(r.classId)?.teacher ?? '');
+        const html = r.mood === 'bad' ? m.feedback.thanksBad(teacher) : m.feedback.thanks(teacher);
+        // кнопка отказа остаётся — её можно нажать и после ответа
+        await quiet(
+          ctx.editMessageText(html, {
+            parse_mode: 'HTML',
+            reply_markup: new InlineKeyboard().text(m.feedback.optOut, `fb:off:${idStr}`),
+          }),
+        );
+        await ctx.answerCallbackQuery({ text: m.feedback.toast });
+        return;
+      }
+    }
+  });
+
   bot.on('inline_query', async (ctx) => {
     const lang = ctxLang(ctx);
     const results = inlineClassResults(ctx.inlineQuery.query, lang);
@@ -262,3 +299,15 @@ export const setInlineEnabled = (v: boolean) => {
 export const shareRow = (kb: InlineKeyboard, lang: Lang): InlineKeyboard =>
   inlineEnabled ? kb.row().switchInline(`📤 ${t(lang).bot.inlineSwitch}`, '') : kb;
 
+
+/** Текст в личке — комментарий к отзыву? Тогда сохранить, сказать спасибо и передать преподавателю. */
+export async function tryFeedbackComment(ctx: Context, lang: Lang, log: Log): Promise<boolean> {
+  const text = ctx.message?.text;
+  if (!ctx.from || !text || text.startsWith('/')) return false;
+  const r = takeComment(ctx.from.id, text, ctx.message?.reply_to_message?.message_id);
+  if (!r) return false;
+  const teacher = escapeHtml(loadClassInfo(r.classId)?.teacher ?? '');
+  await ctx.reply(t(lang).feedback.commentSaved(teacher));
+  void notifyTeacherFeedback(r.classId, ctx.from.id, r.mood, r.comment).catch((err) => log.error({ err }, 'teacher feedback notify failed'));
+  return true;
+}

@@ -210,6 +210,22 @@ export const en: Messages = {
     },
   },
 
+  feedback: {
+    ask: (block, teacher) =>
+      `🌿 <b>How was your practice yesterday?</b>\n\n${block}\n\nOne tap is enough — only ${teacher} will see your answer.`,
+    optOut: "🔕 Don't ask me after classes",
+    thanks: (teacher) =>
+      `🙏 <b>Thank you!</b>\n\nIf you'd like, write a few words for ${teacher} — just send them here in the next couple of hours.`,
+    thanksBad: (teacher) =>
+      `🙏 <b>Thank you for being honest.</b>\n\nWhat could be better? Write it here in the next couple of hours — only ${teacher} will read it.`,
+    toast: 'Thank you 🌿',
+    commentSaved: (teacher) => `🌿 Passed on to ${teacher}. Thank you!`,
+    optedOut: "🌿 Got it — I won't ask after classes anymore.",
+    gone: 'This question is no longer active',
+    teacherNote: (student, mood, className, comment) =>
+      `💬 <b>${student}</b> about ${className}: ${mood}\n\n<i>${comment}</i>`,
+  },
+
   commands: {
     start: 'Welcome & open the app',
     schedule: 'Class schedule',

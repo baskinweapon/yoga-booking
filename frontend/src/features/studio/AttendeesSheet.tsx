@@ -298,6 +298,7 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
               {paidCount < payable.length ? ' · ' + t('paidHint') : ''}
             </p>
           )}
+          {q.data && <FeedbackSummary list={q.data} />}
           {q.isPending ? (
             <p className="py-10 text-center text-sm text-muted">{tc('loading')}</p>
           ) : q.isError ? (
@@ -331,6 +332,7 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
                       {t('bookedWhen', { when: relativeDay(a.bookedAt, tz) })} · {timeOf(a.bookedAt, tz)}
                     </p>
                     <HistoryBadges a={a} paidToggle={canManage && cls.price !== 0 && a.payment.kind === 'studio' ? () => togglePaid(a) : null} />
+                    {a.feedback && <FeedbackNote f={a.feedback} />}
                   </div>
                   {attendanceOpen && (
                     <div className="flex shrink-0 gap-1.5">
@@ -394,6 +396,38 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
 
 /** Совпадает с сервером (services/classes.ts) */
 const ATTENDANCE_OPENS_MIN = 30;
+
+const MOOD: Record<'good' | 'ok' | 'bad', string> = { good: '🙂', ok: '😐', bad: '🙁' };
+
+/** «Отзывы на следующий день: 🙂 4 · 😐 1 · 🙁 0» — только если кто-то ответил */
+function FeedbackSummary({ list }: { list: AttendeeDto[] }) {
+  const t = useT(studioMsgs);
+  const moods = list.map((a) => a.feedback?.mood).filter((m): m is 'good' | 'ok' | 'bad' => !!m);
+  if (!moods.length) return null;
+  const count = (m: 'good' | 'ok' | 'bad') => moods.filter((x) => x === m).length;
+  return (
+    <p className="mb-1 text-xs text-muted">
+      <b className="text-ink">{t('feedbackSummary')}:</b>{' '}
+      <span className="tabular-nums">
+        {MOOD.good} {count('good')} · {MOOD.ok} {count('ok')} · {MOOD.bad} {count('bad')}
+      </span>
+      {' · '}
+      {t('feedbackPrivate')}
+    </p>
+  );
+}
+
+/** Оценка и комментарий ученика */
+function FeedbackNote({ f }: { f: NonNullable<AttendeeDto['feedback']> }) {
+  return (
+    <div className="mt-1.5 flex items-start gap-1.5 text-[13px]">
+      {f.mood && <span aria-hidden className="text-[16px] leading-6">{MOOD[f.mood]}</span>}
+      {f.comment && (
+        <p className="min-w-0 flex-1 whitespace-pre-line break-words rounded-xl bg-sage-soft px-2.5 py-1.5 italic text-ink">{f.comment}</p>
+      )}
+    </div>
+  );
+}
 
 /** Небольшие пометки: записан из очереди, история за 90 дней. */
 function HistoryBadges({ a, paidToggle }: { a: AttendeeDto; paidToggle: (() => void) | null }) {

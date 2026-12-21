@@ -49,6 +49,8 @@ export const users = sqliteTable('users', {
   canMessage: integer('can_message', { mode: 'boolean' }).notNull().default(false),
   /** student — ученик; teacher — ведёт свои занятия; admin — всё (выдаётся только через ADMIN_IDS). */
   role: text('role', { enum: USER_ROLES }).notNull().default('student'),
+  /** Не спрашивать отзыв после занятий (кнопка в сообщении или настройка в приложении) */
+  feedbackOptOut: integer('feedback_opt_out', { mode: 'boolean' }).notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -352,6 +354,37 @@ export const asanas = sqliteTable(
 /* scheduled_posts — журнал автопубликаций (анонс недели и т.п.),      */
 /* чтобы после рестарта не отправить один и тот же пост дважды         */
 /* ------------------------------------------------------------------ */
+/* ------------------------------------------------------------------ */
+/* class_feedback — отзыв после занятия (видит только преподаватель)    */
+/* ------------------------------------------------------------------ */
+export const FEEDBACK_MOODS = ['good', 'ok', 'bad'] as const;
+export type FeedbackMood = (typeof FEEDBACK_MOODS)[number];
+
+export const classFeedback = sqliteTable(
+  'class_feedback',
+  {
+    /** Один вопрос на запись */
+    bookingId: integer('booking_id')
+      .primaryKey()
+      .references(() => bookings.id, { onDelete: 'cascade' }),
+    classId: integer('class_id')
+      .notNull()
+      .references(() => classes.id, { onDelete: 'cascade' }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    askedAt: integer('asked_at', { mode: 'timestamp_ms' }).notNull(),
+    /** Сообщение с вопросом — чтобы принять комментарий ответом на него */
+    messageId: integer('message_id'),
+    mood: text('mood', { enum: FEEDBACK_MOODS }),
+    comment: text('comment'),
+    answeredAt: integer('answered_at', { mode: 'timestamp_ms' }),
+    /** До этого момента следующее текстовое сообщение ученика — комментарий к отзыву */
+    commentOpenUntil: integer('comment_open_until', { mode: 'timestamp_ms' }),
+  },
+  (t) => [index('class_feedback_class_idx').on(t.classId), index('class_feedback_user_idx').on(t.userId)],
+);
+
 export const scheduledPosts = sqliteTable('scheduled_posts', {
   /** например 'weekly-announcement:2026-12-13' (воскресенье недели) */
   key: text('key').primaryKey(),

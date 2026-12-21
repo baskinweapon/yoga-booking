@@ -136,6 +136,21 @@ export interface Messages {
   };
 
   /** Меню команд (setMyCommands). */
+  /** Отзыв после занятия (вопрос на следующий день) */
+  feedback: {
+    /** block — карточка занятия; teacher — имя преподавателя (уже экранировано) */
+    ask: (block: string, teacher: string) => string;
+    optOut: string;
+    thanks: (teacher: string) => string;
+    thanksBad: (teacher: string) => string;
+    toast: string;
+    commentSaved: (teacher: string) => string;
+    optedOut: string;
+    gone: string;
+    /** Преподавателю: student и className уже экранированы */
+    teacherNote: (student: string, mood: string, className: string, comment: string) => string;
+  };
+
   commands: {
     start: string;
     schedule: string;

@@ -219,6 +219,22 @@ export const ru: Messages = {
     },
   },
 
+  feedback: {
+    ask: (block, teacher) =>
+      `🌿 <b>Как вам вчерашняя практика?</b>\n\n${block}\n\nДостаточно одного нажатия — ответ увидит только ${teacher}.`,
+    optOut: '🔕 Не спрашивать после занятий',
+    thanks: (teacher) =>
+      `🙏 <b>Спасибо!</b>\n\nЕсли хотите, напишите пару слов для ${teacher} — просто отправьте их сюда в ближайшие два часа.`,
+    thanksBad: (teacher) =>
+      `🙏 <b>Спасибо за честность.</b>\n\nЧто можно сделать лучше? Напишите сюда в ближайшие два часа — прочитает только ${teacher}.`,
+    toast: 'Спасибо 🌿',
+    commentSaved: (teacher) => `🌿 Передали ${teacher}. Спасибо!`,
+    optedOut: '🌿 Хорошо, больше не буду спрашивать после занятий.',
+    gone: 'Этот вопрос уже неактуален',
+    teacherNote: (student, mood, className, comment) =>
+      `💬 <b>${student}</b> о занятии ${className}: ${mood}\n\n<i>${comment}</i>`,
+  },
+
   commands: {
     start: 'Приветствие и приложение',
     schedule: 'Расписание занятий',

@@ -1,4 +1,5 @@
 import type { Attendance, AttendeeDto, ClassKind, ClassLevel, ClassDto, Lang, DeleteClassResult, StyleDto, TeacherDto } from '@yoga/shared';
+import { feedbackForClass } from './feedback.js';
 import { and, asc, count, eq, gte, isNull, lt, ne, sql, type SQL } from 'drizzle-orm';
 import { removeUpload } from '../lib/uploads.js';
 import { config } from '../config.js';
@@ -405,12 +406,14 @@ export function listAttendees(classId: number, actor: Actor, now = Date.now()): 
     .orderBy(asc(bookings.createdAt))
     .all();
   const payments = paymentsFor(rows, now, cls.price === 0);
+  const feedback = feedbackForClass(classId);
   return rows.map(({ confirmedAt, membershipId: _m, ...r }) => ({
     ...r,
     confirmed: confirmedAt !== null,
     bookedAt: r.bookedAt.toISOString(),
     paidAt: r.paidAt ? r.paidAt.toISOString() : null,
     payment: payments.get(r.bookingId) ?? { kind: 'studio' as const },
+    feedback: feedback.get(r.bookingId) ?? null,
   }));
 }
 
