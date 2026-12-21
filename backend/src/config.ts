@@ -59,7 +59,7 @@ const Env = z.object({
   /** Город Hebcal для расчёта Хавдалы */
   SHABBAT_CITY: z.string().default('Tel Aviv'),
   /** Через сколько минут после Хавдалы публиковать анонс */
-  ANNOUNCE_DELAY_MIN: z.coerce.number().int().min(0).default(20),
+  ANNOUNCE_DELAY_MIN: z.coerce.number().int().min(0).default(120),
 
   /* ---------- Мониторинг ---------- */
   /** Куда слать тревоги (id чата/группы). Пусто — в личку всем ADMIN_IDS */
