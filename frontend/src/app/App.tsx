@@ -293,7 +293,7 @@ function LanguageMenu() {
                   aria-checked={l === lang}
                   onClick={() => choose(l)}
                   dir={l === 'he' ? 'rtl' : 'ltr'}
-                  className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-semibold ${l === lang ? 'bg-sage-soft text-sage' : 'text-ink'}`}
+                  className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-semibold ${l === lang ? 'bg-sage-soft text-sage-ink' : 'text-ink'}`}
                 >
                   {LANG_NATIVE[l]}
                   {l === lang && <span aria-hidden>✓</span>}
@@ -322,7 +322,7 @@ function Splash({ children }: { children?: React.ReactNode }) {
       <motion.div
         animate={{ scale: [1, 1.08, 1], opacity: [0.7, 1, 0.7] }}
         transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
-        className="flex size-20 items-center justify-center rounded-full bg-sage-soft text-sage"
+        className="flex size-20 items-center justify-center rounded-full bg-sage-soft text-sage-ink"
       >
         <LotusIcon width={36} height={36} />
       </motion.div>

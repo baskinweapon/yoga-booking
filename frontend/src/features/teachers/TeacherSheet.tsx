@@ -204,7 +204,7 @@ function FollowButton({ p, me }: { p: TeacherProfileDto; me: MeDto }) {
       onClick={toggle}
       aria-pressed={on}
       className={`relative flex h-12 flex-1 items-center justify-center gap-2 overflow-hidden rounded-[14px] text-[15px] font-semibold transition-colors ${
-        on ? 'bg-sage-soft text-sage ring-1 ring-sage/30' : 'bg-sage text-on-sage'
+        on ? 'bg-sage-soft text-sage-ink ring-1 ring-sage/30' : 'bg-sage text-on-sage'
       }`}
     >
       <AnimatePresence mode="wait" initial={false}>

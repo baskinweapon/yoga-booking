@@ -187,7 +187,7 @@ export function TeamPanel() {
                     <p className="flex items-center gap-2 truncate font-semibold">
                       {m.firstName} {m.lastName ?? ''}
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase ${m.role === 'admin' ? 'bg-clay-soft text-clay' : 'bg-sage-soft text-sage'}`}
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase ${m.role === 'admin' ? 'bg-clay-soft text-clay' : 'bg-sage-soft text-sage-ink'}`}
                       >
                         {t(`role_${m.role}`)}
                       </span>

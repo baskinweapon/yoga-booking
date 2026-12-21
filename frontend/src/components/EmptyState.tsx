@@ -13,7 +13,7 @@ export function EmptyState({ title, text, action }: { title: string; text?: stri
       <motion.div
         animate={{ rotate: [0, -6, 0, 6, 0], y: [0, -3, 0] }}
         transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
-        className="mb-5 flex size-16 items-center justify-center rounded-full bg-sage-soft text-sage"
+        className="mb-5 flex size-16 items-center justify-center rounded-full bg-sage-soft text-sage-ink"
       >
         <LeafIcon width={28} height={28} />
       </motion.div>

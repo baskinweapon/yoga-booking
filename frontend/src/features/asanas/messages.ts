@@ -3,7 +3,7 @@ import { defineMessages } from '../../i18n/core';
 
 export const asanaMsgs = defineMessages({
   en: {
-    searchPlaceholder: 'Search poses — English or Sanskrit',
+    searchPlaceholder: 'Search poses or Sanskrit names',
     clearSearch: 'Clear search',
     allPoses: 'All poses',
     levelBeginner: 'Beginner',
@@ -18,7 +18,7 @@ export const asanaMsgs = defineMessages({
     practiseMindfully: 'Practise mindfully — listen to your body and skip anything that hurts.',
   },
   ru: {
-    searchPlaceholder: 'Поиск асан — на английском или санскрите',
+    searchPlaceholder: 'Поиск асаны или санскрит',
     clearSearch: 'Очистить поиск',
     allPoses: 'Все асаны',
     levelBeginner: 'Начальный',
@@ -33,7 +33,7 @@ export const asanaMsgs = defineMessages({
     practiseMindfully: 'Практикуйте осознанно — слушайте своё тело и пропускайте всё, что причиняет боль.',
   },
   he: {
-    searchPlaceholder: 'חיפוש תנוחות — באנגלית או בסנסקריט',
+    searchPlaceholder: 'חיפוש תנוחה או שם בסנסקריט',
     clearSearch: 'ניקוי החיפוש',
     allPoses: 'כל התנוחות',
     levelBeginner: 'מתחילים',

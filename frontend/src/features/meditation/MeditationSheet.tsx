@@ -15,7 +15,7 @@ import { DURATIONS, saveSettings, type MedSettings } from "./settings";
 type Key = keyof typeof medMsgs.en;
 
 /** Выбранная карточка — «вдавлена» и с мягкой рамкой, как активный чип */
-const cardOn = "neu-in bg-sage-soft text-sage ring-1 ring-sage/45 ring-inset";
+const cardOn = "neu-in bg-sage-soft text-sage-ink ring-1 ring-sage/45 ring-inset";
 const cardOff = "neu-sm bg-bg text-ink";
 
 export function MeditationSheet({

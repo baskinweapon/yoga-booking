@@ -204,7 +204,7 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
                 haptic.tap();
                 setComposing(true);
               }}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-sage-soft py-3 text-sm font-bold text-sage ring-1 ring-sage/30"
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-sage-soft py-3 text-sm font-bold text-sage-ink ring-1 ring-sage/30"
             >
               <ChatIcon width={17} height={17} /> {t('messageAll')}
             </button>
@@ -283,7 +283,7 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
                   haptic.success();
                   markAll.mutate(undefined, { onError: (e) => toast(e.message, 'error') });
                 }}
-                className="shrink-0 rounded-full bg-sage-soft px-3 py-1.5 text-xs font-bold text-sage ring-1 ring-sage/30 disabled:opacity-50"
+                className="shrink-0 rounded-full bg-sage-soft px-3 py-1.5 text-xs font-bold text-sage-ink ring-1 ring-sage/30 disabled:opacity-50"
               >
                 {t('markAllPresent')}
               </button>
@@ -430,7 +430,7 @@ function HistoryBadges({ a, paidToggle }: { a: AttendeeDto; paidToggle: (() => v
         <span
           key={it.text}
           title={t('last90Days')}
-          className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${it.warn ? 'bg-clay-soft text-clay' : 'bg-sage-soft text-sage'}`}
+          className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${it.warn ? 'bg-clay-soft text-clay' : 'bg-sage-soft text-sage-ink'}`}
         >
           {it.text}
         </span>

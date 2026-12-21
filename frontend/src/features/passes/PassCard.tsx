@@ -41,7 +41,7 @@ export function PassCard({ pass, children }: { pass: MembershipDto; children?: R
       </div>
       <div className="min-w-0 flex-1">
         {pass.status === 'active' && (
-          <span className="mb-1 inline-block rounded-full bg-sage-soft px-2 py-0.5 text-[10px] font-bold tracking-wide text-sage uppercase">
+          <span className="mb-1 inline-block rounded-full bg-sage-soft px-2 py-0.5 text-[10px] font-bold tracking-wide text-sage-ink uppercase">
             {t('status_active')}
           </span>
         )}

@@ -75,7 +75,7 @@ export function BookButton({
         'relative flex shrink-0 items-center justify-center gap-1.5 overflow-hidden font-bold whitespace-nowrap transition-colors duration-300',
         size === 'lg' ? 'h-12 px-6 text-[15px]' : 'h-10 px-4 text-[13.5px]',
         booked
-          ? 'neu-in-sm bg-sage-soft text-sage'
+          ? 'neu-in-sm bg-sage-soft text-sage-ink'
           : waiting
             ? 'neu-in-sm bg-clay-soft text-clay'
             : canWait && !disabled

@@ -14,7 +14,7 @@ export function Avatar({ name, src, size = 40 }: { name: string; src?: string | 
 
   return (
     <span
-      className="flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-sage-soft font-display font-medium text-sage ring-2 ring-card"
+      className="flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-sage-soft font-display font-medium text-sage-ink ring-2 ring-card"
       style={{ width: size, height: size, fontSize: size * 0.38 }}
     >
       {src && !broken ? (

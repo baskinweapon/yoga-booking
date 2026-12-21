@@ -205,7 +205,7 @@ function ApplySheet({ me, onClose }: { me: MeDto; onClose: () => void }) {
                   aria-pressed={on}
                   onClick={() => toggleLang(l)}
                   className={`flex h-10 items-center gap-1.5 rounded-full px-4 text-[14px] transition-colors ${
-                    on ? 'neu-in bg-sage-soft font-semibold text-sage ring-1 ring-sage/45 ring-inset' : 'neu-sm bg-bg text-ink'
+                    on ? 'neu-in bg-sage-soft font-semibold text-sage-ink ring-1 ring-sage/45 ring-inset' : 'neu-sm bg-bg text-ink'
                   }`}
                 >
                   {on && <CheckIcon width={14} height={14} />}

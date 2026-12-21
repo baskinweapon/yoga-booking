@@ -276,7 +276,7 @@ export function PayToTeacher({ cls, booked }: { cls: ClassDto; booked: boolean }
   if (cls.price === 0 || cls.myPayment === 'pass') return null;
   if (booked && cls.paidConfirmed) {
     return (
-      <p className="inline-flex items-center gap-1.5 rounded-full bg-sage-soft px-3 py-1 text-[12px] font-semibold text-sage">✓ {t('paidToTeacher')}</p>
+      <p className="inline-flex items-center gap-1.5 rounded-full bg-sage-soft px-3 py-1 text-[12px] font-semibold text-sage-ink">✓ {t('paidToTeacher')}</p>
     );
   }
   if (!booked) {
@@ -350,7 +350,7 @@ export function MyBookingExtras({ cls }: { cls: ClassDto }) {
   return (
     <div className="space-y-2.5">
       {cls.myPayment === 'pass' && (
-        <p className="inline-flex items-center gap-1.5 rounded-full bg-sage-soft px-3 py-1 text-[12px] font-semibold text-sage">✓ {t('paidWithPass')}</p>
+        <p className="inline-flex items-center gap-1.5 rounded-full bg-sage-soft px-3 py-1 text-[12px] font-semibold text-sage-ink">✓ {t('paidWithPass')}</p>
       )}
       {cls.myPayment === 'studio' && <PayToTeacher cls={cls} booked />}
       <div>
