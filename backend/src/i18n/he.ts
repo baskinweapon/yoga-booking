@@ -1,4 +1,5 @@
 import { plural } from './plural.js';
+import { weatherEmoji } from './weatherEmoji.js';
 import type { Messages } from './types.js';
 
 /** «שעה» / «שעתיים» / «3 שעות» / «דקה» / «30 דקות» */
@@ -69,6 +70,9 @@ export const he: Messages = {
     classRescheduled: (block) =>
       `🔄 <b>לשיעור שלכם נקבע מועד חדש</b>\n\n${block}\n\n` +
       `ההרשמה שלכם נשמרה. אם המועד החדש לא מתאים לכם, אפשר לשחרר את המקום באפליקציה.`,
+    classMoved: (block) =>
+      `📍 <b>השיעור שלכם עבר למקום חדש</b>\n\n${block}\n\n` +
+      `ההרשמה שלכם נשמרה. אם המקום החדש לא מתאים לכם, אפשר לשחרר את המקום באפליקציה.`,
     waitlistBooked: (block) =>
       `🎉 <b>התפנה מקום — נרשמתם!</b>\n\n${block}\n\n` +
       `הגיע תורכם ברשימת ההמתנה, אז רשמנו אתכם אוטומטית. ` +
@@ -178,5 +182,10 @@ export const he: Messages = {
     start: 'ברוכים הבאים ופתיחת האפליקציה',
     schedule: 'מערכת השיעורים',
     my: 'ההרשמות שלי',
+  },
+  weather: {
+    line: (w) => `${weatherEmoji(w.code)} ${w.tempC}° · רוח ${w.windKmh} קמ״ש · גשם ${w.rainPct}%` + (w.sunset ? ` · שקיעה ${w.sunset}` : ''),
+    bring: '🧴 הביאו מים ומגבת, ואם קריר — משהו חם.',
+    bad: '⚠️ התחזית לא מזהירה — עקבו אחרי הודעות מהמורה.',
   },
 };

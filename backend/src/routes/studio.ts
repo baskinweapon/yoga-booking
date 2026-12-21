@@ -11,6 +11,7 @@ import { GroupNotConfiguredError } from '../bot/group.js';
 import {
   notifyAttendeesMessage,
   notifyClassCancelled,
+  notifyClassMoved,
   notifyClassRescheduled,
   notifyFollowersNewClass,
   notifyFollowersSubstitute,
@@ -108,6 +109,7 @@ const LocationBody = z.object({
   address: optionalText(160),
   mapsUrl,
   notes: optionalText(300),
+  outdoor: z.boolean().default(false),
 });
 
 const LocationActiveBody = z.object({ isActive: z.boolean() });
@@ -229,8 +231,9 @@ export const studioRoutes: FastifyPluginAsync = async (studio) => {
   studio.patch('/classes/:id', async (req): Promise<SaveClassResult> => {
     const { id } = IdParams.parse(req.params);
     const { announce: _ignored, repeat: _noRepeat, copyCoverFrom: _noCopy, ...body } = ClassBody.parse(req.body);
-    const { dto, rescheduledUserIds, substituteTeacherId } = updateClass(id, body, req.actor);
+    const { dto, rescheduledUserIds, movedUserIds, substituteTeacherId } = updateClass(id, body, req.actor);
     if (rescheduledUserIds.length) background(notifyClassRescheduled(id, rescheduledUserIds), req.log);
+    if (movedUserIds.length) background(notifyClassMoved(id, movedUserIds), req.log);
     // Замена: подписчикам нового учителя (если занятие ещё впереди)
     if (substituteTeacherId && dto.status === 'scheduled' && new Date(dto.startsAt).getTime() > Date.now()) {
       const followers = followersToNotify(substituteTeacherId, [req.actor.id]);

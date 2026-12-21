@@ -3,6 +3,7 @@
  * Тексты — в i18n/ (en — исходник, ru, he), в тоне премиальной студии.
  * Каждое сообщение уходит на языке получателя (userLang).
  */
+import type { ClassWeatherDto } from '@yoga/shared';
 import { eq } from 'drizzle-orm';
 import { GrammyError, InlineKeyboard } from 'grammy';
 import { config } from '../config.js';
@@ -11,6 +12,7 @@ import { bookings, classes, locations, styles, teachers, type Lang } from '../db
 import { DATE_LOCALES, langLine, langTag, t, type Messages } from '../i18n/index.js';
 import { formatHuman, formatTime } from '../lib/time.js';
 import { classCounts, teacherToAlert, type Digest } from '../services/teacherAlerts.js';
+import { classWeather } from '../services/weather.js';
 import { mapsHref } from '../services/locations.js';
 import { reminderCallback } from '../services/reminderActions.js';
 import { getUser, setCanMessage, userLang } from '../services/users.js';
@@ -83,6 +85,8 @@ export interface ClassInfo {
   /** Как оплатить напрямую преподавателю */
   paymentNote?: string | null;
   deposit?: number | null;
+  /** Прогноз для занятия под открытым небом */
+  weather?: ClassWeatherDto | null;
 }
 
 export function loadClassInfo(classId: number): ClassInfo | undefined {
@@ -108,6 +112,7 @@ export function loadClassInfo(classId: number): ClassInfo | undefined {
     price: row.c.price,
     paymentNote: row.t.paymentNote,
     deposit: row.c.deposit,
+    weather: row.c.status === 'scheduled' ? classWeather(row.l, row.c.startsAt, row.c.durationMin) : null,
   };
 }
 
@@ -200,10 +205,18 @@ export async function notifyReminder(userId: number, classId: number, bookingId?
   if (!info) return 'skipped';
   const minutes = Math.max(1, Math.round((info.startsAt.getTime() - Date.now()) / 60_000));
   return sendToUser(userId, (m, lang) => ({
-    html: m.dm.reminder(classBlock(info, lang), minutes, !!bookingId),
+    html: m.dm.reminder(classBlock(info, lang) + weatherBlock(info, lang), minutes, !!bookingId),
     button: m.buttons.manageBooking,
     ...(bookingId ? { keyboard: reminderKeyboard(bookingId, {}, lang) } : {}),
   }));
+}
+
+/** «☀️ 24° · ветер 12 км/ч · дождь 10% · закат 16:45» + совет, что взять (только под открытым небом) */
+export function weatherBlock(info: Pick<ClassInfo, 'weather'>, lang: Lang): string {
+  const w = info.weather;
+  if (!w) return '';
+  const m = t(lang).weather;
+  return `\n\n${m.line(w)}\n${w.bad ? m.bad : m.bring}`;
 }
 
 async function sendMany(userIds: number[], compose: Compose) {
@@ -229,6 +242,16 @@ export async function notifyClassRescheduled(classId: number, userIds: number[])
   if (!info) return;
   await sendMany(userIds, (m, lang) => ({
     html: m.dm.classRescheduled(classBlock(info, lang)),
+    button: m.buttons.manageBooking,
+  }));
+}
+
+/** Занятие переехало в другое место (например, с пляжа в студию из-за погоды). */
+export async function notifyClassMoved(classId: number, userIds: number[]): Promise<void> {
+  const info = loadClassInfo(classId);
+  if (!info) return;
+  await sendMany(userIds, (m, lang) => ({
+    html: m.dm.classMoved(classBlock(info, lang) + weatherBlock(info, lang)),
     button: m.buttons.manageBooking,
   }));
 }

@@ -252,3 +252,24 @@ test('evening digest: after 20:00 once per evening, only teachers with classes t
   db.update(schema.teachers).set({ digestSentOn: null }).run();
   assert.deepEqual(alerts.dueDigests(evening).due, []);
 });
+
+test('moving a class to another place notifies the booked, a plain save does not', async () => {
+  const beach = db.insert(schema.locations).values({ name: 'Test Beach', outdoor: true }).returning().get();
+  const hall = db.insert(schema.locations).values({ name: 'Test Hall' }).returning().get();
+  const at = `${day(5)}T07:00`;
+  const cls = classesSvc.createClass(input({ startsAtLocal: at, locationId: beach.id }), actor(200));
+  bookClass(500, cls.id);
+
+  const same = classesSvc.updateClass(cls.id, input({ startsAtLocal: at, locationId: beach.id }), actor(200));
+  assert.deepEqual(same.movedUserIds, []);
+
+  const moved = classesSvc.updateClass(cls.id, input({ startsAtLocal: at, locationId: hall.id }), actor(200));
+  assert.deepEqual(moved.movedUserIds, [500]);
+  assert.equal(moved.dto.place?.outdoor, false);
+  assert.equal(moved.dto.weather, null);
+
+  // и время, и место — одно сообщение «новое время» (в нём уже новое место)
+  const both = classesSvc.updateClass(cls.id, input({ startsAtLocal: `${day(5)}T08:00`, locationId: beach.id }), actor(200));
+  assert.deepEqual(both.movedUserIds, []);
+  assert.deepEqual(both.rescheduledUserIds, [500]);
+});

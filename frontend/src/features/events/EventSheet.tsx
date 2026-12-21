@@ -15,6 +15,7 @@ import { ease } from '../../lib/motion';
 import { classShareUrl, haptic, shareLink } from '../../lib/telegram';
 import { KindBadge, MyBookingExtras, PayToTeacher, PlaceCard, TeacherRow } from '../schedule/ClassCard';
 import { scheduleMsgs } from '../schedule/messages';
+import { WeatherCard } from '../schedule/Weather';
 import { EventCover } from './EventCover';
 import { eventMsgs } from './messages';
 
@@ -142,6 +143,7 @@ export function EventSheet({ initial, me, depth, isTop }: { initial: ClassDto; m
           </section>
         )}
 
+        {cls.weather && cls.status === 'scheduled' && <WeatherCard w={cls.weather} own={cls.isOwn} />}
         {cls.place && <PlaceCard place={cls.place} />}
 
         <TeacherRow

@@ -1,3 +1,4 @@
+import { refreshWeather } from './weather.js';
 import { and, eq, gt, isNull, lte, sql } from 'drizzle-orm';
 import { schedule } from 'node-cron';
 import { notifyReminder, notifyTeacherDigest } from '../bot/notify.js';
@@ -67,6 +68,8 @@ export function startReminderCron(log: { info: (m: string) => void; error: (o: o
     if (running) return;
     running = true;
     try {
+      // свежий прогноз — до напоминаний, чтобы в них была актуальная погода
+      await refreshWeather().catch((err) => log.error({ err }, 'weather refresh failed'));
       const sent = await runReminderPass();
       if (sent) log.info(`Reminders sent: ${sent}`);
       const digests = await runTeacherDigestPass();

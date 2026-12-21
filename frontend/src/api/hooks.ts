@@ -351,6 +351,18 @@ export function useCreateLocation() {
   });
 }
 
+/** Правка места (сейчас — флаг «под открытым небом»): обновляем список и занятия, у них появится погода. */
+export function useUpdateLocation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: number; input: LocationInput }) => api<LocationDto>('PATCH', `/studio/locations/${id}`, input),
+    onSuccess: (loc) => {
+      qc.setQueryData<LocationDto[]>(qk.locations, (list) => list?.map((l) => (l.id === loc.id ? loc : l)));
+      void qc.invalidateQueries({ predicate: (q) => JSON.stringify(q.queryKey) !== JSON.stringify(qk.locations) });
+    },
+  });
+}
+
 export function useSaveClass() {
   const qc = useQueryClient();
   return useMutation({

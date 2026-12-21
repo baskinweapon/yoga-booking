@@ -11,6 +11,7 @@ import { haptic, mapsHref, openExternal } from '../../lib/telegram';
 import { common } from '../../i18n/common';
 import { useT } from '../../i18n/core';
 import { scheduleMsgs } from './messages';
+import { WeatherCard, WeatherChip } from './Weather';
 import { passMsgs } from '../passes/messages';
 import { FreeBadge, PriceLabel } from '../pricing/PriceTag';
 import { addToGoogle, downloadIcs } from '../../lib/calendar';
@@ -111,6 +112,11 @@ export function ClassCard({
               </p>
               {cls.kind !== 'class' && <KindBadge kind={cls.kind} />}
               {cls.price === 0 && !cancelled && <FreeBadge />}
+              {cls.weather && !cancelled && !expanded && (
+                <div>
+                  <WeatherChip w={cls.weather} />
+                </div>
+              )}
             </div>
             <motion.span
               animate={{ rotate: expanded ? 180 : 0 }}
@@ -162,6 +168,8 @@ export function ClassCard({
                   {cls.matsProvided ? t('matsProvided') : t('bringMat')}
                 </Pill>
               </div>
+
+              {cls.weather && !cancelled && <WeatherCard w={cls.weather} own={cls.isOwn} />}
 
               {cls.place && <PlaceCard place={cls.place} />}
 

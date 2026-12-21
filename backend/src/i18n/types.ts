@@ -1,3 +1,4 @@
+import type { ClassWeatherDto } from '@yoga/shared';
 /**
  * Тексты бота (личные сообщения, кнопки, всплывающие подсказки).
  * en — исходник; ru и he обязаны реализовать тот же интерфейс, иначе tsc упадёт.
@@ -54,6 +55,8 @@ export interface Messages {
     reminder: (block: string, minutesLeft: number, withButtons: boolean) => string;
     classCancelled: (block: string, reasonHtml: string) => string;
     classRescheduled: (block: string) => string;
+    /** Занятие переехало в другое место (например, в студию из-за погоды) */
+    classMoved: (block: string) => string;
     waitlistBooked: (block: string) => string;
     spotOpen: (block: string) => string;
     /** Учитель, на которого подписан, поставил занятие / серию (seriesCount > 1) */
@@ -110,5 +113,12 @@ export interface Messages {
     start: string;
     schedule: string;
     my: string;
+  };
+
+  /** Погода для занятий под открытым небом (напоминание) */
+  weather: {
+    line: (w: ClassWeatherDto) => string;
+    bring: string;
+    bad: string;
   };
 }

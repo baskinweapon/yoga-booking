@@ -3,6 +3,7 @@ import { eq, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { classes, locations, styles, teachers, type Location, type Style, type Teacher, type YogaClass } from '../db/schema.js';
 import { toLocationDto } from './locations.js';
+import { classWeather } from './weather.js';
 import { config } from '../config.js';
 
 /** Имя файла в uploads → публичный URL */
@@ -73,6 +74,7 @@ export const toClassDto = (r: ClassRow): ClassDto => ({
   // Платёжные реквизиты учителя — только тому, кто записан на платное
   payTo: r.mine === 1 && r.c.price !== 0 && !r.paid && !r.paidMark ? r.t.paymentNote : null,
   paidConfirmed: r.mine === 1 && r.paidMark === 1,
+  weather: r.c.status === 'scheduled' ? classWeather(r.l, r.c.startsAt, r.c.durationMin) : null,
 });
 
 /** Кол-во активных записей на занятие (коррелированный подзапрос). */

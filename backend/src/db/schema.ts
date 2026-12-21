@@ -76,6 +76,8 @@ export const locations = sqliteTable('locations', {
   mapsUrl: text('maps_url'),
   /** 'Meet near Lifeguard Tower #4, bring your own mat' */
   notes: text('notes'),
+  /** Под открытым небом (пляж, парк): показываем прогноз погоды и закат */
+  outdoor: integer('outdoor', { mode: 'boolean' }).notNull().default(false),
   isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
   createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt: createdAt(),

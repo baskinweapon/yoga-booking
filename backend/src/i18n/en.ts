@@ -1,4 +1,5 @@
 import { plural } from './plural.js';
+import { weatherEmoji } from './weatherEmoji.js';
 import type { Messages } from './types.js';
 
 const p = (n: number, one: string, other: string) => plural('en', n, { one, other });
@@ -68,6 +69,9 @@ export const en: Messages = {
     classRescheduled: (block) =>
       `🔄 <b>Your class has a new time</b>\n\n${block}\n\n` +
       `You're still booked in. If the new time doesn't work for you, free up your spot in the app.`,
+    classMoved: (block) =>
+      `📍 <b>Your class has moved to a new place</b>\n\n${block}\n\n` +
+      `You're still booked in. If the new place doesn't work for you, free up your spot in the app.`,
     waitlistBooked: (block) =>
       `🎉 <b>A spot opened up — you're in!</b>\n\n${block}\n\n` +
       `You were next on the waitlist, so we booked you automatically. ` +
@@ -177,5 +181,10 @@ export const en: Messages = {
     start: 'Welcome & open the app',
     schedule: 'Class schedule',
     my: 'My bookings',
+  },
+  weather: {
+    line: (w) => `${weatherEmoji(w.code)} ${w.tempC}° · wind ${w.windKmh} km/h · rain ${w.rainPct}%` + (w.sunset ? ` · sunset ${w.sunset}` : ''),
+    bring: '🧴 Bring water and a towel — and a warm layer if it’s cool.',
+    bad: '⚠️ The forecast isn’t great — keep an eye on messages from your teacher.',
   },
 };

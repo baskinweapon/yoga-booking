@@ -78,6 +78,8 @@ export interface LocationDto {
   mapsUrl: string | null;
   /** «Meet near Lifeguard Tower #4, bring your own mat» */
   notes: string | null;
+  /** Под открытым небом (пляж, парк): у занятий есть прогноз погоды */
+  outdoor: boolean;
   isActive: boolean;
 }
 
@@ -86,6 +88,23 @@ export interface LocationInput {
   address?: string | null;
   mapsUrl?: string | null;
   notes?: string | null;
+  outdoor?: boolean;
+}
+
+/** Прогноз на начало занятия под открытым небом (Open-Meteo) */
+export interface ClassWeatherDto {
+  /** °C */
+  tempC: number;
+  /** Ветер, км/ч */
+  windKmh: number;
+  /** Вероятность осадков, % */
+  rainPct: number;
+  /** Код погоды WMO (0 — ясно, 61 — дождь, 95 — гроза…) */
+  code: number;
+  /** Закат в день занятия, "HH:MM" по времени студии */
+  sunset: string | null;
+  /** Дождь, гроза или сильный ветер — стоит подумать о переносе */
+  bad: boolean;
 }
 
 export type ClassStatus = 'scheduled' | 'cancelled';
@@ -142,6 +161,8 @@ export interface ClassDto {
   payTo: string | null;
   /** Преподаватель отметил, что моя оплата получена */
   paidConfirmed: boolean;
+  /** Прогноз для занятия под открытым небом (null — в зале, далеко или прогноза ещё нет) */
+  weather: ClassWeatherDto | null;
   /** Только в списке Студии: сколько записавшихся ещё не оплатили преподавателю */
   unpaidCount?: number;
 }

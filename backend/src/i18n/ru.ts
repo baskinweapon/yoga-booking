@@ -1,4 +1,5 @@
 import { plural } from './plural.js';
+import { weatherEmoji } from './weatherEmoji.js';
 import type { Messages } from './types.js';
 
 const p = (n: number, one: string, few: string, many: string) => plural('ru', n, { one, few, many, other: few });
@@ -77,6 +78,9 @@ export const ru: Messages = {
     classRescheduled: (block) =>
       `🔄 <b>Время занятия изменилось</b>\n\n${block}\n\n` +
       `Ваша запись сохранена. Если новое время вам не подходит, освободите место в приложении.`,
+    classMoved: (block) =>
+      `📍 <b>Занятие переехало в другое место</b>\n\n${block}\n\n` +
+      `Ваша запись сохранена. Если новое место вам не подходит, освободите место в приложении.`,
     waitlistBooked: (block) =>
       `🎉 <b>Освободилось место — вы записаны!</b>\n\n${block}\n\n` +
       `Подошла ваша очередь в листе ожидания, поэтому мы записали вас автоматически. ` +
@@ -186,5 +190,10 @@ export const ru: Messages = {
     start: 'Приветствие и приложение',
     schedule: 'Расписание занятий',
     my: 'Мои записи',
+  },
+  weather: {
+    line: (w) => `${weatherEmoji(w.code)} ${w.tempC}° · ветер ${w.windKmh} км/ч · дождь ${w.rainPct}%` + (w.sunset ? ` · закат ${w.sunset}` : ''),
+    bring: '🧴 Возьмите воду и полотенце, а если прохладно — что-нибудь тёплое.',
+    bad: '⚠️ Прогноз неважный — следите за сообщениями учителя.',
   },
 };

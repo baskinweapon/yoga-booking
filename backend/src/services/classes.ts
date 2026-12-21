@@ -273,6 +273,8 @@ export interface UpdateResult {
   dto: ClassDto;
   /** Пользователи, которых надо уведомить о переносе (пусто, если время не менялось). */
   rescheduledUserIds: number[];
+  /** Место сменилось, а время нет (например, перенос со пляжа в студию) — кого уведомить */
+  movedUserIds: number[];
   /** Преподаватель сменился (замена) — новый teacherId, иначе null */
   substituteTeacherId: number | null;
 }
@@ -284,6 +286,7 @@ export function updateClass(classId: number, input: ClassFields, actor: Actor): 
   const startsAt = zonedToUtc(input.startsAtLocal, config.STUDIO_TZ);
 
   let substituteTeacherId: number | null = null;
+  let movedUserIds: number[] = [];
   const rescheduledUserIds = db.transaction((tx) => {
     const current = tx.select().from(classes).where(eq(classes.id, classId)).get();
     if (!current) throw notFound('Class not found');
@@ -302,7 +305,22 @@ export function updateClass(classId: number, input: ClassFields, actor: Actor): 
     if (current.teacherId !== teacherId) substituteTeacherId = teacherId;
     if (current.price !== input.price || current.kind !== input.kind) syncClassPayments(tx, classId, input.price, startsAt, input.kind);
 
-    if (!timeChanged) return [];
+    const activeUserIds = () =>
+      tx
+        .select({ userId: bookings.userId })
+        .from(bookings)
+        .where(and(eq(bookings.classId, classId), eq(bookings.status, 'active')))
+        .all()
+        .map((r) => r.userId);
+    // Сменилось место: другая локация из справочника; свободный текст сравниваем, только если справочника нет ни там, ни там
+    // (форма при сохранении обнуляет устаревший текст — это не переезд).
+    const placeChanged =
+      (current.locationId ?? null) !== (input.locationId ?? null) ||
+      (!current.locationId && !input.locationId && (current.location ?? null) !== (input.location ?? null));
+    if (!timeChanged) {
+      if (placeChanged && current.startsAt.getTime() > Date.now()) movedUserIds = activeUserIds();
+      return [];
+    }
     // Новое время — напоминание нужно отправить заново.
     tx.update(bookings)
       .set({ reminderSentAt: null })
@@ -316,7 +334,7 @@ export function updateClass(classId: number, input: ClassFields, actor: Actor): 
       .map((r) => r.userId);
   });
 
-  return { dto: getClassDto(classId, actor.id), rescheduledUserIds, substituteTeacherId };
+  return { dto: getClassDto(classId, actor.id), rescheduledUserIds, movedUserIds, substituteTeacherId };
 }
 
 /**

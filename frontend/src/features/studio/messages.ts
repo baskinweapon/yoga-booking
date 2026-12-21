@@ -198,6 +198,8 @@ export const studioMsgs = defineMessages({
     // LocationPicker
     locationNameRequired: 'Please give the location a name',
     newLocation: 'New location',
+    outdoor: 'Outdoors — show the weather',
+    outdoorHint: 'Beach or park: students see the forecast and sunset, and the reminder mentions it',
     addressOptional: 'Address (optional)',
     mapsOptional: 'Google Maps link (optional)',
     locationNotesPlaceholder: 'Meet near Lifeguard Tower #4, bring your own mat',
@@ -458,6 +460,8 @@ export const studioMsgs = defineMessages({
 
     locationNameRequired: 'Укажите название места',
     newLocation: 'Новое место',
+    outdoor: 'Под открытым небом — показывать погоду',
+    outdoorHint: 'Пляж или парк: ученики видят прогноз и закат, бот пишет погоду в напоминании',
     addressOptional: 'Адрес (необязательно)',
     mapsOptional: 'Ссылка Google Maps (необязательно)',
     locationNotesPlaceholder: 'Встречаемся у спасательной вышки №4, коврик берите свой',
@@ -689,6 +693,8 @@ export const studioMsgs = defineMessages({
 
     locationNameRequired: 'תנו שם למיקום',
     newLocation: 'מיקום חדש',
+    outdoor: 'בחוץ — להציג תחזית',
+    outdoorHint: 'חוף או פארק: המתאמנים רואים תחזית ושקיעה, והתזכורת מציינת אותן',
     addressOptional: 'כתובת (לא חובה)',
     mapsOptional: 'קישור ל־Google Maps (לא חובה)',
     locationNotesPlaceholder: 'נפגשים ליד סוכת המציל 4, הביאו מזרן משלכם',

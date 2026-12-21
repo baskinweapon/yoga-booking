@@ -10,6 +10,7 @@ export interface LocationFields {
   address: string | null;
   mapsUrl: string | null;
   notes: string | null;
+  outdoor: boolean;
 }
 
 export const toLocationDto = (l: Location): LocationDto => ({
@@ -18,6 +19,7 @@ export const toLocationDto = (l: Location): LocationDto => ({
   address: l.address,
   mapsUrl: l.mapsUrl,
   notes: l.notes,
+  outdoor: l.outdoor,
   isActive: l.isActive,
 });
 

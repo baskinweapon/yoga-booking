@@ -1,8 +1,8 @@
 import type { LocationDto } from '@yoga/shared';
 import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
-import { useCreateLocation, useLocations } from '../../api/hooks';
-import { inputCls } from '../../components/ui/Form';
+import { useCreateLocation, useLocations, useUpdateLocation } from '../../api/hooks';
+import { inputCls, Toggle } from '../../components/ui/Form';
 import { PinIcon, PlusIcon } from '../../components/ui/Icons';
 import { useToast } from '../../components/ui/Toast';
 import { spring } from '../../lib/motion';
@@ -24,6 +24,8 @@ export function LocationPicker({ value, onChange, current }: { value: number | n
   const [address, setAddress] = useState('');
   const [mapsUrl, setMapsUrl] = useState('');
   const [notes, setNotes] = useState('');
+  const [outdoor, setOutdoor] = useState(false);
+  const update = useUpdateLocation();
 
   // архивная локация уже выбранного занятия тоже должна быть видна
   const list = [...(q.data ?? [])];
@@ -35,7 +37,7 @@ export function LocationPicker({ value, onChange, current }: { value: number | n
       return;
     }
     create.mutate(
-      { name: name.trim(), address: address.trim() || null, mapsUrl: mapsUrl.trim() || null, notes: notes.trim() || null },
+      { name: name.trim(), address: address.trim() || null, mapsUrl: mapsUrl.trim() || null, notes: notes.trim() || null, outdoor },
       {
         onSuccess: (loc) => {
           haptic.success();
@@ -45,7 +47,23 @@ export function LocationPicker({ value, onChange, current }: { value: number | n
           setAddress('');
           setMapsUrl('');
           setNotes('');
+          setOutdoor(false);
         },
+        onError: (e) => {
+          haptic.error();
+          toast(e.message, 'error');
+        },
+      },
+    );
+  };
+
+  const selected = list.find((l) => l.id === value) ?? null;
+  const setSelectedOutdoor = (v: boolean) => {
+    if (!selected) return;
+    const { name: n, address: a, mapsUrl: u, notes: no } = selected;
+    update.mutate(
+      { id: selected.id, input: { name: n, address: a, mapsUrl: u, notes: no, outdoor: v } },
+      {
         onError: (e) => {
           haptic.error();
           toast(e.message, 'error');
@@ -75,7 +93,10 @@ export function LocationPicker({ value, onChange, current }: { value: number | n
                 <PinIcon width={16} height={16} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block font-semibold">{l.name}</span>
+                <span className="block font-semibold">
+                  {l.name}
+                  {l.outdoor && <span className="ms-1.5 text-sm" aria-hidden>🌤</span>}
+                </span>
                 {(l.address || l.notes) && (
                   <span className="mt-0.5 block text-xs leading-snug text-muted">{[l.address, l.notes].filter(Boolean).join(' · ')}</span>
                 )}
@@ -87,6 +108,13 @@ export function LocationPicker({ value, onChange, current }: { value: number | n
           );
         })}
       </div>
+
+      {selected && !adding && (
+        <div>
+          <Toggle checked={selected.outdoor} onChange={setSelectedOutdoor} label={t('outdoor')} />
+          <p className="mt-1.5 px-1 text-xs leading-snug text-muted">{t('outdoorHint')}</p>
+        </div>
+      )}
 
       <AnimatePresence initial={false} mode="popLayout">
         {adding ? (
@@ -117,6 +145,7 @@ export function LocationPicker({ value, onChange, current }: { value: number | n
                 placeholder={t('locationNotesPlaceholder')}
                 className={`${inputCls} resize-none`}
               />
+              <Toggle checked={outdoor} onChange={setOutdoor} label={t('outdoor')} />
               <div className="flex gap-2 pt-1">
                 <button type="button" onClick={() => setAdding(false)} className="flex-1 rounded-2xl bg-card py-3 text-sm font-bold text-muted neu-sm">
                   {t('cancel')}
