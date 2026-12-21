@@ -319,6 +319,18 @@ export function useMessageAttendees(classId: number) {
   });
 }
 
+/** Фото с занятия → альбом в тему Gallery группы */
+export function useShareGallery(classId: number) {
+  return useMutation({
+    mutationFn: ({ photos, note }: { photos: Blob[]; note: string }) => {
+      const fd = new FormData();
+      if (note.trim()) fd.set('note', note.trim());
+      photos.forEach((p, i) => fd.append('photos', p, `photo-${i + 1}.jpg`));
+      return api<{ posted: number }>('POST', `/studio/classes/${classId}/gallery`, fd);
+    },
+  });
+}
+
 export function useGrantWriteAccess() {
   const qc = useQueryClient();
   return useMutation({

@@ -30,6 +30,8 @@ const Env = z.object({
   GROUP_CHAT_ID: optionalInt,
   TOPIC_ANNOUNCEMENTS_ID: optionalInt,
   TOPIC_ASANAS_ID: optionalInt,
+  /** Тема Gallery: фото с занятий от преподавателей */
+  TOPIC_GALLERY_ID: optionalInt,
   /** Публичная ссылка на группу (https://t.me/…) — кнопка «Open the group chat» в ответах бота */
   GROUP_URL: z.string().trim().default(''),
 

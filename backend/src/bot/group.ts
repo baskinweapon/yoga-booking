@@ -1,14 +1,15 @@
 /**
  * Публикации в группу студии (форум с топиками):
  *  - TOPIC_ANNOUNCEMENTS_ID — анонс расписания на неделю;
- *  - TOPIC_ASANAS_ID        — Asana Lab, разборы асан.
+ *  - TOPIC_ASANAS_ID        — Asana Lab, разборы асан;
+ *  - TOPIC_GALLERY_ID       — Gallery, фото с занятий.
  * В группах web_app-кнопки запрещены, поэтому кнопка — обычная URL-ссылка t.me/<bot>/<app>.
  */
 import { InlineKeyboard, InputFile } from 'grammy';
 import { config } from '../config.js';
 import { getBot, miniAppLink } from './instance.js';
 
-export type Topic = 'announcements' | 'asanas';
+export type Topic = 'announcements' | 'asanas' | 'gallery';
 
 /** Telegram: подпись к фото — до 1024 символов, текст сообщения — до 4096. */
 export const CAPTION_LIMIT = 1024;
@@ -17,7 +18,7 @@ export const MESSAGE_LIMIT = 4096;
 export class GroupNotConfiguredError extends Error {}
 
 function topicId(topic: Topic): number | undefined {
-  return topic === 'announcements' ? config.TOPIC_ANNOUNCEMENTS_ID : config.TOPIC_ASANAS_ID;
+  return topic === 'announcements' ? config.TOPIC_ANNOUNCEMENTS_ID : topic === 'asanas' ? config.TOPIC_ASANAS_ID : config.TOPIC_GALLERY_ID;
 }
 
 /**
@@ -108,6 +109,28 @@ export async function postPhoto(
     });
   }
   return photo.message_id;
+}
+
+/** Альбом из 2–10 фото (или одно фото) с подписью под первым. Возвращает message_id первого. */
+export async function postAlbum(topic: Topic, photoPaths: string[], captionHtml: string, override?: Target): Promise<number> {
+  const target = resolveTarget(topic, override);
+  const bot = getBot();
+  if (!bot) {
+    console.info(`[group:${topic} album ${photoPaths.length} → ${target.chatId}/${target.threadId ?? '-'}]\n${captionHtml}\n`);
+    return 0;
+  }
+  const thread = target.threadId !== undefined ? { message_thread_id: target.threadId } : {};
+  if (photoPaths.length === 1) {
+    const m = await bot.api.sendPhoto(target.chatId, new InputFile(photoPaths[0]!), { caption: captionHtml, parse_mode: 'HTML', ...thread });
+    return m.message_id;
+  }
+  const media = photoPaths.map((p, i) => ({
+    type: 'photo' as const,
+    media: new InputFile(p),
+    ...(i === 0 ? { caption: captionHtml, parse_mode: 'HTML' as const } : {}),
+  }));
+  const msgs = await bot.api.sendMediaGroup(target.chatId, media, thread);
+  return msgs[0]?.message_id ?? 0;
 }
 
 /** Длина текста так, как её считает Telegram (без HTML-тегов, сущности раскрыты). */

@@ -7,7 +7,8 @@ import type { FastifyRequest } from 'fastify';
 import { CLASS_KINDS, LANGS, TEACHER_NOTIFY } from '../db/schema.js';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
-import { GroupNotConfiguredError } from '../bot/group.js';
+import { GroupNotConfiguredError, postAlbum } from '../bot/group.js';
+import { assertCanPostGallery, galleryCaption, GALLERY_MAX_PHOTOS, GALLERY_NOTE_MAX, markGalleryPosted } from '../services/gallery.js';
 import {
   notifyAttendeesMessage,
   notifyClassCancelled,
@@ -18,11 +19,12 @@ import {
   notifyPaymentReceived,
 } from '../bot/notify.js';
 import { followersToNotify, getTeacherEdit, setTeacherPhoto, updateTeacherProfile } from '../services/teachers.js';
-import { validation } from '../lib/errors.js';
+import { AppError, validation } from '../lib/errors.js';
+import { config } from '../config.js';
 import { isLocalDate, isLocalDateTime } from '../lib/time.js';
 import { copyUpload, removeUpload, saveImage } from '../lib/uploads.js';
 import { requireStaff } from '../middleware/auth.js';
-import { assertCanManageAsana, createAsana, deleteAsana, getAsana, publishAsana, toAsanaDto } from '../services/asanas.js';
+import { assertCanManageAsana, createAsana, deleteAsana, getAsana, imagePath, publishAsana, toAsanaDto } from '../services/asanas.js';
 import { announceNewClass } from '../services/classAnnounce.js';
 import {
   attendeeRecipients,
@@ -316,6 +318,46 @@ export const studioRoutes: FastifyPluginAsync = async (studio) => {
     } catch (err) {
       await removeUpload(file);
       throw err;
+    }
+  });
+
+  /**
+   * Фото с занятия → альбом в тему Gallery. multipart: photos (1–5 файлов), note? (до 300 символов).
+   * Файлы нужны только для отправки — после неё удаляются.
+   */
+  studio.post('/classes/:id/gallery', async (req): Promise<{ posted: number }> => {
+    const { id } = IdParams.parse(req.params);
+    if (!req.isMultipart()) throw validation('Expected multipart/form-data');
+    assertCanPostGallery(id, req.actor);
+    const files: string[] = [];
+    let note: string | null = null;
+    try {
+      // общий лимит — 2 файла на запрос; здесь альбом до GALLERY_MAX_PHOTOS
+      for await (const part of req.parts({ limits: { files: GALLERY_MAX_PHOTOS, fileSize: config.MAX_UPLOAD_MB * 1024 * 1024 } })) {
+        if (part.type === 'file') {
+          if (part.fieldname !== 'photos' || files.length >= GALLERY_MAX_PHOTOS) {
+            part.file.resume();
+            continue;
+          }
+          files.push(await saveImage(part));
+        } else if (part.fieldname === 'note' && typeof part.value === 'string') {
+          note = part.value.slice(0, GALLERY_NOTE_MAX);
+        }
+      }
+      if (!files.length) throw validation('Add at least one photo');
+      const caption = galleryCaption(id, note);
+      let messageId: number;
+      try {
+        messageId = await postAlbum('gallery', files.map(imagePath), caption);
+      } catch (err) {
+        if (err instanceof GroupNotConfiguredError) throw validation('The studio group is not connected yet');
+        req.log.error({ err }, 'gallery post failed');
+        throw new AppError(502, 'INTERNAL', "Couldn't post to the group — please try again");
+      }
+      markGalleryPosted(id, messageId);
+      return { posted: files.length };
+    } finally {
+      await Promise.all(files.map(removeUpload));
     }
   });
 

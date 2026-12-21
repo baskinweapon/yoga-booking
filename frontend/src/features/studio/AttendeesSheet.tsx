@@ -2,11 +2,12 @@ import type { Attendance, AttendeeDto, ClassDto, MeDto } from '@yoga/shared';
 import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
 import { useAttendees, useClass, useClassWaitlist, useDeleteClass, useMarkAllAttended, useMarkAttendance, useMarkPaid, useMessageAttendees } from '../../api/hooks';
+import { GalleryComposer } from './GalleryComposer';
 import { useNav } from '../../app/nav';
 import { Avatar } from '../../components/Avatar';
 import { EmptyState } from '../../components/EmptyState';
 import { SeatsBar } from '../../components/SeatsBar';
-import { ChatIcon, CheckIcon, CloseIcon, CopyIcon, PencilIcon, ShareIcon } from '../../components/ui/Icons';
+import { CameraIcon, ChatIcon, CheckIcon, CloseIcon, CopyIcon, PencilIcon, ShareIcon } from '../../components/ui/Icons';
 import { inputCls } from '../../components/ui/Form';
 import { Sheet } from '../../components/ui/Sheet';
 import { useToast } from '../../components/ui/Toast';
@@ -33,6 +34,7 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
   const markAll = useMarkAllAttended(initial.id);
   const markPaid = useMarkPaid(initial.id);
   const [composing, setComposing] = useState(false);
+  const [sharingPhotos, setSharingPhotos] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [reason, setReason] = useState('');
   /** Для серии: отменить и все следующие занятия */
@@ -51,6 +53,9 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
     !cancelled &&
     Date.now() >= startMs - ATTENDANCE_OPENS_MIN * 60_000 &&
     Date.now() <= startMs + cls.durationMin * 60_000 + 14 * 86_400_000;
+  // Фото в Gallery: после начала и до 7 дней после окончания (как на сервере)
+  const galleryOpen =
+    canManage && !cancelled && Date.now() >= startMs && Date.now() <= startMs + cls.durationMin * 60_000 + 7 * 86_400_000;
   const present = q.data?.filter((a) => a.attendance === 'attended').length ?? 0;
   const noShows = q.data?.filter((a) => a.attendance === 'no_show').length ?? 0;
   const unmarked = n - present - noShows;
@@ -210,6 +215,22 @@ export function AttendeesSheet({ cls: initial, me, depth }: { cls: ClassDto; me:
             </button>
           )
         )}
+
+        {galleryOpen &&
+          (sharingPhotos ? (
+            <GalleryComposer classId={cls.id} onDone={() => setSharingPhotos(false)} />
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                haptic.tap();
+                setSharingPhotos(true);
+              }}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-card py-3 text-sm font-bold neu-sm"
+            >
+              <CameraIcon width={17} height={17} /> {t('sharePhotos')}
+            </button>
+          ))}
 
         <AnimatePresence initial={false}>
           {confirming && !cancelled && canManage && (
