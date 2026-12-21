@@ -283,7 +283,7 @@ function LanguageMenu() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.97 }}
             transition={{ duration: 0.15 }}
-            className="absolute end-0 top-full z-40 mt-2 w-40 overflow-hidden rounded-2xl bg-card p-1 shadow-float"
+            className="absolute end-0 top-full z-40 mt-2 w-40 origin-top-right rtl:origin-top-left overflow-hidden rounded-2xl bg-card p-1 shadow-float"
           >
             {LANGS.map((l) => (
               <li key={l}>

@@ -346,6 +346,8 @@ function TourOverlay({ me, onClose }: { me: MeDto; onClose: () => void }) {
   const steps = stepsFor(me);
   const [i, setI] = useState(0);
   const [rect, setRect] = useState<Rect | null>(null);
+  /** элемент шага не нашёлся — карточка встаёт по центру */
+  const [missing, setMissing] = useState(false);
   const [vh, setVh] = useState(window.innerHeight);
   const cardRef = useRef<HTMLDivElement>(null);
   const [, reflow] = useState(0);
@@ -359,6 +361,7 @@ function TourOverlay({ me, onClose }: { me: MeDto; onClose: () => void }) {
   // переключаем вкладку, ждём анимацию экрана и находим элемент
   useLayoutEffect(() => {
     if (step.tab) setTab(step.tab);
+    setMissing(false);
     if (!step.target) {
       setRect(null);
       return;
@@ -376,7 +379,10 @@ function TourOverlay({ me, onClose }: { me: MeDto; onClose: () => void }) {
       el = step.target!.map((s) => document.querySelector(s)).find(Boolean) ?? null;
       if (!el) {
         if (attempt < 12) setTimeout(() => find(attempt + 1), 120);
-        else setRect(null);
+        else {
+          setRect(null);
+          setMissing(true);
+        }
         return;
       }
       // элемент в контенте — к верху экрана, карточка встанет под ним
@@ -419,6 +425,9 @@ function TourOverlay({ me, onClose }: { me: MeDto; onClose: () => void }) {
     } else if (rect.y - 14 - cardH >= M) top = rect.y - 14 - cardH;
     else top = Math.max(M, vh - cardH - M);
   }
+
+  // карточку шага с целью показываем только когда знаем, где цель: иначе она мелькает по центру и прыгает к кнопке
+  const ready = !step.target || rect !== null || missing;
 
   const hero = step.id === 'welcome' || step.id === 'finish';
   const content = steps.length - 2; // шаги без приветствия и финала
@@ -463,13 +472,14 @@ function TourOverlay({ me, onClose }: { me: MeDto; onClose: () => void }) {
       )}
 
       {/* карточка */}
+      {ready && (
       <motion.div
         key={step.id}
         className="absolute inset-x-4 mx-auto max-w-[400px]"
         style={{ top }}
         initial={{ opacity: 0, y: below ? -10 : 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1], delay: step.target ? 0.25 : 0.05 }}
+        transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1], delay: 0.05 }}
       >
         <div ref={cardRef} className={`rounded-[28px] bg-bg p-5 shadow-float ${hero ? 'text-center' : ''}`}>
           <div className={`flex gap-3.5 ${hero ? 'flex-col items-center' : 'items-start'}`}>
@@ -539,6 +549,7 @@ function TourOverlay({ me, onClose }: { me: MeDto; onClose: () => void }) {
           )}
         </div>
       </motion.div>
+      )}
     </motion.div>
   );
 }
